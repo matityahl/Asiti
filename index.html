@@ -794,6 +794,11 @@ body.rv-running .icon-qr{visibility:hidden}
 .sheet-handle span{width:40px;height:4px;border-radius:2px;background:var(--line)}
 .qa-note{margin:0;height:0;overflow:visible;position:relative;text-align:center;font-size:13px;color:var(--accent);font-weight:600;opacity:0;transition:opacity .15s}
 .qa-note.on{opacity:1}
+/* the quick add: the line flies into the bucket (as in הלוכד), and a plain "לדלי" button beside the illustration (6 Dec 2026) */
+.rv-fly.qa-fly{font-size:20px;color:var(--ink);z-index:60;white-space:nowrap}
+.qa-send.qa-bucket.squash{animation:rvSquash .3s ease-out;transform-origin:50% 92%}
+.qa-go{flex:none;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);font:inherit;font-size:14px;font-weight:600;border-radius:999px;padding:6px 16px;cursor:pointer;white-space:nowrap}
+.qa-go:active{transform:scale(.96)}
 .qa-form{display:flex;flex-direction:column;gap:12px;padding-top:6px}
 .qa-text{border:0;background:transparent;font:inherit;font-size:20px;padding:8px 2px;width:100%;color:var(--ink)}
 .qa-text:focus{outline:none}
@@ -2126,12 +2131,12 @@ function rvBucketSvg(){
   return w;
 }
 /* the throw, as in the funnel: the text shrinks (exponentially) and flies in a low arc into the bucket, which squashes */
-function rvThrow(ta, text){
+function rvThrow(ta, text, bk, cls){
   return new Promise(done=>{
-    const bk=document.querySelector("#rvPage .rv-bucket");
+    bk=bk||document.querySelector("#rvPage .rv-bucket");
     if (!ta || !bk || matchMedia("(prefers-reduced-motion:reduce)").matches){ done(); return; }
     const tr=ta.getBoundingClientRect(), br=bk.getBoundingClientRect(), cs=getComputedStyle(ta);
-    const fly=document.createElement("div"); fly.className="rv-fly"; fly.textContent=text;
+    const fly=document.createElement("div"); fly.className="rv-fly"+(cls?" "+cls:""); fly.textContent=text;
     const pt=parseFloat(cs.paddingTop), pr=parseFloat(cs.paddingRight), pl=parseFloat(cs.paddingLeft);
     const w=Math.max(40, tr.width-pr-pl), h=Math.min(ta.scrollHeight, tr.height-pt);
     Object.assign(fly.style,{left:"0px", top:(tr.top+pt-ta.scrollTop)+"px", width:"max-content", maxWidth:w+"px", maxHeight:h+"px"});
@@ -2139,7 +2144,7 @@ function rvThrow(ta, text){
     fly.style.left=(tr.right-pr-fly.offsetWidth)+"px";   // right-aligned, where the text was
     const fr=fly.getBoundingClientRect();
     const sx=fr.left+fr.width/2, sy=fr.top+Math.min(fr.height,140)/2;
-    const ex=br.left+br.width/2, ey=br.top+br.height*20/48, arc=Math.max(12, Math.abs(ey-sy)*.12);
+    const ex=br.left+br.width/2, ey=br.top+br.height*(cls?.5:20/48), arc=Math.max(12, Math.abs(ey-sy)*.12);
     fly.style.transformOrigin=`50% ${Math.min(fr.height,140)/2}px`;
     const fos=t=>{ // FastOutSlowIn = cubic-bezier(.4,0,.2,1)
       let lo=0, hi=1, u=t; for (let i=0;i<24;i++){ u=(lo+hi)/2; const x=3*u*(1-u)*(1-u)*.4+3*u*u*(1-u)*.2+u*u*u; if (x<t) lo=u; else hi=u; }
@@ -5084,13 +5089,14 @@ function buildSheet(){
   const inp=document.createElement("input"); inp.id="qaText"; inp.className="qa-text"; inp.maxLength=140; inp.placeholder="שם הפעולה"; inp.autocomplete="off"; inp.enterKeyHint="send"; inp.setAttribute("aria-label","שם הפעולה");
   const dt=dateChip(S, ()=>inp.focus());
   const send=document.createElement("button"); send.type="submit"; send.className="qa-send qa-bucket"; send.setAttribute("aria-label","זרוק לדלי"); send.innerHTML=BUCKET_SVG;
-  const row=document.createElement("div"); row.className="qa-row"; const grp=document.createElement("div"); grp.className="qa-grp"; grp.append(dt); row.append(grp);
+  const go=document.createElement("button"); go.type="submit"; go.className="qa-go"; go.textContent="לדלי";
+  const row=document.createElement("div"); row.className="qa-row"; const grp=document.createElement("div"); grp.className="qa-grp"; grp.append(dt); row.append(grp, go);
   const top=document.createElement("div"); top.className="qa-top"; top.append(inp, send);   // as in הלוכד: the bucket beside the line
   const stg=document.createElement("button"); stg.type="button"; stg.className="qa-sort-tg";
   const panel=document.createElement("div"); panel.className="qa-sort";
   const paintSort=()=>{ stg.setAttribute("aria-expanded",String(S.open)); const tx=document.createElement("span"); tx.textContent="למיין עכשיו"; stg.replaceChildren(svgIcon("chev"), tx);
     panel.hidden=!S.open; if (S.open) buildSortPanel(panel, S, ()=>inp.value.trim(), paintSort, {onEvent:()=>{ inp.value=""; resetSort(); sheetNote("נפתח ביומן"); }}); dt.paint();
-    const tiles = S.open && S.kind!=="event" && sortComplete(S); if (send.dataset.t!==String(tiles)){ send.dataset.t=String(tiles); send.innerHTML = tiles ? TILES_SVG : BUCKET_SVG; send.setAttribute("aria-label", tiles ? "שמירה במקום" : "זרוק לדלי"); } };
+    const tiles = S.open && S.kind!=="event" && sortComplete(S); if (send.dataset.t!==String(tiles)){ send.dataset.t=String(tiles); send.innerHTML = tiles ? TILES_SVG : BUCKET_SVG; send.setAttribute("aria-label", tiles ? "שמירה במקום" : "זרוק לדלי"); go.textContent = tiles ? "לשמור" : "לדלי"; } };
   const resetSort=()=>{ Object.assign(S, SORT0(), {open:true}); paintSort(); };
   stg.addEventListener("click", ()=>{ S.open=!S.open; paintSort(); if (S.open) sortSuggest(S, inp.value, paintSort); });
   inp.addEventListener("change", ()=>{ if (S.open && !S.area) sortSuggest(S, inp.value, paintSort); });
@@ -5099,7 +5105,7 @@ function buildSheet(){
   form.append(top, attachDup(inp, ()=>S.kind==="project" ? null : (S.dest || "inbox")), row,stg,panel);
   form.addEventListener("submit", async e=>{
     e.preventDefault(); const t=inp.value.trim().replace(/\s+/g," "); if(!t){ inp.focus(); return; }
-    inp.value="";
+    const raw=inp.value; inp.value=""; rvThrow(inp, raw.trim(), send, "qa-fly");
     try{
       if (S.open && sortComplete(S)){ const msg=await sortSave(S, t, null); resetSort(); sheetNote(msg); inp.focus(); return; }
       const nid=await Actions.add(null, t); await draftDates(nid, S.dr);
