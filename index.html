@@ -689,6 +689,7 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .pop-want{width:100%;box-sizing:border-box;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;font:inherit;font-size:15px;color:var(--ink)}
 .pop-date{min-width:290px}
 .pop-tog{display:flex;flex-wrap:wrap;gap:6px}
+.dt-free{margin:0 0 8px}.dt-free-msg{margin:4px 2px 0}
 .pop-tog button{flex:1;border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:5px 8px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
 .pop-tog button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .dt-when{font-size:12px;color:var(--muted);margin-inline-start:8px;flex:1}
@@ -821,6 +822,9 @@ body.rv-running .icon-qr{visibility:hidden}
 .qa-date{padding:8px 10px;flex:none;max-width:40%}
 .qa-date.on{border-color:var(--accent);color:var(--accent)}
 .qa-date.on .qa-ic{color:var(--accent)}
+.sg-sched:not(.on){border-style:dashed;color:var(--muted);background:none;padding:5px 10px;font-size:14px}
+.sg-sched:not(.on) .qa-ic{color:var(--muted)}
+.dr-sg .sg-sched:not(.on){border:0;padding:1px 2px;font-size:13.5px}
 .qa-send{width:46px;height:46px;border:0;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;cursor:pointer;flex:none}
 .qa-send svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .pop-filter{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;font:inherit;font-size:15px;color:var(--ink)}
@@ -5171,9 +5175,9 @@ function dateChip(S, after, o={}){
   const dt=document.createElement("button"); dt.type="button"; dt.className="qa-chip qa-date";
   dt.paint=()=>{ const dr=S.dr, ic=document.createElement("span"); ic.className="qa-ic"; ic.append(svgIcon("calendar")); dt.replaceChildren(ic);
     const has=Object.keys(dr.dates).length||dr.recur||(dr.hide&&dr.hide.d); dt.classList.toggle("on",!!has); dt.hidden = ["idea","ref","event","done"].includes(S.kind);
-    if (has){ const tx=document.createElement("span"); tx.className="qa-name"; tx.textContent=o.text ? o.text() : [Object.keys(dr.dates).length?dueLabel({dates:dr.dates, event:dr.ev}):"", dr.recur?"↻ "+recurLabel(dr.recur):""].filter(Boolean).join(" · "); dt.append(tx); } else dt.setAttribute("aria-label","תאריך"); };
+    if (has){ const tx=document.createElement("span"); tx.className="qa-name"; tx.textContent=o.text ? o.text() : [Object.keys(dr.dates).length?dueLabel({dates:dr.dates, event:dr.ev}):"", dr.recur?"↻ "+recurLabel(dr.recur):""].filter(Boolean).join(" · "); dt.append(tx); } else if (o.label){ const tx=document.createElement("span"); tx.className="qa-name"; tx.textContent=o.label; dt.append(tx); } else dt.setAttribute("aria-label","תאריך"); };
   dt.addEventListener("click", ()=>{ const pj=S.kind==="project", dr=S.dr;
-    openDatePicker(null, dt.getBoundingClientRect(), 0, {dates:dr.dates, ev:dr.ev, waiting:dr.waiting, recur:dr.recur, hide:dr.hide, ...(pj?{kinds:["deadline"], names:PROJ_NAME, dayOnly:true}:{}),
+    openDatePicker(null, dt.getBoundingClientRect(), 0, {focusFree:true, dates:dr.dates, ev:dr.ev, waiting:dr.waiting, recur:dr.recur, hide:dr.hide, ...(pj?{kinds:["deadline"], names:PROJ_NAME, dayOnly:true}:{}),
       onSave:(dates,ev,wt,rcv,hd)=>{ S.dr={dates, ev, waiting:wt, recur:rcv||null, hide:hd||null}; dt.paint(); if (after) after(); }}); });
   dt.paint(); return dt;
 }
@@ -5383,6 +5387,10 @@ function buildSortPanel(panel, S, getText, repaint, opts={}){
     panel.append(hint);
     const dp=findDup(getText(), null); if (dp) panel.append(dupLine(dp));
     panel.append(fi, parkCtl(S.park, ph));
+  }
+  if (["action","item","follow","project"].includes(k)){   // when (6 Dec 2026): the same window as everywhere, free text included
+    const dc=dateChip(S, ()=>{ S.auto?.delete("date"); S.touched=true; repaint(); }, {label:"תזמון", text:()=>sgDateText(S.dr)});
+    line("מתי", [dc]);
   }
   if (k==="action" || k==="item" || k==="follow"){   // tags: folded, Claude's pick behind the spark
     if (!Array.isArray(S.tags)) S.tags=[];
@@ -5615,6 +5623,105 @@ function sgDate(text){
   if ((m=/(?:^|\s)(?:ב|ל)?יום\s+(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)(?=\s|$)/.exec(t)) || (m=/(?:^|\s)ב(שבת)(?=\s|$)/.exec(t))){
     let n=(HE_WD.indexOf(m[1])-now.getDay()+7)%7; if (!n) n=7; return off(n,m); }
   return null;
+}
+/* ---------- תזמון בשפה חופשית (6 בדצמבר 2026): "מחר ב־10", "עד יום ה׳", "כל שני ורביעי", "להסתיר עד שבוע לפני", "לבדוק שוב בעוד שבועיים".
+   whenParse(text) → {dates:{plan|deadline|follow:{d,t?}}, recur, hide, waiting} או null. כש־null ויש Claude – whenClaude. ---------- */
+const HE_MON=["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
+const HE_WD_L=["א","ב","ג","ד","ה","ו","ש"];
+function whenDate(s){
+  const t=" "+String(s||"").replace(/[׳`]/g,"'").replace(/־/g,"-")+" ", now=new Date(), today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  let m;
+  if ((m=/(\d{1,2})\s*(?:ה?-?)?\s*(?:ב|ל)?(ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)(?:\s+(\d{4}))?/.exec(t))){
+    const mo=m[2]==="מרס"?2:HE_MON.indexOf(m[2]); let dt=new Date(m[3]?+m[3]:now.getFullYear(), mo, +m[1]); if (!m[3] && dt<today) dt.setFullYear(dt.getFullYear()+1);
+    if (dt.getDate()===+m[1]) return isoDay(dt); }
+  if (/(?:^|\s)(?:ב|עד\s+)?סוף\s+ה?חודש(?=\s)/.test(t)) return isoDay(new Date(now.getFullYear(), now.getMonth()+1, 0));
+  if (/(?:^|\s)(?:ב|עד\s+)?סוף\s+ה?שבוע(?=\s)/.test(t)){ const n=(5-now.getDay()+7)%7; return dayPlus(n); }
+  if ((m=/(?:^|\s)(?:ב|ל)?(?:יום\s+)?([אבגדהו])'(?=\s)/.exec(t)) || (m=/(?:^|\s)(?:ב|ל)?יום\s+([אבגדהוש])(?=\s)/.exec(t))){ let n=(HE_WD_L.indexOf(m[1])-now.getDay()+7)%7; if (!n) n=7; return dayPlus(n); }
+  if ((m=/(?:^|\s)(?:ב|ל)?(ראשון|שלישי|רביעי|חמישי|שישי)(?=\s)/.exec(t))){ let n=(HE_WD.indexOf(m[1])-now.getDay()+7)%7; if (!n) n=7; return dayPlus(n); }
+  if ((m=/(?:^|\s)(?:ב|ל)-?(\d{1,2})(?:\s+(?:ב|ל)?חודש)?(?=\s)/.exec(t)) && !/[:.\/]/.test(t.slice(m.index+m[0].length, m.index+m[0].length+1))){
+    const dd=+m[1]; if (dd>=1 && dd<=31 && !/בשעה\s*$/.test(t.slice(0,m.index+1))){ let dt=new Date(now.getFullYear(), now.getMonth(), dd); if (dt<today) dt=new Date(now.getFullYear(), now.getMonth()+1, dd); return isoDay(dt); } }
+  const g=sgDate(t); return g ? g.d : null;
+}
+function whenTime(s){   // "בשעה 10", "ב־14:30", "10:00", "בערב" → "HH:MM" and the text without it
+  let t=" "+s+" ", m, h=null, mi=0;
+  if ((m=/(?:^|\s)(?:בשעה\s*|ב-?)?([01]?\d|2[0-3]):([0-5]\d)(?=\s)/.exec(t))){ h=+m[1]; mi=+m[2]; }
+  else if ((m=/(?:^|\s)(?:בשעה|ב?שעה)\s*(\d{1,2})(?=\s)/.exec(t))){ h=+m[1]; }
+  if (h===null) return {t:null, rest:s};
+  t=t.replace(m[0]," ");
+  if (/(?:^|\s)(?:בערב|אחה"צ|אחר הצהריים|בלילה)(?=\s)/.test(t) && h<12) h+=12;
+  else if (!/(?:^|\s)בבוקר(?=\s)/.test(t) && h>=1 && h<=6) h+=12;   // "בשעה 3" – אחר הצהריים
+  return {t:pad2(h)+":"+pad2(mi), rest:t.trim()};
+}
+function whenRecur(s){
+  const t=" "+s.replace(/[׳`]/g,"'")+" "; let m;
+  const from = /מאז\s+ש?(?:עשיתי|סיימתי)/.test(t) ? {from:"done"} : {};
+  if (/(?:^|\s)(?:ב)?ימי\s+חול|כל\s+יום\s+חול/.test(t)) return {n:1, u:"w", wd:[0,1,2,3,4], ...from};
+  if (/(?:^|\s)(?:ב)?סוף\s+כל\s+חודש|כל\s+סוף\s+חודש/.test(t)) return {n:1, u:"m", last:true, ...from};
+  if ((m=/(?:^|\s)כל\s+(?:(\d+)\s+)?(יום|יומיים|ימים|שבוע|שבועיים|שבועות|חודש|חודשיים|חודשים|שנה|שנתיים|שנים)(?=\s)/.exec(t))){
+    const U={"יום":["d",1],"ימים":["d",1],"יומיים":["d",2],"שבוע":["w",1],"שבועות":["w",1],"שבועיים":["w",2],"חודש":["m",1],"חודשים":["m",1],"חודשיים":["m",2],"שנה":["y",1],"שנים":["y",1],"שנתיים":["y",2]}[m[2]];
+    const n=m[1] ? +m[1] : U[1];
+    if (U[0]==="d" && n===1 && /(?:^|\s)כל\s+יום\s+(?:ב|ה)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|[אבגדהוש]'?)(?=\s|,)/.test(t)){} else return {n, u:U[0], ...from};
+  }
+  // "כל שני ורביעי", "כל יום ב' וה'", "בימי א' וג'"
+  const dm=/(?:^|\s)(?:כל|בימי|בכל)\s+(?:יום\s+)?((?:(?:ו|,\s*)?(?:ה|ב)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|[אבגדהוש]')\s*)+)/.exec(t);
+  if (dm){ const wd=new Set(); for (const w of dm[1].split(/[\s,]+/)){ const x=w.replace(/^ו/,"").replace(/^[הב](?=\S{2,})/,""); let i=HE_WD.indexOf(x); if (i<0 && /^[אבגדהוש]'$/.test(x)) i=HE_WD_L.indexOf(x[0]); if (i<0 && x==="שבת") i=6; if (i>=0) wd.add(i); }
+    if (wd.size) return {n:1, u:"w", wd:[...wd].sort(), ...from}; }
+  return null;
+}
+function whenParse(text){
+  const src=String(text||"").replace(/[׳`]/g,"'").replace(/־/g,"-").replace(/\s+/g," ").trim(); if (!src) return null;
+  const out={dates:{}, recur:null, hide:null, waiting:""};
+  // clauses: commas, and "ו" before a new key word
+  const parts=src.split(/\s*[,;]\s*|\s+ו(?=(?:עד|להסתיר|הסתר|לא לפני|מעקב|לבדוק|ממתין|מחכה|כל|ביום|מחר|תזכיר)(?:\s|$))/).filter(Boolean);
+  for (let p of parts){
+    // "מחר ב־10": a bare number next to another day is the hour
+    const bn=/(?:^|\s)ב-?(\d{1,2})(?=\s|$)/.exec(p);
+    if (bn && +bn[1]<=23 && !/[:]/.test(p)){ const rest=(" "+p+" ").replace(bn[0]," ").trim(); if (rest && whenDate(rest)) p=rest+" בשעה "+bn[1]; }
+    const tm=whenTime(p); p=tm.rest;
+    const rc=whenRecur(p); if (rc){ out.recur=rc; p=p.replace(/(?:^|\s)(?:כל|בימי|בכל|ימי)\s.*$/,"").trim(); if (!p){ if (tm.t) out.time=tm.t; continue; } }
+    let m;
+    if ((m=/^(?:להסתיר|הסתר|להחביא|מוסתר|לא\s+לפני|לא\s+להראות\s+עד|להראות\s+(?:רק\s+)?מ)\s*(?:עד\s*)?(.*)$/.exec(p))){
+      const rel=/(יום|יומיים|שבוע|שבועיים|חודש)\s+לפני/.exec(m[1]);
+      if (rel){ const R={"יום":{n:1,u:"d"},"יומיים":{n:2,u:"d"},"שבוע":{n:1,u:"w"},"שבועיים":{n:2,u:"w"},"חודש":{n:1,u:"m"}}[rel[1]]; out.hide=R; }
+      else if (/המועד|הדדליין/.test(m[1])) out.hide={n:0,u:"d"};
+      else { const d=whenDate(m[1]); if (d) out.hide={d}; }
+      continue;
+    }
+    if ((m=/^(?:מעקב|לבדוק(?:\s+שוב)?|ממתין|ממתינה|מחכה|לחזור\s+לזה|תזכיר\s+לי(?:\s+לבדוק)?)()\s*(.*)$/.exec(p))){
+      const d=whenDate(m[2]||"") || whenDate(p) || dayPlus(7); out.dates.follow={d};
+      const w=/^(?:אצל\s+|מ|ל)(\S{2,})/.exec(m[2]||""); if (w && !whenDate(w[0]) && !/^(?:חר|חרתיים|עוד|יום|שבוע|חודש)/.test(w[1])) out.waiting=w[1];
+      continue;
+    }
+    const d=whenDate(p);
+    if (!d){ if (tm.t && !p) out.time=tm.t; continue; }
+    const k = /(?:^|\s)(?:עד|לא\s+יאוחר\s+מ|דדליין|תאריך\s+יעד)/.test(" "+p) ? "deadline" : "plan";
+    out.dates[k]={d, ...(tm.t ? {t:tm.t} : {})};
+  }
+  if (out.time){ const k=out.dates.plan ? "plan" : out.dates.deadline ? "deadline" : null; if (k && !out.dates[k].t) out.dates[k].t=out.time; else if (!k) out.dates.plan={d:out.time>pad2(new Date().getHours())+":"+pad2(new Date().getMinutes()) ? dayPlus(0) : dayPlus(1), t:out.time}; }
+  delete out.time;
+  if (!Object.keys(out.dates).length && !out.recur && !out.hide) return null;
+  return out;
+}
+/* when the local reading finds nothing: Claude (quick), the same shape back */
+async function whenClaude(text){
+  if (!sample) return null;
+  const now=new Date();
+  const prompt=`A personal GTD app (Hebrew). Turn the user's free-text scheduling phrase into dates.
+Today is ${isoDay(now)} (${HE_WD[now.getDay()]}), the time is ${pad2(now.getHours())}:${pad2(now.getMinutes())}. Weeks start on Sunday.
+Phrase: "${String(text).replace(/"/g,"'").slice(0,200)}"
+Kinds: "plan" = do it on that day (ביום), "deadline" = due by (עד), "follow" = check again / waiting until (מעקב/ממתין).
+Reply with JSON only: {"plan":{"d":"YYYY-MM-DD","t":"HH:MM"|null}|null, "deadline":{"d":"YYYY-MM-DD","t":"HH:MM"|null}|null, "follow":{"d":"YYYY-MM-DD"}|null, "waiting":"name"|null, "hide":{"d":"YYYY-MM-DD"}|null, "recur":{"n":1,"u":"d"|"w"|"m"|"y","wd":[0-6]}|null, "none":true|false}
+Use "none":true if the phrase holds no time at all.`;
+  const r=await sample.json(prompt, {modelTier:"quick", cache:false});
+  if (!r || r.none) return null;
+  const okD = d => typeof d==="string" && /^\d{4}-\d{2}-\d{2}$/.test(d), okT = t => typeof t==="string" && /^\d{2}:\d{2}$/.test(t);
+  const out={dates:{}, recur:null, hide:null, waiting:""};
+  for (const k of ["plan","deadline","follow"]) if (r[k] && okD(r[k].d)) out.dates[k]={d:r[k].d, ...(k!=="follow" && okT(r[k].t) ? {t:r[k].t} : {})};
+  if (r.hide && okD(r.hide.d)) out.hide={d:r.hide.d};
+  const rc=r.recur; if (rc && "dwmy".includes(rc.u) && +rc.n>=1){ out.recur={n:Math.min(365,+rc.n|0), u:rc.u}; if (rc.u==="w" && Array.isArray(rc.wd)){ const wd=[...new Set(rc.wd.map(Number).filter(x=>x>=0&&x<=6))].sort(); if (wd.length) out.recur.wd=wd; } }
+  if (typeof r.waiting==="string") out.waiting=r.waiting.trim().slice(0,60);
+  if (!Object.keys(out.dates).length && !out.recur && !out.hide) return null;
+  return out;
 }
 /* the existing project whose name shares the most words with the text */
 function sgProject(text, fits){
@@ -6262,6 +6369,8 @@ function sortCard(card, S, ctx){
     if (p.conn && p.conn!==",") seg.append(Object.assign(document.createElement("span"),{className:"sg-conn", textContent:p.conn}));
     seg.append(el); sent.append(seg);
   }
+  if (!["idea","ref","event","done"].includes(S.kind) && !sgParts(S).some(p=>p.key==="date")){   // no date yet: a quiet "תזמון" (6 Dec 2026)
+    const dc=dateChip(S, ()=>{ S.auto?.delete("date"); S.touched=true; ctx.repaint(); }, {label:"תזמון", text:()=>sgDateText(S.dr)}); dc.classList.add("sg-sched"); dc.title="תזמון – אפשר גם במילים"; sent.append(dc); }
   card.append(sent);
   if (S.auto && S.auto.size){ const n=document.createElement("p"); n.className="sg-auto-note"; n.append(sparkMark(), document.createTextNode(" מולא לבד – אפשר לשנות כל חלק")); card.append(n); }
   // the part being edited, in place
@@ -6534,8 +6643,38 @@ function openDatePicker(aid, rect, x, draft){
   const dateInput = (val, onPick, extra) => { const di=document.createElement("input"); di.type="date"; di.value=val||""; Object.assign(di, extra||{}); di.addEventListener("change", ()=>{ if (di.value) onPick(di.value); }); return di; };
   const openNative = di => { try{ if (di.showPicker){ di.showPicker(); return true; } }catch(e){} return false; };
   const sumRow = (name, summary, key) => { const r=document.createElement("button"); r.type="button"; r.className="dt-sum"; const n=document.createElement("span"); n.className="dt-name"; n.textContent=name; const w=document.createElement("span"); w.className="dt-when"; w.textContent=summary; const ch=svgIcon("chev"); ch.setAttribute("class","dt-chev"); r.append(n,w,ch); r.addEventListener("click", ()=>{ openK=key; paint(); }); return r; };
+  // free text (6 Dec 2026): "מחר ב־10", "עד יום ה'", "כל שני" – fills the window; Enter again = שמירה
+  let freeV="", freeDone="", freeMsg="", freeBusy=false;
+  const freeApply=r=>{
+    let ds={...r.dates};
+    if (ds.plan && !KS.includes("plan") && KS.includes("deadline") && !ds.deadline){ ds.deadline=ds.plan; delete ds.plan; }
+    let n=0;
+    for (const k of KS) if (ds[k]){ st[k]={d:ds[k].d, t:dayOnly ? "" : ds[k].t||""}; if (ds[k].t && k!=="follow" && !dayOnly) timeOn.add(k); n++; }
+    if (r.waiting && st.follow) waiting=r.waiting;
+    if (r.recur && !dayOnly){ rc=r.recur; rcTouched=true; n++; }
+    if (r.hide && !dayOnly){ hd=r.hide; hdManual=!!r.hide.d; n++; }
+    openK = KS.find(k=>ds[k]) || (r.recur && !dayOnly ? "recur" : r.hide && !dayOnly ? "hide" : openK);
+    return n;
+  };
+  const freeRun=async(v)=>{
+    v=v.trim(); if (!v || freeBusy) return;
+    if (v===freeDone){ commit(); return; }
+    let r=whenParse(v);
+    if (!r && sample){ freeBusy=true; freeMsg="שואל את Claude…"; paint(); try{ r=await whenClaude(v); }catch(e){ console.warn(e); } freeBusy=false; if (r) r.byClaude=true; }
+    if (!r || !freeApply(r)){ freeMsg="לא הבנתי מתי. אפשר לנסות: מחר, עד יום ה', כל שני, בעוד שבוע"; paint(); return; }
+    freeDone=v; freeMsg=(r.byClaude?"✨ ":"")+"Enter שוב לשמירה"; paint();
+  };
+  let focusFree = !!(draft && draft.focusFree);
   const paint=()=>{
     const box=document.createElement("div"); box.className="pop-confirm";
+    const ff=document.createElement("form"); ff.className="dt-free"; ff.autocomplete="off";
+    const fi=document.createElement("input"); fi.className="pop-want dt-free-in"; fi.maxLength=120; fi.value=freeV; fi.setAttribute("aria-label","מתי, במילים");
+    fi.placeholder = dayOnly ? "מתי? למשל: עד סוף החודש" : "מתי? למשל: מחר ב־10, עד יום ה', כל שני";
+    fi.addEventListener("input", ()=>{ freeV=fi.value; if (freeMsg && fi.value.trim()!==freeDone){ freeMsg=""; ff.querySelector(".dt-free-msg")?.remove(); } });
+    ff.addEventListener("submit", e=>{ e.preventDefault(); freeV=fi.value; freeRun(fi.value); });
+    ff.append(fi);
+    if (freeMsg){ const fm=document.createElement("p"); fm.className="dt-note dt-free-msg"; fm.textContent=freeMsg; ff.append(fm); }
+    box.append(ff);
     const tog=document.createElement("div"); tog.className="pop-tog";
     for (const k of KS){
       const b=document.createElement("button"); b.type="button"; b.textContent=NAME[k]; b.setAttribute("aria-pressed",String(!!st[k]));
@@ -6701,7 +6840,9 @@ function openDatePicker(aid, rect, x, draft){
     row.append(save);
     box.append(row);
     if (datesOf(a).length || a.recur || hideObj(a) || rm0){ const rmb=document.createElement("button"); rmb.type="button"; rmb.className="dt-clear"; rmb.textContent="הסרת תאריכים"; rmb.addEventListener("click",()=>{ closeMenu(); if (draft) draft.onSave({},null,"",null,null); else Actions.setDates(aid,{},null,"",null,null).then(()=> rm0 ? store.updateAction(aid,{remind:null}) : null).catch(report); }); box.append(rmb); }
+    const hadFocus = !!(document.activeElement && document.activeElement.classList.contains("dt-free-in"));
     el.replaceChildren(box); placeMenu();
+    if (hadFocus || (focusFree && isDesk())){ fi.focus(); fi.setSelectionRange(fi.value.length, fi.value.length); } focusFree=false;
   };
   paint();
 }
@@ -9204,7 +9345,7 @@ function dkBucketCard(a){
 }
 
 /* ---------- the keys of the shell: ↑↓ · Enter · Tab (in the bucket) · space = done · N new · M where · D date · Esc · ? ---------- */
-const KB_HELP2=[["↑ ↓","מעבר בין השורות"],["Enter","פתיחה בתוך השורה · בדלי: אישור ההצעה והפריט הבא"],["Tab","בדלי: עריכת ההצעה (לאן)"],["רווח","עשיתי"],["N","פעולה חדשה"],["M","לאן (העברה)"],["D","תאריך"],["/","חיפוש וסינון (#תגית, @אדם, היום, השבוע)"],["Ctrl/⌘ + קליק","בחירה של כמה (Shift + קליק: טווח)"],["גרירה","שורה אל פרויקט או תחום בסרגל"],["Esc","סגירה"],["?","הרשימה הזו"]];
+const KB_HELP2=[["↑ ↓","מעבר בין השורות"],["Enter","פתיחה בתוך השורה · בדלי: אישור ההצעה והפריט הבא"],["Tab","בדלי: עריכת ההצעה (לאן)"],["רווח","עשיתי"],["N","פעולה חדשה"],["M","לאן (העברה)"],["D","תאריך · בדלי: תזמון, גם במילים"],["/","חיפוש וסינון (#תגית, @אדם, היום, השבוע)"],["Ctrl/⌘ + קליק","בחירה של כמה (Shift + קליק: טווח)"],["גרירה","שורה אל פרויקט או תחום בסרגל"],["Esc","סגירה"],["?","הרשימה הזו"]];
 function dkKey(e){
   if (!desk2() || rvOn || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return false;
   if (pop || sheetOpen || dragState || memBox) return false;
@@ -9246,6 +9387,7 @@ function dkKey(e){
     return true; }
   if (c==="Tab" && bucket && !e.shiftKey){ e.preventDefault(); dkBucketOpen(id, "dest"); return true; }
   if (c==="Space"){ const chk=cur.querySelector(".dr-chk"); if (chk){ e.preventDefault(); chk.click(); return true; } if (bucket){ e.preventDefault(); dkSaveSort(id, {...(dkS.get(id)||sgFor(actions.get(id))), kind:"done"}); return true; } return false; }
+  if (c==="KeyD" && bucket){ e.preventDefault(); if (dkOpen!==id) dkBucketOpen(id); const S=dkS.get(id); if (S && S.edit){ S.edit=null; render(); } setTimeout(()=>document.querySelector(".dr.bk.open .sg-card .qa-date")?.click(), 0); return true; }   // the sort card's "תזמון" (6 Dec 2026)
   if (c==="KeyD" && !bucket){ e.preventDefault(); const r=cur.getBoundingClientRect(); openDatePicker(id, r, r.left+r.width/2); return true; }
   if (c==="KeyM"){ e.preventDefault(); if (bucket) dkBucketOpen(id, "dest"); else { dkOpen=id; dkPick=id; render(); } return true; }
   if ((c==="Delete" || c==="Backspace") && bucket){ e.preventDefault(); dkNextAfter(id); bkDelete(id); return true; }
