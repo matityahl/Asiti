@@ -28,6 +28,9 @@
 - `Queue`, `Shots`, `Sender`, `SendWorker`, `Lists` (`doGet?what=lists`; kinds: area / project / routine / list / person / **learn** – `Lists.cached` מסנן את learn, `Lists.learn(c)` מחזיר מילה → (מפתח → משקל)), `Place` (רשת בלי GPS, 300 מ').
 - `apps-script/Code.gs` (פרויקט עצמאי "עשיתי", ראו `docs/pending.md`): `Captures` = time | id | text | hint | kind. `Shots`. `Place` = time | place (home/work/way/none). `Lists` = id | kind | name | area | hue (לאדם: area = כינויים; ל־learn: id = מילה, name = מפתח, area = משקל). בגיליון גם `Log` ו־`Learn` – הדף כותב אותן ישירות, לא דרך הסקריפט. אחרי שינוי בסקריפט – לפרסם גרסה חדשה של אותה פריסה.
 
+## "חוזרת" (7 בדצמבר)
+- הסעיף "חוזרת" ב־`openDatePicker`: שבבי "כל כמה" (`freq`), שורת ימים `.dt-wd` שהיא הכלל עצמו (`daysOn`), "א'–ה'" (`.dt-wk`), שורת "הפעמים הקרובות" (`.dt-next`), ומקופל `rcMore` (`.dt-more`): מונה `.dt-step`, "מהיום שעשיתי", סוף. פירוט וסימולציה – `docs/round-recur.md`.
+
 ## מודל הנתונים
 - **area**: `{name, hue:"a1".."a8", order, subs:[{id,name}], art?, artLib?, concepts?}`.
 - **project**: `{name, area, areaAuto, kind, icon, iconBy ("auto"|"claude"|"lib"), outcome, order, sub, createdAt, concepts?, dates?, notPeople?}`; `dates:{plan?:{d}, deadline?:{d}}` רק ל־project (`projDates`, `setProjDates`, `openProjDates`). לפרויקט רק דדליין (`plan` ישן מוצג כ"מתוכנן", `PROJ_NAME`; הסקירה המהירה מציעה להמיר אותו). `notPeople:[personIds]` = "לא קשור" לאזכור.

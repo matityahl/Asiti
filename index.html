@@ -695,6 +695,11 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .dt-chips{display:flex;flex-wrap:wrap;gap:5px}
 .dt-chip{border:1px solid var(--line);background:none;color:var(--ink);border-radius:999px;padding:4px 10px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
 .dt-chip[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.dt-wd{gap:6px}.dt-wd .dt-chip:not(.dt-wk){width:34px;height:34px;padding:0;display:inline-grid;place-items:center;border-radius:50%}
+.dt-wd .dt-wk{margin-inline-start:4px;border-style:dashed}
+.dt-next{line-height:1.5}
+.dt-more{align-self:flex-start;background:none;border:0;padding:2px 0;font:inherit;font-size:12.5px;color:var(--muted);cursor:pointer}
+.dt-step{display:flex;align-items:center;gap:8px}.dt-stepb{width:32px;height:32px;padding:0;font-size:16px}.dt-stepb:disabled{opacity:.35;cursor:default}.dt-stepv{min-width:64px;text-align:center;font-size:13.5px;font-weight:600}
 .dt-row{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:12px;padding:8px}
 .dt-head{display:flex;align-items:center;justify-content:space-between}
 .dt-name{font-size:13px;font-weight:600}
@@ -3929,7 +3934,10 @@ function recurLabel(r){
   if (r.u==="w" && Array.isArray(r.wd) && r.wd.length){
     const wd=[...r.wd].sort();
     if (r.n===1 && wd.join()==="0,1,2,3,4") base="ימי חול (א'–ה')";
-    else base=(r.n===1 ? "כל שבוע" : base)+", "+(wd.length===1 ? "ביום " : "בימים ")+wd.map(d=>WD_SHORT[d]).join(" ו־");
+    else {   // runs of three days or more as a range: "א'–ד'"; the rest one by one ("ב', ד' ו־ו'")
+      const parts=[]; for (let i=0;i<wd.length;){ let j=i; while (j+1<wd.length && wd[j+1]===wd[j]+1) j++; if (j-i>=2) parts.push(WD_SHORT[wd[i]]+"–"+WD_SHORT[wd[j]]); else for (let q=i;q<=j;q++) parts.push(WD_SHORT[wd[q]]); i=j+1; }
+      base=(r.n===1 ? "כל שבוע" : base)+", "+(wd.length===1 ? "ביום " : "בימים ")+(parts.length===1 ? parts[0] : parts.slice(0,-1).join(", ")+" ו־"+parts[parts.length-1]);
+    }
   }
   if (r.u==="m" && r.last) base=(r.n===1 ? "כל חודש" : base)+", ביום האחרון";
   else if (r.u==="m" && r.nth) base=(r.n===1 ? "כל חודש" : base)+", יום "+WD_SHORT[r.dow]+" "+NTH_NAME[r.nth];
@@ -6503,7 +6511,7 @@ function openDatePicker(aid, rect, x, draft){
   const st={}; for (const e of datesOf(a)) st[e.k]={d:e.d, t:e.t||""};
   let evKey = eventEntry(a)?.k || null, waiting = a.waiting || "";
   let hd = hideObj(a), hdManual = !!hd && !hd.d && !(hd.n===0 || (hd.n===1 && "dwm".includes(hd.u)));
-  let rc = recurObj(a), rcTouched=false, rcCustom=false; const rcLegacy = typeof a.recur==="string" ? a.recur : null;
+  let rc = recurObj(a), rcTouched=false, rcMore=false; const rcLegacy = typeof a.recur==="string" ? a.recur : null;
   const rm0 = !draft && a.remind && a.remind.at ? a.remind.at : null; let rm = rm0 ? {d:rm0.slice(0,10), t:rm0.slice(11,16)} : null;   // a reminder with a time: הלוכד alerts
   const plus=dayPlus;
   const startDay={plan:0, deadline:0, follow:7};
@@ -6611,66 +6619,80 @@ function openDatePicker(aid, rect, x, draft){
     if (!dayOnly){
       if (openK!=="recur") box.append(sumRow("חוזרת", rc ? recurLabel(rc) : (rcLegacy || "לא"), "recur"));
       else { const rr=document.createElement("div"); rr.className="dt-row";
-      const rh=document.createElement("div"); rh.className="dt-head"; const rn=document.createElement("span"); rn.className="dt-name"; rn.textContent="חוזרת"; rh.append(rn); rr.append(rh);
+      const rh=document.createElement("div"); rh.className="dt-head"; const rn=document.createElement("span"); rn.className="dt-name"; rn.textContent="חוזרת"; rh.append(rn); if (rc){ const w=document.createElement("span"); w.className="dt-when"; w.textContent=recurLabel(rc); rh.append(w); } rr.append(rh);
+      /* 7 Dec 2026: one tap per idea. A row of how often, and under it the days of the week themselves –
+         tapping days is the rule ("א' ב' ג' ד'" = every week on those days). Interval, "since I did it" and the end are folded under "עוד". */
+      const base=(st.plan||st.deadline||st.follow||{}).d || todayStr(), bd=new Date(base+"T12:00:00"), dow=bd.getDay();
+      const set=v=>{ rc=v; rcTouched=true; paint(); };
+      const keep=()=>({...(rc && rc.from ? {from:rc.from} : {}), ...(rc && rc.end ? {end:rc.end} : {})});
+      const mk=(label, on, fn, cls)=>{ const c=document.createElement("button"); c.type="button"; c.className="dt-chip"+(cls?" "+cls:""); c.textContent=label; c.setAttribute("aria-pressed",String(!!on)); c.addEventListener("click", fn); return c; };
+      // which days light up: every day = all seven; weekly = its days (or the date's own day)
+      const daysOn = !rc ? [] : rc.u==="d" && rc.n===1 ? [0,1,2,3,4,5,6] : rc.u==="w" ? (Array.isArray(rc.wd) && rc.wd.length ? rc.wd : [dow]) : [];
       const rchips=document.createElement("div"); rchips.className="dt-chips";
-      const presets=[["לא",null],["כל יום",{n:1,u:"d"}],["ימי חול",{n:1,u:"w",wd:[0,1,2,3,4]}],["כל שבוע",{n:1,u:"w"}],["כל חודש",{n:1,u:"m"}],["כל שנה",{n:1,u:"y"}]];
-      const same=(v)=>!!rc && rc.n===v.n && rc.u===v.u && JSON.stringify(rc.wd||null)===JSON.stringify(v.wd||null) && !rc.nth && !rc.last && !rc.heb;
-      const isPreset=presets.some(([,v])=>v ? same(v) : !rc);
-      for (const [label,v] of presets){ const c=document.createElement("button"); c.type="button"; c.className="dt-chip"; c.textContent=label;
-        c.setAttribute("aria-pressed",String(!rcCustom && (v ? same(v) : !rc)));
-        c.addEventListener("click", ()=>{ rc = v ? {...v, ...(rc && rc.from ? {from:rc.from} : {}), ...(rc && rc.end ? {end:rc.end} : {})} : null; rcTouched=true; rcCustom=false; paint(); }); rchips.append(c); }
-      const cc=document.createElement("button"); cc.type="button"; cc.className="dt-chip"; cc.textContent="אחר…"; cc.setAttribute("aria-pressed",String(rcCustom || !isPreset));
-      cc.addEventListener("click", ()=>{ rcCustom=true; rcTouched=true; if(!rc) rc={n:2,u:"w"}; paint(); }); rchips.append(cc); rr.append(rchips);
-      if (rcCustom || !isPreset){
-        const f=document.createElement("div"); f.className="pop-fields";
-        const ni=document.createElement("input"); ni.type="number"; ni.min="1"; ni.max="365"; ni.value=String(rc.n); ni.setAttribute("aria-label","כל כמה");
-        ni.addEventListener("input", ()=>{ const n=Math.max(1,Math.min(365,parseInt(ni.value,10)||1)); rc={...rc,n}; rcTouched=true; rcCustom=true; });
-        const un=document.createElement("select"); un.setAttribute("aria-label","יחידה");
-        for (const [k,l] of [["d","ימים"],["w","שבועות"],["m","חודשים"],["y","שנים"]]){ const o=document.createElement("option"); o.value=k; o.textContent=l; if (rc.u===k) o.selected=true; un.append(o); }
-        un.addEventListener("change", ()=>{ const {wd,nth,dow,last,heb,...rest}=rc; rc={...rest,u:un.value}; rcTouched=true; rcCustom=true; paint(); });
-        f.append(ni,un); rr.append(f);
-        const base=(st.plan||st.deadline||st.follow||{}).d || todayStr(), bd=new Date(base+"T12:00:00"), dow=bd.getDay();
-        if (rc.u==="w"){   // which days of the week
-          const wc=document.createElement("div"); wc.className="dt-chips dt-wd";
-          for (let d=0; d<7; d++){ const c=document.createElement("button"); c.type="button"; c.className="dt-chip"; c.textContent=WD_SHORT[d]; c.setAttribute("aria-pressed",String((rc.wd||[]).includes(d)));
-            c.addEventListener("click", ()=>{ const w=new Set(rc.wd||[]); if (w.has(d)) w.delete(d); else w.add(d); const {wd,...rest}=rc; rc = w.size ? {...rest, wd:[...w].sort()} : rest; rcTouched=true; rcCustom=true; paint(); }); wc.append(c); }
-          rr.append(wc);
-        }
-        if (rc.u==="m"){   // on the same date, on "the first Friday", the last weekday, or the last day
-          const nth=Math.ceil(bd.getDate()/7), isLast=bd.getDate()+7>new Date(bd.getFullYear(),bd.getMonth()+1,0).getDate();
-          const opts=[["באותו תאריך",{}],["יום "+WD_SHORT[dow]+" "+NTH_NAME[Math.min(nth,4)],{nth:Math.min(nth,4), dow}]];
-          if (isLast) opts.push(["יום "+WD_SHORT[dow]+" האחרון",{nth:-1, dow}]);
-          opts.push(["היום האחרון בחודש",{last:true}]);
-          const mc=document.createElement("div"); mc.className="dt-chips";
-          for (const [label,v] of opts){ const c=document.createElement("button"); c.type="button"; c.className="dt-chip"; c.textContent=label;
-            c.setAttribute("aria-pressed",String(v.last ? !!rc.last : v.nth ? rc.nth===v.nth && rc.dow===v.dow : !rc.last && !rc.nth));
-            c.addEventListener("click", ()=>{ const {nth,dow:dw,last,...rest}=rc; rc={...rest, ...v}; rcTouched=true; rcCustom=true; paint(); }); mc.append(c); }
-          rr.append(mc);
-        }
-        if (rc.u==="y"){
-          const yc=document.createElement("div"); yc.className="dt-chips"; const hl=hebLabel(base);
-          for (const [label,v] of [["לפי הלוח הלועזי",false],["לפי הלוח העברי"+(hl?" ("+hl+")":""),true]]){ const c=document.createElement("button"); c.type="button"; c.className="dt-chip"; c.textContent=label;
-            c.setAttribute("aria-pressed",String(!!rc.heb===v)); c.addEventListener("click", ()=>{ const {heb,...rest}=rc; rc = v ? {...rest, heb:true} : rest; rcTouched=true; rcCustom=true; paint(); }); yc.append(c); }
-          rr.append(yc);
-        }
+      const freq=[["לא",null],["כל יום","d"],["כל שבוע","w"],["כל חודש","m"],["כל שנה","y"]];
+      const unitOn = u => !rc ? u===null : rc.u===u;
+      for (const [label,u] of freq) rchips.append(mk(label, unitOn(u), ()=>set(u ? {n:1, u, ...keep()} : null)));
+      rr.append(rchips);
+      if (!rc || (rc.u==="d" && rc.n===1) || rc.u==="w"){   // the days themselves
+        const wc=document.createElement("div"); wc.className="dt-chips dt-wd";
+        for (let d=0; d<7; d++) wc.append(mk(WD_SHORT[d], daysOn.includes(d), ()=>{
+          const w=new Set(daysOn); if (w.has(d)) w.delete(d); else w.add(d);
+          const n = rc && rc.u==="w" ? rc.n : 1, wd=[...w].sort();
+          if (!w.size) set(null);
+          else if (n===1 && w.size===7) set({n:1, u:"d", ...keep()});
+          else set({n, u:"w", ...(wd.length===1 && wd[0]===dow ? {} : {wd}), ...keep()});
+        }));
+        const wk=mk("א'–ה'", rc && rc.u==="w" && daysOn.join()==="0,1,2,3,4", ()=>set({n:rc && rc.u==="w" ? rc.n : 1, u:"w", wd:[0,1,2,3,4], ...keep()}), "dt-wk");
+        wc.append(wk); rr.append(wc);
       }
-      if (rc){   // counted from a fixed day, or from the day it was last done
-        const fc=document.createElement("div"); fc.className="dt-chips";
-        for (const [label,v] of [["ביום קבוע",null],["מאז שעשיתי","done"]]){ const c=document.createElement("button"); c.type="button"; c.className="dt-chip"; c.textContent=label;
-          c.setAttribute("aria-pressed",String((rc.from||null)===v));
-          c.addEventListener("click", ()=>{ const {from, ...rest}=rc; rc = v ? {...rest, from:v} : rest; rcTouched=true; paint(); }); fc.append(c); }
-        rr.append(fc);
-        // when it stops: never, on a day, or after so many times
-        const ec=document.createElement("div"); ec.className="dt-chips"; const end=rc.end||null;
-        const setEnd=v=>{ const {end:_e, ...rest}=rc; rc = v ? {...rest, end:v} : rest; rcTouched=true; paint(); };
-        for (const [label,k] of [["בלי סוף",null],["עד תאריך…","d"],["מספר פעמים…","c"]]){ const c=document.createElement("button"); c.type="button"; c.className="dt-chip"; c.textContent=label;
-          c.setAttribute("aria-pressed",String(k ? !!end && !!end[k] : !end));
-          c.addEventListener("click", ()=>setEnd(k==="d" ? {d:(end&&end.d)||addInterval(todayStr(),{n:3,u:"m"},1)} : k==="c" ? {c:(end&&end.c)||10} : null)); ec.append(c); }
-        rr.append(ec);
-        if (end){ const f=document.createElement("div"); f.className="pop-fields";
-          if (end.d){ const di=dateInput(end.d, v=>setEnd({d:v}), {min:todayStr()}); di.setAttribute("aria-label","עד תאריך"); f.append(di); }
-          else { const ci=document.createElement("input"); ci.type="number"; ci.min="1"; ci.max="999"; ci.value=String(end.c); ci.setAttribute("aria-label","כמה פעמים"); ci.addEventListener("input", ()=>{ rc={...rc, end:{c:Math.max(1,Math.min(999,parseInt(ci.value,10)||1))}}; rcTouched=true; }); const l=document.createElement("span"); l.className="dt-note"; l.textContent="פעמים"; f.append(ci,l); }
-          rr.append(f); }
+      if (rc && rc.u==="m"){   // on the same date, on "the first Friday", the last weekday, or the last day
+        const nth=Math.ceil(bd.getDate()/7), isLast=bd.getDate()+7>new Date(bd.getFullYear(),bd.getMonth()+1,0).getDate();
+        const opts=[["ב־"+bd.getDate()+" בחודש",{}],["יום "+WD_SHORT[dow]+" "+NTH_NAME[Math.min(nth,4)],{nth:Math.min(nth,4), dow}]];
+        if (isLast) opts.push(["יום "+WD_SHORT[dow]+" האחרון",{nth:-1, dow}]);
+        opts.push(["היום האחרון",{last:true}]);
+        const mc=document.createElement("div"); mc.className="dt-chips";
+        for (const [label,v] of opts) mc.append(mk(label, v.last ? !!rc.last : v.nth ? rc.nth===v.nth && rc.dow===v.dow : !rc.last && !rc.nth, ()=>{ const {nth,dow:dw,last,...rest}=rc; set({...rest, ...v}); }));
+        rr.append(mc);
+      }
+      if (rc && rc.u==="y"){
+        const yc=document.createElement("div"); yc.className="dt-chips"; const hl=hebLabel(base);
+        for (const [label,v] of [["לפי התאריך הלועזי",false],["לפי הלוח העברי"+(hl?" ("+hl+")":""),true]]) yc.append(mk(label, !!rc.heb===v, ()=>{ const {heb,...rest}=rc; set(v ? {...rest, heb:true} : rest); }));
+        rr.append(yc);
+      }
+      if (rc){
+        // what it means, in dates: the next few times
+        if (rc.from!=="done"){
+          const ds=datesOf({dates:Object.fromEntries(KS.filter(k=>st[k]).map(k=>[k,{d:st[k].d}]))}), out=[]; let d = ds.length ? ds[0].d : todayStr(), g=0;
+          if (ds.length) out.push(d);
+          while (out.length<4 && ++g<20){ d = recurFancy(rc) ? recurStep(d, rc) : addInterval(d, rc, 1); if (rc.end && rc.end.d && d>rc.end.d) break; if (rc.end && rc.end.c && out.length>=rc.end.c) break; out.push(d); }
+          const nx=document.createElement("p"); nx.className="dt-note dt-next";
+          nx.textContent=(ds.length ? "הפעמים הקרובות: " : "אחרי שתסיים, תחזור: ")+out.map(x=>{ const q=new Date(x+"T12:00:00"); return WD_SHORT[q.getDay()]+" "+q.getDate()+"."+(q.getMonth()+1); }).join(" · ");
+          rr.append(nx);
+        }
+        // the rest, folded: how many (every 2 weeks…), counted from when, until when
+        const more = rcMore || rc.n>1 || !!rc.from || !!rc.end;
+        const mb=document.createElement("button"); mb.type="button"; mb.className="dt-more"; mb.setAttribute("aria-expanded",String(more));
+        mb.textContent=(more ? "▾ " : "◂ ")+"עוד: כל כמה, מאיזה יום, עד מתי";
+        mb.addEventListener("click", ()=>{ rcMore=!more; paint(); }); rr.append(mb);
+        if (more){
+          const UN={d:["יום","יומיים","ימים"], w:["שבוע","שבועיים","שבועות"], m:["חודש","חודשיים","חודשים"], y:["שנה","שנתיים","שנים"]}[rc.u];
+          const sr=document.createElement("div"); sr.className="dt-step";
+          const lab=document.createElement("span"); lab.className="dt-note"; lab.textContent="כל";
+          const val=document.createElement("span"); val.className="dt-stepv"; val.textContent = rc.n===1 ? UN[0] : rc.n===2 ? UN[1] : rc.n+" "+UN[2];
+          const stp=(t,dn)=>{ const b=document.createElement("button"); b.type="button"; b.className="dt-chip dt-stepb"; b.textContent=t; b.setAttribute("aria-label", dn>0?"יותר":"פחות"); b.disabled = rc.n+dn<1 || rc.n+dn>365; b.addEventListener("click", ()=>{ const n=rc.n+dn; set(rc.u==="d" && n>1 ? {n, u:"d", ...keep()} : {...rc, n}); }); return b; };
+          sr.append(lab, stp("−",-1), val, stp("+",1)); rr.append(sr);
+          const fc=document.createElement("div"); fc.className="dt-chips";
+          for (const [label,v] of [["ביום קבוע",null],["מהיום שעשיתי","done"]]) fc.append(mk(label, (rc.from||null)===v, ()=>{ const {from, ...rest}=rc; set(v ? {...rest, from:v} : rest); }));
+          rr.append(fc);
+          const ec=document.createElement("div"); ec.className="dt-chips"; const end=rc.end||null;
+          const setEnd=v=>{ const {end:_e, ...rest}=rc; set(v ? {...rest, end:v} : rest); };
+          for (const [label,k] of [["בלי סוף",null],["עד תאריך…","d"],["מספר פעמים…","c"]]) ec.append(mk(label, k ? !!end && !!end[k] : !end, ()=>setEnd(k==="d" ? {d:(end&&end.d)||addInterval(todayStr(),{n:3,u:"m"},1)} : k==="c" ? {c:(end&&end.c)||10} : null)));
+          rr.append(ec);
+          if (end){ const f=document.createElement("div"); f.className="pop-fields";
+            if (end.d){ const di=dateInput(end.d, v=>setEnd({d:v}), {min:todayStr()}); di.setAttribute("aria-label","עד תאריך"); f.append(di); }
+            else { const ci=document.createElement("input"); ci.type="number"; ci.min="1"; ci.max="999"; ci.value=String(end.c); ci.setAttribute("aria-label","כמה פעמים"); ci.addEventListener("change", ()=>setEnd({c:Math.max(1,Math.min(999,parseInt(ci.value,10)||1))})); const l=document.createElement("span"); l.className="dt-note"; l.textContent="פעמים"; f.append(ci,l); }
+            rr.append(f); }
+        }
       }
       box.append(rr); }
     }
