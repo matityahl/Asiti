@@ -5488,21 +5488,8 @@ function renderInbox(force){
   form.addEventListener("submit", e=>{ e.preventDefault(); const t=ni.value.trim().replace(/\s+/g," "); if(!t){ ni.focus(); return; } ni.value=""; Actions.add(null,t).catch(report); });
   const inboxDup=attachDup(ni, ()=>"inbox");
   const parts=[list];
-  if (mcpNs && funnelSheet){ const sb=document.createElement("button"); sb.type="button"; sb.className="import-btn"; sb.textContent=importingSheet?"מייבא מהלוכד…":"ייבוא מהלוכד"; sb.disabled=importingSheet; sb.addEventListener("click",()=>importFromSheet()); parts.push(sb); }
-  if (mcpNs){
-    const cfg=document.createElement("button"); cfg.type="button"; cfg.className="cfg-link"; cfg.textContent=funnelSheet?"גיליון הלוכד":"חיבור הלוכד"; cfg.setAttribute("aria-expanded",String(sheetCfgOpen));
-    cfg.addEventListener("click",()=>{ sheetCfgOpen=!sheetCfgOpen; renderInbox(); }); parts.push(cfg);
-    if (sheetCfgOpen){
-      const f=document.createElement("form"); f.className="step-add cfg-form"; f.autocomplete="off";
-      const ci=document.createElement("input"); ci.id="sheetLink"; ci.placeholder="הדביקו קישור לגיליון Google"; ci.setAttribute("aria-label","קישור לגיליון"); ci.dir="ltr";
-      ci.value=(keep&&keep.id==="sheetLink")?keep.v:(funnelSheet?`https://docs.google.com/spreadsheets/d/${funnelSheet}`:"");
-      const ok=document.createElement("button"); ok.type="submit"; ok.className="btn"; ok.textContent=ci.value&&funnelSheet?"עדכון":"שמירה";
-      f.append(ci,ok);
-      f.addEventListener("submit", async e=>{ e.preventDefault(); const saved=await saveFunnelSheet(ci.value.trim()); if(saved){ sheetCfgOpen=false; renderInbox(); toast(funnelSheet?"הגיליון חובר":"החיבור נותק"); if(funnelSheet) importFromSheet(); } });
-      parts.push(f);
-      const rl=document.createElement("button"); rl.type="button"; rl.className="cfg-link rel-link"; rl.textContent="אמינות המיון"; rl.addEventListener("click", openReliability); parts.push(rl);
-    }
-  }
+  /* "ייבוא מהלוכד" and "גיליון הלוכד" were removed from the bucket (7 Dec 2026, no longer needed); the import itself still runs by itself where a sheet is connected */
+  if (mcpNs){ const rl=document.createElement("button"); rl.type="button"; rl.className="cfg-link rel-link"; rl.textContent="אמינות המיון"; rl.addEventListener("click", openReliability); parts.push(rl); }
   if (bkSel){   // several at once: one place, done, or delete
     const bar=document.createElement("div"); bar.className="bk-bar"; const n=bkSel.size;
     const c=document.createElement("span"); c.className="bk-n"; c.textContent=n?n+" נבחרו":"סמנו פריטים"; bar.append(c);
@@ -7292,7 +7279,7 @@ async function importFromTodoist(opts={}){
    as base64 parts: id | part | data. It is stored as an asset (action.shot = asset id), and Claude reads
    a few words off it for the item's text (action.shotRead marks that this was done).
    Rows are imported once (the id is kept on the action) and then cleared from the sheet. */
-let funnelSheet="", importingSheet=false, sheetCfgOpen=false;
+let funnelSheet="", importingSheet=false;
 const parseSheetId = v => { const m=String(v||"").match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/); return m ? m[1] : (/^[a-zA-Z0-9_-]{20,}$/.test(String(v||"").trim()) ? String(v).trim() : ""); };
 const SHEETS="Google Sheets", CAP_TAB="Captures", SHOT_TAB="Shots", SHOT_TEXT="צילום מסך";
 const shotUrl = a => a&&a.shot ? "/_blob/"+encodeURIComponent(a.shot) : "";
