@@ -37,6 +37,7 @@
 - **גרסת המחשב מחדש – שכבה 1** (`docs/desktop-v2.md`, אושר 16:21): מעטפת נפרדת למחשב – סרגל צד, רשימה צפופה, עריכה בתוך השורה, דף פרויקט, דלי עם Enter. מחליף את החלונית של 16:05 במחשב.
 - **שם הפרויקט בכרטיס המשימה** (6 בדצמבר, 12:14) – בתחילת השורה לפני שם המשימה; פירוט ב־`docs/pending-ui.md`.
 - **סיור בשיטה** (`docs/pending-share.md`, סעיף 1).
+- **הלוכד: פעולות הלוכד ברשימת "קיצורי דרך" של Button Mapper** (6 בדצמבר, 01:20): היום הן לא מופיעות שם, כי הרשימה מציגה רק אפליקציות עם מסך ליצירת קיצור דרך (`ACTION_CREATE_SHORTCUT`), והלוכד מגדיר רק קיצורי אייקון (`shortcuts.xml`) ומסכים עצמאיים. לממש: מסך קטן אחד ב־`funnel/android` (מאגר Games) עם `intent-filter` של `android.intent.action.CREATE_SHORTCUT`, שמציע לבחור הוספה / הכתבה / צילום לדלי ומחזיר קיצור (`ShortcutManagerCompat.createShortcutResultIntent` או `EXTRA_SHORTCUT_INTENT`) ל־`CaptureActivity`/`DictateActivity`/`ShotActivity`. עד אז: ב־Button Mapper לבחור "פעילות", ואז "עשיתי · הוספה לדלי" (או Intent `app.funnel.CAPTURE`).
 - **הגרסה האנגלית – לא למימוש מיידי** (מתיתיה, 6 בדצמבר 11:22): ב"רעיונות" ב־`docs/pending-share.md`.
 - **לבדוק תמיד גם את מסמכי ה־pending האחרים** (`docs/pending-*.md`) לפני שאומרים שהרשימה ריקה.
 
