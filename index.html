@@ -7763,7 +7763,7 @@ function rvFromNow(from){
   rvUse("weekly");
   openReview(p.mode, from); rvResumed=false; renderReview();
 }
-function rvPause(){ rvStop(); toast("הסקירה נשמרה. אפשר לחזור מאותו שלב."); render(); }
+function rvPause(){ tourPrac=null; rvStop(); toast("הסקירה נשמרה. אפשר לחזור מאותו שלב."); render(); }
 // Escape must not close the windows the tour stands on
 document.addEventListener("keydown", e=>{ if (rvOn && e.key==="Escape" && !rvFree()){ e.preventDefault(); e.stopPropagation(); } }, true);
 
@@ -7897,6 +7897,7 @@ function rvGoScreen(scr){
    When the item has left the bucket she flies on to the next one; when the bucket is empty the step moves on by itself. */
 function rvInboxAuto(){
   if (!rvOn || RV_STEPS[review.step]?.k!=="inbox" || rvFree() || rvBackTo || rvQGate) return;
+  if (tourPrac && (tourPrac.gate || (tourPrac.sorted>=PRAC_N && !tourPrac.more))) return;
   const it=inboxItems()[0];
   if (it && rvInbox.opened!==it.id){ rvInbox.opened=it.id; openTriage(it.id); }
 }
@@ -8030,8 +8031,11 @@ function renderReview(){
     nextLabel="להתחיל";
   }
   else if (k==="mind"){
+    if (tourPrac){ say("סבב מעשי · 1 מתוך 3: ריקון הראש");
+      body.append(rvEl("p","tour-p","כל מה שמעסיק אותך כרגע – בבית, בעבודה, דברים קטנים וגדולים. שורה לכל דבר, בלי לנסח יפה. \"הבא\" מעביר הכל לדלי.")); }
     nextFn=async()=>{ const ta=document.getElementById("rvPageTa"); if (ta) rvPageDraft=ta.value;
       const ls=rvPageDraft.split("\n").map(s=>s.trim().replace(/\s+/g," ")).filter(Boolean).map(s=>s.slice(0,200));
+      if (tourPrac && !ls.length && !inboxItems().length){ toast("כדאי לכתוב לפחות שורה אחת, כדי שיהיה מה למיין"); ta?.focus(); return; }
       if (ls.length){ const st=review.step, text=rvPageDraft.trim(); rvPageDraft=""; if (ta) ta.value="";
         const thrown=rvThrow(ta, text);
         try{ await rvToInbox(ls); review.stats={...(review.stats||{}), mind:(review.stats?.mind||0)+ls.length}; }catch(e){ report(e); rvPageDraft=text; if (ta) ta.value=text; return; }
@@ -8048,13 +8052,25 @@ function renderReview(){
     const seen=new Set(review.stats?.inboxSeen||[]); let grew=false; for (const a of items) if (!seen.has(a.id)){ seen.add(a.id); grew=true; }
     if (grew){ review.stats={...(review.stats||{}), inboxSeen:[...seen].slice(-500)}; saveReview(); }
     if (!rvInbox.pulled && !rvInbox.pulling) rvPull();
-    if (rvInbox.opened){ const o=actions.get(rvInbox.opened); if (!o || !isInbox(o)){ rvPush({inbox:rvInbox.opened}); rvInbox.opened=null; saveReview(); } }
-    if (items.length){
+    if (rvInbox.opened){ const o=actions.get(rvInbox.opened); if (!o || !isInbox(o)){ rvPush({inbox:rvInbox.opened}); rvInbox.opened=null; saveReview(); if (tourPrac) tourPrac.sorted++; } }
+    if (tourPrac && tourPrac.gate && items.length){
+      say("סבב מעשי · 2 מתוך 3: מיון");
+      body.append(rvEl("p","tour-p","מה שנכתב נמצא עכשיו בדלי. ממיינים יחד "+(items.length>1 ? "שני פריטים" : "את הפריט")+". לכל פריט שתי החלטות: מה הוא (פעולה, ממתין, רעיון…) ולאן הוא שייך. מה שהאפליקציה ניחשה כבר מסומן: אם נכון – \"אישור\", אם לא – משנים רק את מה שצריך."));
+      nextLabel="להתחיל";
+      nextFn=()=>{ tourPrac.gate=false; rvIntroDone(); renderReview(); rvInboxAuto(); };
+    }
+    else if (tourPrac && (!items.length || (tourPrac.sorted>=PRAC_N && !tourPrac.more))){
+      say(items.length ? (tourPrac.sorted>1 ? "שני פריטים מוינו." : "פריט אחד מוין.") : "הדלי ריק.");
+      if (items.length){ body.append(rvEl("p","tour-p", (items.length===1 ? "עוד פריט אחד נשאר" : "עוד "+items.length+" פריטים נשארו")+" בדלי. אפשר למיין "+(items.length===1 ? "אותו" : "אותם")+" עכשיו, או בסקירה המהירה."));
+        foot.append(rvBtn("להמשיך למיין", ()=>{ tourPrac.more=true; renderReview(); rvInboxAuto(); })); }
+      nextLabel="ל״עכשיו״"; nextFn=pracNow;
+    }
+    else if (items.length){
       mini=true;
       // the sorting was closed and the item is still in the bucket: a tiny choice
       if (rvInbox.opened){
         const row=rvEl("div","rv-row");
-        row.append(rvBtn("למיין", ()=>{ rvInbox.opened=items[0].id; openTriage(items[0].id); }, "btn"), rvBtn("לדלג על הדלי", ()=>rvGo(review.step+1)));
+        row.append(rvBtn("למיין", ()=>{ rvInbox.opened=items[0].id; openTriage(items[0].id); }, "btn"), rvBtn("לדלג על הדלי", ()=>tourPrac ? pracNow() : rvGo(review.step+1)));
         body.append(row);
       }
     } else if (rvInbox.pulling) mini=true;   // still pulling: wait quietly
@@ -8307,7 +8323,7 @@ function renderReview(){
 
   if (review.step===RV_STEPS.length-1 && k!=="done" && nextLabel==="הבא") nextLabel="סיום";
   if (!mini){
-    if (review.step>0 || (review.hist||[]).length) foot.prepend(rvBtn("חזרה", rvBack));
+    if ((review.step>0 || (review.hist||[]).length) && !tourPrac) foot.prepend(rvBtn("חזרה", rvBack));
     if (rvResumed && rvMode==="weekly") foot.prepend(rvBtn("להתחיל מחדש", ()=>{ rvResumed=false; rvStop(); restartReview(); }));
     if (!noNext){ const nb=rvBtn(nextLabel, nextFn, "btn rv-next-btn"); nb.disabled=!canNext; foot.append(nb); }
   }
@@ -8320,9 +8336,10 @@ function renderReview(){
     bar.append(seg); }
   bar.addEventListener("click", ()=>{ rvBarOpen=!rvBarOpen; renderReview(); });
   const x=rvBtn("×", rvPause, "rvb-x"); x.setAttribute("aria-label","הפסקה, ממשיכים אחר כך"); x.title="הפסקה, ממשיכים אחר כך";
+  if (tourPrac) bar.style.visibility="hidden";   // the practical round is not the weekly review: no stations of its own
   top.append(bar, x);
   const pn=RV_PARTS[S.part]?.n;
-  const part=rvEl("div","rv-part", S.part ? [pn, S.title].filter(Boolean).join(" · ") : "");
+  const part=rvEl("div","rv-part", S.part && !tourPrac ? [pn, S.title].filter(Boolean).join(" · ") : "");
   if (rvBarOpen){   // all the stations, ✓ on what is behind
     const all=rvEl("div","rv-all");
     for (const g of parts){ if (RV_PARTS[g.p]) all.append(rvEl("p","rv-all-h",RV_PARTS[g.p].n));
@@ -8330,7 +8347,7 @@ function renderReview(){
     part.append(all);
   }
   // a station's line (and its part's line) once, before its first item
-  if (S.part && !rvFlash){
+  if (S.part && !rvFlash && !tourPrac){   // the practical round after the tour says its own words
     const intro=[];
     if (rvMode==="quick" && review.step===0 && !rvIntroSeen.has("q")) intro.push("סקירה קצרה: מה נכנס, ומה צפוי היום ומחר. בערך "+rvEstimate("quick")+" דקות.");
     const first=RV_STEPS.findIndex(st=>st.part===S.part);
@@ -9486,9 +9503,47 @@ function tourClose(done){
 /* someone new (nothing in the app yet) finishes the tour on the review's "ריקון הראש" page, not on an empty "עכשיו" (6 Dec 2026) */
 const tourToMind = () => !projects.size && !rvOn;
 function tourMind(){
+  tourPrac={sorted:0, gate:true, more:false};
   openReview("weekly"); const i=RV_STEPS.findIndex(x=>x.k==="mind");
   if (rvOn && i>0) rvGoNow(i, true);
 }
+/* the practical round after the tour (6 Dec 2026, 22:11): the head onto the blank page → two items sorted in the bucket → "עכשיו", and off you go.
+   Steps 1–2 are the weekly review's own stations (mind, inbox) with a few words of their own; step 3 is the tour's bubble over the real Now screen. */
+let tourPrac=null;   // {sorted, gate, more} while the round runs in the review
+const PRAC_N=2;
+let pracOn=false, pracSpotFn=null;
+function pracNow(){   // out of the review, which was only the vehicle: nothing half-done is left behind
+  tourPrac=null; review={lastAt:review.lastAt||0, prevStart:review.prevStart||0, step:null}; rvPageDraft=""; saveReview(); rvStop();
+  if (location.hash.slice(1)) location.hash=""; readRoute(); render();
+  try{ scrollTo({top:0}); }catch(e){}
+  setTimeout(()=>pracShow("now"), 450);
+}
+function pracShow(stage){
+  const hasActs = allActions().some(a=>!a.done && !isInbox(a) && !a.idea && !a.ref && !a.agenda && !a.milestone && !isHidden(a));
+  const T = stage==="go"
+    ? {t:"יוצאים לדרך", say:["הפעולה במסך. כשהיא גמורה – "+(desk2() ? "מסמנים את העיגול שלידה" : "\"סיימתי\"")+", ובוחרים את הבאה.","כל דבר חדש שעולה – לפלוס, והוא מחכה בדלי.","פעם או פעמיים ביום – הסקירה המהירה: מה נכנס לדלי, ומה צריך להיום."], btn:"סיום", fn:pracEnd}
+    : hasActs
+    ? {t:"סבב מעשי · 3 מתוך 3: עכשיו", say:["כאן עובדים: בוחרים פעולה אחת, ועובדים רק עליה. כל השאר מחכה ברשימות.","מה עושים עכשיו?"], btn:"לבחור פעולה", fn:pracPick}
+    : {t:"סבב מעשי · 3 מתוך 3: עכשיו", say:["כאן בוחרים פעולה אחת ועובדים רק עליה.","מה שמוין עד עכשיו לא כולל פעולה שאפשר לעשות כבר עכשיו. כשתהיה כזאת – היא תחכה כאן לבחירה.","כל דבר חדש שעולה – לפלוס, והוא מחכה בדלי."], btn:"סיום", fn:pracEnd};
+  pracSpotFn = stage==="go" || hasActs ? ()=>document.querySelector("#view .now-card, #view .dk-focus") : null;
+  pracOn=true; tourBird.replaceChildren(reviewBirdSvg()); document.body.append(tourLayer); tourLayer.hidden=false;
+  const top=document.createElement("div"); top.className="rvb-top"; top.append(document.createElement("span"));
+  const x=document.createElement("button"); x.type="button"; x.className="rvb-x"; x.textContent="×"; x.setAttribute("aria-label","יציאה"); x.addEventListener("click", pracEnd); top.append(x);
+  const body=document.createElement("div"); body.className="rvb-body";
+  const h=document.createElement("p"); h.className="rv-say"; h.textContent=T.t; body.append(h);
+  for (const l of T.say){ const q=document.createElement("p"); q.className="tour-p"; q.textContent=l; body.append(q); }
+  const foot=document.createElement("div"); foot.className="rvb-foot";
+  const nx=document.createElement("button"); nx.type="button"; nx.className="btn rv-next-btn"; nx.textContent=T.btn; nx.addEventListener("click", T.fn); foot.append(nx);
+  tourBub.replaceChildren(top, body, foot);
+  tourPlace(); tourBub.classList.remove("hide");
+  setTimeout(()=>{ if (pracOn) nx.focus({preventScroll:true}); }, 50);
+}
+function pracHide(){ pracOn=false; tourLayer.hidden=true; tourLayer.remove(); }
+function pracPick(){
+  pracHide(); openPick("main");
+  pickDlg.addEventListener("close", ()=>setTimeout(()=>{ if (!pracOn) pracShow(focusNow().main ? "go" : "now"); }, 350), {once:true});
+}
+function pracEnd(){ pracHide(); tourPrac=null; tourSave({prac:Date.now()}); render(); }
 function tourGo(i){
   tourI=Math.max(0, Math.min(TOUR.length-1, i)); tourSave({step:tourI});
   const st=TOUR[tourI];
@@ -9520,8 +9575,8 @@ function tourPaint(){
   setTimeout(()=>{ if (tourOn) nx.focus({preventScroll:true}); }, 50);
 }
 function tourPlace(){
-  if (!tourOn) return;
-  const st=TOUR[tourI], el=st.spot && st.spot();
+  if (!tourOn && !pracOn) return;
+  const sp = pracOn ? pracSpotFn : TOUR[tourI].spot, el=sp && sp();
   const r=el && el.offsetParent!==null ? el.getBoundingClientRect() : null;
   if (r && r.width){ const pad=6; tourSpot.classList.remove("off"); Object.assign(tourSpot.style,{top:(r.top-pad)+"px", left:(r.left-pad)+"px", width:(r.width+pad*2)+"px", height:(r.height+pad*2)+"px"}); }
   else tourSpot.classList.add("off");
@@ -9534,7 +9589,8 @@ function tourPlace(){
   tourBird.style.transform=`translate(${Math.round(bx)}px,${Math.round(by)}px)`;
   setTimeout(()=>tourBird.classList.remove("flying"), 950);
 }
-addEventListener("resize", ()=>{ if (tourOn) tourPlace(); });
+addEventListener("resize", ()=>{ if (tourOn || pracOn) tourPlace(); });
+document.addEventListener("keydown", e=>{ if (pracOn && e.key==="Escape"){ e.preventDefault(); e.stopImmediatePropagation(); pracEnd(); } }, true);
 document.addEventListener("keydown", e=>{
   if (!tourOn) return;
   if (e.key==="Escape"){ e.preventDefault(); e.stopImmediatePropagation(); tourClose(false); }
