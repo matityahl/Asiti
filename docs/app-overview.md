@@ -1,0 +1,156 @@
+# עשיתי – סקירת האפליקציה (לקריאה בתחילת כל שיחה)
+
+עודכן: 3 בדצמבר 2026, 19:50 (**מורה ותלמיד**: Claude לצד הניחוש המקומי, טבלת למידה, יומן אמינות ומסך "אמינות", תגיות, תחום פרויקט, ספריית איורים, איורים במודל המהיר, שני באגים בכרטיס המיון – "סבב 3 בדצמבר, 19:50" למטה; וכל הפניות ל־Claude – "פניות ל־Claude"). קודם: 18:25 (**מיון מהיר**: כרטיס הצעה, ניחוש מקומי, "לאן" אחד, החלקה ובחירה מרובה בדלי, והלוכד); 17:50 (כל הסוגים בחלון הפעולה, "מעקב" במיון, "הפעולות הבאות": מיקום/גרירה/סינון); 14:35 (חזרה מדויקת בסקירה, "עכשיו" מהסקירה, תאריך פרויקט בסקירה, סוג פריט); 10:37 (השחף החזיתי – "השחף" למטה); 10:05 (מסך הפרויקטים מחדש); 09:40 (גרירה בלחיצה ארוכה, חלון פעולה נקי, מקלדת); 09:20 – אזכורי אנשים ואבני דרך כחרוז; 01:00–02:30 (סבב גדול – "סבב 3 בדצמבר"). סבב ניקיון 2 בדצמבר (`claude/cleanup.md`, `claude/archive.md`).
+
+> **הערת המאגר (6 בדצמבר 2026):** המסמך הזה מתאר את המצב עד 3 בדצמבר, 19:50. מה שנוסף אחר כך – ב־`docs/pending.md` ובמסמכי הסבבים. הפניות לנתיב `claude/…` = מסמכי הפרויקט ב־claude.ai; מה שהועתק למאגר נמצא ב־`docs/` באותו שם. הגרסה החיה של הארטיפקט ביום ההעברה: `1796566471-142c`.
+
+## שמות
+- **"הלוכד"** = אפליקציית האנדרואיד שמותקנת בטלפון ללכידה (Kotlin, `app.funnel`; פעם "החלונית").
+- **"עשיתי"** = הדף (הארטיפקט). הלוכד גם פותח אותו בחלון משלו (`WebActivity`).
+- סוגי פרויקט (`KINDS`): **פרויקט** (`project`), **שוטף** (`routine`, פעם "שגרה"), **רשימה** (`list`). **"שגרות"** = `moments` (פעם "מזדמנות") – דברים קבועים שלא בשום רשימה, רק במסך עכשיו.
+- **"הכל"** = החלון `#birdDlg` (תצוגת ההיררכיה; פעם "ממעוף הציפור"). **"ממעוף הציפור"** = ביטוי של הסקירה בלבד.
+- **"המקומי" / "התלמיד"** = הניחוש בלי AI (`sgGuess` + טבלת הלמידה). **"המורה"** = Claude.
+
+## איפה היא נמצאת
+- ארטיפקט: slug `25c90048-f6e8-4693-a41c-13e5e719b664` (כותרת "עשיתי"). גרסאות קודמות: `1796320227-a589` (3 בדצמבר, 19:50), `1796314982-75aa`, `1796314775-807c`, `1796312896-99c4`, `1796301319-2c78`, `1796287014-8645`, `1796285109-dce9`, `1796283862-9169`, `1796283518-4c0a`, `1796282289-d4b0`.
+- קובץ HTML אחד (ב־6 בדצמבר כ־8,350 שורות, ~700KB). CSS בראש הקובץ (הסגנון הראשי נסגר ב־`</style>` שלפני `<div class="app"`; יש עוד `</style>` מוקדם), וכל ה־JS בסקריפט אחד בסוף.
+- **איך עורכים:** עורכים את `index.html` במאגר (סקריפט פייתון עם החלפות מדויקות שבודק שכל מחרוזת נמצאה מספר הפעמים הצפוי, או עריכה ישירה), בודקים תחביר עם `node --check` (ו־Playwright מקובץ מקומי: בלי `window.claude` האפליקציה רצה על localStorage, מתחילה בלי פרויקטים – `addProject(name, areaId, kind)`, `addStep(pid,text)`, `Actions.add(null,text)` לדלי, `ensurePerson(name)`; `tab='inbox'; render()`; `openTriage(id)`; `openReview(); rvGo(n)` לשלב בשבועית, `openQuickReview()` למהירה; **Claude מדומה:** `sample=f` כש־`f.json=async(prompt,opts)=>({...})`), ומפרסמים לארטיפקט עם `publish_files`. כלי עזר שהוכח: מחיקת הצהרות עליונות לפי שם עם `acorn` (טווחי AST), ובדיקת CSS מת עם `postcss`. (Playwright: לא לרוקן את `body` – ה־CSS יושב בו.)
+- הנתונים ב־db של הארטיפקט (collections: `projects`, `areas`, `actions`, `settings`). ללא db – localStorage.
+- יכולות: `sample` (עם `images:true`), `assets`, `mcp` (Todoist find-tasks – ייבוא אוטומטי בלבד; Google Sheets get_values / batch_clear_values / update_values / update_spreadsheet; Google Calendar list_events, ומ־4 בדצמבר גם create_event).
+- **הלוכד:** הריפו הפרטי **`matityahl/Games`**, ענף **`claude/gtd-project-manager-app-6isx6m`**, תיקייה `funnel/`. כל push ל־`funnel/android` בונה APK ב־Actions (release `funnel-latest`, `asiti.apk`; קישור הורדה: https://github.com/matityahl/Games/releases/download/funnel-latest/asiti.apk – ריפו פרטי, צריך להיות מחובר ל־GitHub). push: `git clone --depth 1 -b <ענף>`, `git -c push.negotiate=true push`. בדיקת בנייה: `gh run list -R matityahl/Games -b <ענף>`, שגיאות: `gh run view <id> --log-failed | grep " e: "`. אין Android SDK בסביבה – הבנייה ב־CI היא הבדיקה.
+
+## הלוכד (אנדרואיד, Kotlin + Compose, `app.funnel`)
+- `WebActivity`: האפליקציה הראשית (WebView). קיצורים: הוספה, הכתבה, צילום, הגדרות. **מיקום:** הרשאת מיקום רגילה; ב־onResume וכל ~5 דקות – `Place.check`.
+- **שלושה נתיבי הזנה:** הקלדה (`CaptureActivity`, עם "למיין עכשיו": `SortPanel`/`SortState`, הבחירות כ־JSON בעמודת `hint`; ניחוש מ־`Guess.kt` עם טבלת הלמידה, זיכרון `SortMemory` – ראו סבבים 18:25 ו־19:50); הכתבה (`DictateActivity`); צילום מסך (`ShotActivity`/`ShotService` – mediaProjection, שואל בכל צילום; `ShareActivity`).
+- `Queue`, `Shots`, `Sender`, `SendWorker`, `Lists` (`doGet?what=lists`; kinds: area / project / routine / list / person / **learn** – `Lists.cached` מסנן את learn, `Lists.learn(c)` מחזיר מילה → (מפתח → משקל)), `Place` (רשת בלי GPS, 300 מ').
+- `apps-script/Code.gs` (פרויקט עצמאי "עשיתי", ראו `docs/pending.md`): `Captures` = time | id | text | hint | kind. `Shots`. `Place` = time | place (home/work/way/none). `Lists` = id | kind | name | area | hue (לאדם: area = כינויים; ל־learn: id = מילה, name = מפתח, area = משקל). בגיליון גם `Log` ו־`Learn` – הדף כותב אותן ישירות, לא דרך הסקריפט. אחרי שינוי בסקריפט – לפרסם גרסה חדשה של אותה פריסה.
+
+## מודל הנתונים
+- **area**: `{name, hue:"a1".."a8", order, subs:[{id,name}], art?, artLib?, concepts?}`.
+- **project**: `{name, area, areaAuto, kind, icon, iconBy ("auto"|"claude"|"lib"), outcome, order, sub, createdAt, concepts?, dates?, notPeople?}`; `dates:{plan?:{d}, deadline?:{d}}` רק ל־project (`projDates`, `setProjDates`, `openProjDates`). לפרויקט רק דדליין (`plan` ישן מוצג כ"מתוכנן", `PROJ_NAME`; הסקירה המהירה מציעה להמיר אותו). `notPeople:[personIds]` = "לא קשור" לאזכור.
+- **action**: `{projects:[ids], ord:{id:n}, inbox, text, done, doneAt, createdAt, dates:{plan,deadline,follow}, event, waiting, recur:{n,u,from?}, hide?:{d}|{n,u}, idea, ref, milestone?, ms?:{d}, agenda?:personId, tags?:[..], notPeople?:[personIds], planWas?, dv2?, subs, note, art, artLib?, artConcepts?, teach?:{t,g,at}, todoistId, captureId, shot?, shotRead?}`
+  - `plan` = **"ביום"** (KIND_NAME). `milestone:true` = אבן דרך (לא ב־`openActions`). `agenda` = נושא לדבר עליו עם אדם (בלי מכל, `inbox:false`). `dv2` = נערך אחרי 3 בדצמבר (לא מומר שוב). `teach` = התשובה של Claude למיון (`t` = הטקסט שעליו ענה; תקפה רק כש־`t===text`). `artLib` = האיור בא מהספרייה.
+  - מכל = מזהה פרויקט או `"area:<id>"`. `inbox:true` = בדלי. `idea` = רעיון, `ref` = חומר עזר – לא נכנסים לשום רשימת עבודה (`openActions`).
+  - צורות ישנות (`project`, `due/dueType/dueTime`, "מחכה"/`scheduled`, `schedWas`, `order`, `later`) מתוקנות פעם אחת בטעינה ב־`legacyCleanup()`; הקוד לא קורא אותן יותר.
+  - קריאה דרך `actionsOf` (אינדקס `actIndex`, נבנה מחדש כש־`actVer` עולה – `actions` הוא `ActMap`). שינוי רק דרך `Actions.*`/`store.*`.
+- **settings**: `focus`, `moments` (השגרות), `memory` (השלמה אוטומטית – כולל טקסטים של פריטים שנמחקו, נשאר בכוונה), `places`, `funnel`, `todoist`, `review` / `quickReview` (כולל `hist` – היסטוריית הצעדים), `reviewSkip`, `notDup` ({pairs}), `people` ({list:[{id,name,aliases,fullOnly?}]}), `nextOrder` ({ids} – הסדר שנגרר ב"הפעולות הבאות"), **`learn`** ({rows:[[מילה, מפתח, משקל]], ex:[{t,c}] – עד 10 תיקונים אחרונים, mark – זמן "סימון בדיקה"}), **`artlib`** ({items:[{k:"now"|"icon"|"area", c, w:[מילים], art, at}]}, עד 90). עזר: `saveSetting(k,data)` / `applySettingDocs` (בלי db – localStorage `gtd-set-<k>`).
+- **localStorage (נוחות לדפדפן אחד):** `gtd-sort-recent`, `gtd-sort-last` (מיון), `gtd-next-filter`, `gtd-next-place`, `home-mode`, `rv-phone`, `gtd-learn-q` (שורות יומן שעוד לא נכתבו לגיליון).
+
+## רכיבים משותפים (להשתמש בהם, לא לבנות מחדש)
+`showDlg(d, focus)`, `openPop(cls, x, rect)` + `placeMenu`/`closeMenu`, `foldBtn(text, open, fn)`, `subRows(id, subs)`, `stepRow(id, s, kind, {drag:{sel,onDrop}}?)`, `cleanClaudeLine(text)`, `sureClick(btn, text, fn)` (מחיקה: לחיצה שנייה "בטוח? …" ואחריה `setUndo`), `setUndo({kind})` – סוגים: action, restore, **many** ({list:[{id,data}]}), project, fields ({id,data} – שדות קודמים), toIdea, toProject ({id:pid, act:{id,data}}), moment; `deleteProjectUndoable(pid)`, `isoDay`/`dayPlus`/`todayStr`, `svgIcon(name)` (כולל spark, check, chev, flag, person, eye, calendar, grid, tree, filter), `sparkMark()`, `holdDrag(row, sel, onDrop, {skip, onHold, onTrash})` (גרירה: לחיצה ארוכה ואז תזוזה; `onHold` = תפריט בלחיצה ארוכה בלי תזוזה; אין ידיות בשום מקום), `longPress(el, filter, fn)`, `areaMenu(a, x, rect, art, {inArea})`, `areaSort(list)`, `kbH()` (גובה המקלדת), `swapKeepingScroll` (חלונות). `render()` שומר גלילה ופוקוס כשנשארים באותו מסך. `.seg` = מתג מקטעים (role radiogroup). `.qs-line`/`.qs-cap`/`.qs-chips`/`.qs-chip` = שורות שבבים (מיון, סינון, סוג בחלון הפעולה). `sgDestPicker` = בורר "לאן" (חיפוש + אחרונים) – לשימוש חוזר. **גיליון:** `sheetsOk()` (מחובר ויש הרשאה – אף פעם לא שואל לבד), `sheetVals(r)`, `sheetTab(tab, fn)` (יוצר את הלשונית אם חסרה). **יומן:** `learnLog(type, text, [[field, local, claude, final, changed]])`, `logSoon(key, fn)` (רושם אחרי 10 שניות שקט).
+
+## פניות ל־Claude (`sample` = `claude.use("sample")`; מעודכן ל־19:50)
+- **אוטומטיות:**
+  - `teachMany(items)` – **המורה במיון** (quick): פריט אחד בכרטיס המיון, או אצווה של עד 15 פריטים מהדלי (`teachBucketLater`); התשובה נשמרת על הפריט (`teach`). אותה פנייה גם ב־`sortSuggest` (התחום בהוספה המהירה). החליפה את `sortSuggest`/`suggestIds` במיון – פנייה אחת לכל מיון.
+  - `drawNowArt` – איור "עכשיו" לפעולה בלי איור (**quick**; קודם מהספרייה, Claude רק כשאין).
+  - `drawFor` → `askClaude` – פרויקט חדש: אייקון + תחום (**quick**; אייקון מהספרייה → פנייה קצרה לתחום בלבד, `{noIcon:true}`).
+  - `drawAreaArt` – תחום חדש/שינוי שם (**quick**; קודם מהספרייה).
+  - `readShot` – צילום שנכנס לדלי (תמונה, quick).
+- **בלחיצה:** איור חדש (לחיצה ארוכה – תמיד Claude), `breakDown` ("פירוק לצעדים", default), `suggest` (מצב רצוי/פעולות לפרויקט, quick), הצעת תגיות ב־`tagEditor` (quick), `suggestIds` בשינוי שיוך (`renderAssign`, quick, רק כשיש >3), `distinguishDup` ("זה לא אותו דבר", quick).
+- חוץ מזה `mcpNs.callTool` (יומן, Todoist, הגיליון, מיקום) – קונקטורים, לא מודל. הערכת צריכה (19:15, לפני המעבר ל־quick): ~55 אלף טוקנים ליום בשימוש רגיל, רובה מהאיורים.
+
+## סבב 3 בדצמבר, 19:50 – מורה ותלמיד (גרסה `1796320227-a589`; הלוכד commit `b80a59c`)
+- **שני באגים בכרטיס:** `.sg-sent .qa-date{max-width:100%;flex:0 1 auto}` + `.qa-name` עם `white-space:normal`. `sortFollowDate(S, nk)`: מעבר למעקב מעביר את "ביום" (או דדליין שנוחש) לתאריך המעקב, ורק בלי תאריך – בעוד שבוע (`S.followAuto`); יציאה ממעקב לפעולה/פריט – תאריך מעקב שלא נוצר לבד הופך ל"ביום".
+- **המורה:** `TEACH_RULES` + `teachContext()` (תחומים, עד 220 פרויקטים, אנשים עם כינויים, 8 תיקונים אחרונים מ־`learnEx`, התאריך והיום בשבוע) → JSON `{kind, dest, area, person|newPerson, date:{k,d}, newProject, keys}`; `teachClean` בודק מזהים (`sgDestOk`, `areaById`, people). `teachOf(a)` = התשובה השמורה כשהטקסט לא השתנה. `teachBusy`/`teachTried` – בלי לולאות. כרטיס המיון: המקומי מיד (`sgApply` – שומר `S.src.l` ו־`S.shown`), ו־`sgTeachApply(S,c)` ממלא רק שדות שלא השתנו מאז ההצעה האחרונה (השוואת `sgFieldsOf(S)` ל־`S.shown`); ✨ על מה שמילא. `sgFor(a)` (שורת ההצעה בדלי והחלקה) = המקומי + `teach` השמור.
+- **התלמיד:** `learnMap` (מילה → מפתח → משקל), מפתחות `d:<מכל>` · `a:<תחום>` · `k:<סוג, כולל agenda>` · `p:<אדם>` · `t:<תגית>`. `learnWords(text, keys, strong)` – מילה מ־`keys` של Claude: משקל 1, אחרת 0.35 (בלי keys של Claude: 0.6); אדם רק ממילים ש־Claude סימן. `learnScores(text)`, `learnLead(list, ok)` (מוביל ברור: ≥1.2 ופי 1.8 מהשני). `learnKeyOk` – מפתח של פרויקט/אדם/תחום שנמחק לא נספר ונמחק בשמירה. `learnSave` (3 שניות אחרי; מעל 3000 שורות – 1800 המילים החזקות) → `settings.learn` + לשונית `Learn` (`learnSheetLater`, 20 שניות) + `pushLists`. ב־`sgGuess`: סוג נלמד רק כשאף כלל לא דיבר; אדם נלמד במעקב/לדבר עם; "לאן" נלמד לפני `sgProject`; תחום נלמד לפני `localSuggest`.
+- **מאיפה לומדים:** `sortSave(S,t,id,how)` עוטף את `sortSaveCore` וקורא ל־`sgLearnSort` – כל מיון שאושר. שדה ש־מתיתיה שינה (סופי ≠ מה שהוצג) – משקל כפול, ונכנס ל־`learnEx`. הוספה מהירה וכמה יחד לומדים אבל לא נרשמים ביומן.
+- **יומן האמינות:** `learnLog` → תור `logQ` (localStorage `gtd-learn-q`) → `logFlush` ללשונית `Log` בגיליון הלוכד: time | type (sort/tags/area/art) | text | field (kind/dest/area/who/date/tags/area_p/art) | local | claude (`-` = לא נשאל) | final | changed. הזמן מקומי (`localStamp`).
+- **מסך "אמינות"** (`openReliability`, `#relDlg`): קישור שקט "אמינות המיון" מתחת לטופס "גיליון הלוכד" בדלי. אחוז המקומי לכל שדה מול Claude, מיון שלם נכון, עמודות לפי שבועות, 8 הטעויות הנפוצות, שורת איורים. "סימון בדיקה" (`sureClick`) מאפס.
+- **תגיות:** `tagLocal(text, have)` – עד 3 שבבים מקווקווים (`.tag-chip.sug`); לחיצה מוסיפה (משקל 1). תגית שהוקלדה – משקל 2. כפתור Claude: אחרי 10 שניות (`logSoon`) תגיות של Claude שנשארו נלמדות.
+- **תחום פרויקט חדש:** `addProject` – תחום שנבחר מלמד (`a:` ×2); בלי בחירה – `learnArea(name)` לפני `guessArea`; Claude קובע ב־`drawFor` ונרשם ביומן (`area_p`).
+- **ספריית איורים:** `artLib` (`settings.artlib`) + איורים קיימים (`artLibAll`). `artFind(kind, text, avoid)` – חפיפת מילים (≥3 אותיות, ציון ≥4), בלי אותו איור כמו שכנים. `artAdd` אחרי כל ציור של Claude. איור מהספרייה מסומן (`artLib`/`iconBy:"lib"`); "איור חדש" אחריו = "miss" ביומן.
+- **ללוכד:** `listsRows` מוסיף עד 500 שורות חזקות: `[מילה, "learn", מפתח, משקל, ""]`. `Guess.guess(..., learn = Lists.learn(ctx))`. הלוכד לא פונה ל־Claude.
+
+## סבב 3 בדצמבר, 18:25 – מיון מהיר (גרסה `1796314982-75aa`; הלוכד commit `6cdeb41`)
+- **ניחוש מקומי (בלי AI):** `sgGuess(text)` → `{kind, dest, area, person, personName, date:{k,d}, newSug, keys}`. `SG_STOP`, `SG_VERB`, `SG_FOLLOW`, `sgDate` (תאריכים d.m, "עד ה־15", "(ב)עוד N ימים/שבוע/שבועיים/חודש", מחר/מחרתיים/היום/שבוע הבא/חודש הבא, "ביום שני"; `by` = "עד" לפניו), `sgProject` (`sgVariants`/`sgStrip`), `sgTopic` (אחרי בנוגע ל/לגבי/בעניין/בקשר ל/בנושא → `newSug`). kind "agenda" = פעולה עם אדם. `sgApply(S,g)` (`S.auto` = Set של מה שנוחש, `S.newSug`), `sgFor(a)`.
+- **כרטיס ההצעה** (`renderSortItem`): `sortCard(card, S, {repaint, save, del})` – משפט `.sg-sent` של `.sg-pill` (kind / dest / area / who) + `dateChip`; `.auto` (מקווקו + ✨), `.need`; `S.edit` פותח `.sg-edit` במקום. `.sg-offer` "פרויקט חדש: …?". `.sg-ok` "✓ אישור" (אירוע → "✓ ליומן"). `sgSetKind(S,k)`, `sgDestOk`, `sgDestLabel`, `sgKindLabel`, `sgNeedsDest`, `sgAgenda`, `sgSentence`. `S.touched` – אחרי בחירה ידנית שינוי טקסט לא מנחש מחדש. "▾ מיון מפורט" (`S.full`) = `buildSortPanel` הישן על אותו `S`.
+- **"לאן" אחד:** `sgDestPicker(S, done, {noNew})` – חיפוש + `.sg-prow`; בלי חיפוש: הנוכחי, `sortRecent()`, ואז מאותו תחום (8); "+ פרויקט חדש: <q>".
+- **מהירות:** `.sg-quick`: "✓ עשיתי" · "כמו הקודם · X" (`sortLast`/`sortFromLast`/`sortLastLabel`; `sortRemember(S)`) · "למחוק". אחרי שמירה – `setUndo({kind:"restore"})`.
+- **"לא בטוח?":** `S.q` + `ALLEN` (q1–q4) + `allenBox` → `sgSetKind`.
+- **הדלי:** שורת `.bk-sug`; `bkSwipe(row,id)` – ימינה > 90px `bkAccept`, שמאלה `bkDelete`; **בחירה של כמה:** `bkSel` (Set), `.bk-tools`, `.bk-bar` → `renderMulti`.
+- **ללוכד:** `listsRows` מוסיף אנשים. `addFromHint`: `kind:"done"` בלי תחום → נרשם כבוצע בלי מכל.
+- **הלוכד:** `Guess.kt`, `SortState` (`chooseKind` – לא `setKind`), `SortMemory` (prefs `funnel_sort`), `SortPanel`, `CaptureSheet`.
+
+## סבב 3 בדצמבר, 17:50 (גרסה `1796312896-99c4`)
+- **סוג בחלון הפעולה:** `adKindBox(id,a)` (`AD_KINDS` = פעולה · מעקב · פריט ברשימה · פרויקט · רעיון · חומר עזר); `adMore`; "פרויקט" → `actionToProject(id, areaId)`; ביטול `toProject`/`fields`.
+- **"מעקב" במיון:** `SORT_KINDS` כולל `follow`; `sortFollowDate`, `sortWho`, `sortComplete`; `addFromHint` מקבל `kind:"follow"`.
+- **"הפעולות הבאות"** (`renderNext`): `nextBar()`, `nextFilterPanel()` (`nfOpen`, `NF_DATES`, `tagFilter`), מצב `nf` (`NF0`, `nfOk`, `nfActive`, `nfSummary`); גרירה בתוך תחום → `saveNextOrder`/`nextOrder`.
+
+## סבב 3 בדצמבר, 14:35 (גרסה `1796301319-2c78`)
+- **"חזרה" בסקירה = היסטוריה:** `review.hist` (עד 80), `rvPush`, `rvGo(step, auto)`, `rvBack()`, `rvBackTo`, `rvBackOut(k)` → `rvBackUI`, `rvBackPlace`, `rvPres`.
+- **"עכשיו" מהסקירה:** `rvLate(a)`, `rvToNow(id, key)`, `rvPark`, `nowPin`, `.now-perch`, `.now-rvask`, `rvFromNow`.
+- **שלב התאריכים, פרויקט:** שם הפרויקט (`.rv-ev`); דדליין קרוב/שעבר/`plan` ישן – שאלות מתאימות.
+
+## מסך הפרויקטים, 3 בדצמבר 10:05 (גרסה `1796285109-dce9`)
+- **"הכל":** `#birdBtn` = "הכל"; "ממעוף הציפור" נשאר רק בסקירה.
+- **כותרת:** `.ttl` מתכווץ; `#summary` מציג רק `statusNote`.
+- **"עריכה" ירד:** `#editAreas` רק בזמן עריכה ("סיום"); כניסה דרך `areaMenu` בלחיצה ארוכה.
+- **מתג אריחים/מפה:** `#homeTog` (`homeCanMap()`).
+- **כתמים:** גודל לפי מספר הפרויקטים, מינימום 4.5%.
+- **אייקון:** `iconEl` – בלי אייקון → `.ic.dot`.
+- **סדר בתחום:** `areaSort`: תקוע → פרויקט → שוטף → רשימה.
+
+## סבב 3 בדצמבר (מה נוסף ואיפה)
+- **השלמה אוטומטית:** `input.dataset.mem="1"`; `memMatches`, `memShow/memHide`, `.mem-box`.
+- **תאריכים:** דדליין · ביום · מעקב (`ACT_KINDS`). `dayBound`, `dayOf`, `offDay`, `dayMissed`. `hideObj` (`{d}` או `{n,u}`), `hideUntil`. `datesV2()`. חלון התאריכים: אקורדיון (`openK`, `.dt-sum`), `showPicker()`.
+- **חונה:** `eyeMark`, `waitTitle`, `parkCard`.
+- **חלון פרויקט:** `dlgNextId`; אבני דרך (`milestonesOf`, `milestoneRow`, `openMilestone`, `msSoon`); `projFoot`; `projectToIdea(pid)`.
+- **שיוך:** בחירה יחידה ב־`renderAssign` (`tri.back`).
+- **כפילויות:** `normTxt`, `sameText`, `findDup`, `dupLine`, `attachDup`; שלב `dups` בשבועית (`rvDupList`, `mergeDup`, `distinguishDup`).
+- **תגיות:** `tagsOf`, `allTags`, `tagEditor`, `tagFilter`/`tagOk`, `tagFilterRow`.
+- **אנשים:** `people`, `ensurePerson`, `personByName`, `personIn`, `agendaOf`, `waitingOn`, `peopleRow`, `openPerson`, `addAgenda`; `calEv.who`.
+- **מפה במחשב:** `renderHomeMap` (`homeIsMap`, `homeCanMap`, `homeMode`, `blobShape`), `fitReg(reg,k0)`.
+- **סקירה בטלפון:** `rvPhoneTry()` (localStorage `rv-phone`), `.say-full`, `rvWeekPaint` narrow.
+
+## סבב 3 בדצמבר בבוקר (גרסה `1796282289-d4b0`)
+- **אזכורי אנשים:** `MENTION_PFX`, `personKeys(p)` (`p.fullOnly`), `mentions(p, text)`, `mentionedIn(p)`, `mentionedProjects(p)` – מחושב בתצוגה, לא נשמר.
+- **אבני דרך:** `.ms-plus`; `milestoneRow`: `.ms-line` = `.ms-wire` + `.ms-bead`; `.ready` + "✓?".
+
+## סבב 3 בדצמבר, 09:40 (גרסה `1796283518-4c0a`)
+- **גרירה:** `holdDrag` במקום כל הידיות; `.lifted`; לחיצה ארוכה בשורת פעולה = `openActionMenu`, ממשיכים לזוז = גרירה. `armLaterDrag`.
+- **אבני דרך שהושגו נשארות:** `msAllOf(pid)`; `.ms-done` + `.ms-ok`.
+- **חלון הפעולה** (`renderActDlg`): כותרת → `.ad-sub` → `#adNote` → תאריכים → תגיות → תת־פעולות → סוג → "נוצרה ב…" → "סימון כבוצע" | "העברה" + "מחיקה".
+- **מקלדת:** `kbH()`, `kbGuess`, `kbApply` → `--kb`; `dialog{bottom:var(--kb)}`. לא להשתמש ב־transform/translate על dialog.
+
+## השחף (3 בדצמבר, 10:37)
+- `GULL_L` + `GULL_T` (`rotate(-20 21.6 14.2) scale(1 .85) translate(0 2.5)`); כנף שנייה = `translate(43.2 0) scale(-1 1)`; גוף `ellipse 21.6,15 r 2.7×3.1`. `gullInner()`, `GULL_VB` (`-3.14 -12.11 49.48 49.48`). `birdSvg()`, `reviewBirdSvg()` (`.gull`, `g.w1`, `g.w2`).
+- מעוף: גלישה (`rvGlideL/R`); תנועה (`rvBeatL/R`, 1.05s) עם `rvBob`; נחיתה ±16°.
+- אייקון הלוכד: `drawable/ic_home_fg.xml` על `ic_home_bg` (commit `4e4d265`).
+
+## תצוגות
+- **כותרת עליונה:** שם המסך (+ `#homeTog`), "הכל", "סיום" (רק בעריכה), ציפור (`#qrBtn`) = סקירה, פלוס = הוספה מהירה.
+- **עכשיו** (`renderNow`): פעולה אחת גדולה, "אחר כך", האירוע הבא, כרטיס הסקירה השבועית. חלון הבחירה (`openPick`).
+- **הפעולות הבאות** (`renderNext`), **דלי** (`renderInbox`), **פרויקטים** (אריחים או מפה), **תחום** (`renderArea`, `refClip`).
+- **חלון פרויקט** (`renderDialog`); בשוטף (`byDay`): היום / מחר / "שאר הפעולות".
+- **"חונה אצל מישהו אחר"** (`parkCtl`, `applyPark`, `projWaiting`, `followParked`, `waitingLabel`).
+- **הוספה מהירה** (`openSheet`/`buildSheet`): שורת טקסט, `dateChip`, "למיין עכשיו". לא ממוין = לדלי; ממוין = `sortSave`; חסר = לדלי + `openTriage(id, {seed})`.
+- **מיון פריט מהדלי:** `openTriage(id)` → `renderSortItem`; הלוח הישן `buildSortPanel(panel, S, getText, repaint, {onEvent})` (`SORT0()`, `sortComplete`, `sortSave`).
+- **שינוי שיוך** (`openTriage(id, {mode:"assign"})` → `renderAssign`). **כמה יחד** (`tri.mode="multi"` → `renderMulti`).
+- **הלוכד ↔ הדף:** `pushLists` כותב ללשונית `Lists`; `addFromHint` מקבל `{area, kind, cont?, newProject?, first?, dates?, waiting?}`.
+- **"הכל"** (`renderBird`, `renderBirdMap`), **מסכי הסקירה** (`rvScreen` "page"/"cal").
+
+## כללי תאריכים
+- דדליין, ביום, מעקב. דדליין מכניס לרשימה תמיד; "ביום" רק באותו יום; מעקב מוציא עד היום הנקוב. "הסתר עד…" – תאריך משלו או יחסי לדדליין. ב"הפעולות הבאות": בפרויקט הפעולה הבאה; מכל פרויקט/שוטף/רשימה כל פריט עם דדליין, או "ביום" של היום (לא מוסתר); מעקב בלבד – מהיום הנקוב.
+- תאריך פרויקט עוד לא משפיע על "הפעולות הבאות" ועל השבועית (לא הוחלט); במהירה כן.
+
+## הסקירות
+- `rvMode` weekly/quick, `RV_WEEKLY`/`RV_QUICK`, `rvGroups`. השבועית: פתיחה → ריקון ראש → דלי → יומן אחורה → יומן קדימה → פרויקטים → פעולות → רעיונות → פוקוס (כפילויות לפני הפרויקטים, רק כשיש). המהירה – שונתה ב־6 בדצמבר, ראו `docs/pending.md`.
+- שכבה `#rvLayer`: לוחות חסימה, זרקור, ציפור, בועה. הבועה צמודה לתחתית; `body.rv-pad` + `rvScrollFit`. "להתחיל מחדש" (`rvResumed`). "חזרה" – לפי `review.hist`.
+- הדלי בסקירה פותח כל פריט בכרטיס ההצעה (`openTriage`, `rvInboxAuto`). `rvSure` = דפוס "בטוח? …".
+
+## עקרונות שהוחלטו
+- פרויקט לפי GTD: כל דבר שדורש יותר מפעולה אחת. רעיונות הם רק רעיונות. חומר עזר רק לעיון.
+- המונח הוא "פעולה/פעולות", אף פעם לא "משימה/משימות".
+- ממשק בעברית, RTL, Assistant ו־Fredoka, צבעי תחום a1–a8, איורים שטוחים.
+- הסקירה היא סיור במסכים האמיתיים; בועה נקייה; שום חלון צף מעל מסך אחר.
+- מעקב ברמת פעולה (מ־6 בדצמבר נקרא "ממתין"). ה־tickler הוא "הסתר עד…".
+- מיקום: רק כשהלוכד פתוח, בלי מעקב ברקע ובלי geofencing.
+- מסך הפרויקטים: ידידותי ונקי – בלי ספירות ובלי התראות.
+- מחיקה בכל מקום: לחיצה שנייה באותו כפתור + ביטול. כל דבר שמוסר מהאפליקציה נשמר עם הקוד שלו בגנזך (`claude/archive*.md` במסמכי הפרויקט; מעכשיו – גם בהיסטוריית git).
+- מיון: רוב הפריטים בלחיצה אחת; הצעה אף פעם לא נשמרת בלי לחיצה; פרויקט חדש רק מוצע.
+- **מורה ותלמיד:** המקומי מיד, Claude קובע (רק במה שלא נגעו בו); התשובה הנכונה = מה שמתיתיה אישר; לומדים רק ממה שאושר. המטרה לטווח ארוך: גרסה סופית (Google Play) שעובדת אופליין בלי מנוע AI. הלוכד לא פונה ל־Claude.
+
+## דרך עבודה מועדפת
+- בקשות לשינויים לא מממשים מיד: רושמים ב־`docs/pending.md`, ומממשים יחד כשמצטברים או כשמתיתיה מבקש.
+- הכי חסכוני: לרשום רעיונות בשיחה קלה, ולפתוח שיחה חדשה ונקייה לכל סבב מימוש.
+- לענות למתיתיה בעברית. מה שקלוד הוסיף מעצמו מסומן **[הצעה – לאשר עם מתיתיה]**.
