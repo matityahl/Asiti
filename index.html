@@ -1873,7 +1873,7 @@ let db = null, sample = null, assetsNs = null, mode = "starting";
 /* whose data (sharing, 6 Dec 2026): the owner keeps the artifact's own collections; anyone else the artifact is shared with
    gets a private area, data/users/<id> (private even from the owner). It is one collection there: a doc "<name>_<id>"
    stands for doc <id> of collection <name>, and one listener hands each collection its own docs. */
-let userBase = null;
+let userBase = null, projLoaded = false;   // projLoaded: the first projects snapshot came (so "no projects" is real)
 const userSubs = new Map();   // name -> [onNext, onErr]
 let userUnsub = null;
 function col(name){
@@ -8613,7 +8613,7 @@ async function boot(){
   let gotP=false;
   const timer=setTimeout(()=>{ if(!gotP){ mode="ready"; readRoute(); status("הנתונים בדרך…"); } }, 10000);
   col("projects").onSnapshot(snap=>{
-    gotP=true; clearTimeout(timer); statusNote="";
+    gotP=true; projLoaded=true; clearTimeout(timer); statusNote="";
     projects = new Map(snap.docs.map(d=>[d.id, d.data()]));
     mode="ready"; readRoute(); render(); renderDialog(); legacyCleanup();
   }, err=>{ clearTimeout(timer); console.warn(err); mode="ready"; status("אין גישה לרשימה הזו"); });
@@ -9543,6 +9543,9 @@ function tourOffer(view){
   b.addEventListener("click", ()=>openTour(b.getBoundingClientRect()));
   const x=document.createElement("button"); x.type="button"; x.className="quiet-link"; x.textContent="לא עכשיו"; x.addEventListener("click", ()=>{ tourSave({no:Date.now()}); w.remove(); });
   w.append(b, x); view.append(w);
+  /* someone opening the app for the first time (nothing in it, everything loaded): the tour opens by itself, once (6 Dec 2026) */
+  const loaded = db ? (projLoaded && actionsReady && settingsReady) : mode==="local";
+  if (!s.auto && !s.step && !s.seen && loaded && !actions.size){ tourSave({auto:Date.now()}); setTimeout(()=>{ if (!tourOn && !rvOn && !projects.size && !actions.size) openTour(); }, 600); }
 }
 
 boot();
