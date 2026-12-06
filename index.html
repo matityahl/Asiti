@@ -1870,6 +1870,28 @@ function iconEl(shapes, hue, opts={}){
 let projects = new Map();          // id -> data
 let storedAreas = null;            // array from db, or null = defaults
 let db = null, sample = null, assetsNs = null, mode = "starting";
+/* whose data (sharing, 6 Dec 2026): the owner keeps the artifact's own collections; anyone else the artifact is shared with
+   gets a private area, data/users/<id> (private even from the owner). It is one collection there: a doc "<name>_<id>"
+   stands for doc <id> of collection <name>, and one listener hands each collection its own docs. */
+let userBase = null;
+const userSubs = new Map();   // name -> [onNext, onErr]
+let userUnsub = null;
+function col(name){
+  if (!userBase) return db.collection(name);
+  return {
+    doc: id => userBase.doc(name+"_"+id),
+    onSnapshot(onNext, onErr){
+      userSubs.set(name, [onNext, onErr||(()=>{})]);
+      if (!userUnsub) userUnsub = userBase.onSnapshot(snap=>{
+        const by = new Map([...userSubs.keys()].map(k=>[k, []]));
+        for (const d of snap.docs){ const i=d.id.indexOf("_"); if (i<1) continue; const k=d.id.slice(0,i);
+          if (by.has(k)) by.get(k).push({id:d.id.slice(i+1), data:()=>d.data()}); }
+        for (const [k,[fn]] of userSubs){ const docs=by.get(k)||[]; try{ fn({docs, empty:!docs.length}); }catch(e){ console.warn(e); } }
+      }, err=>{ for (const [,[,fe]] of userSubs) fe(err); });
+      return ()=>{};
+    }
+  };
+}
 const drawing = new Set();
 let openId = null;
 
@@ -1883,25 +1905,25 @@ const newId = () => "p" + Date.now().toString(36) + Math.random().toString(36).s
 
 const store = {
   async setProject(id, data){
-    if (db) return db.collection("projects").doc(id).set(data);
+    if (db) return col("projects").doc(id).set(data);
     projects.set(id, data); lsSave(); render();
   },
   async updateProject(id, patch){
-    if (db) return db.collection("projects").doc(id).update(patch);
+    if (db) return col("projects").doc(id).update(patch);
     const cur = projects.get(id); if (!cur) return;
     projects.set(id, {...cur, ...patch}); lsSave(); render(); renderDialog();
   },
   async setOrders(ch){
     for (const [id,i] of ch){ const cur=projects.get(id); if(cur) projects.set(id,{...cur, order:i}); }
-    if (db) await Promise.all(ch.map(([id,i])=>db.collection("projects").doc(id).update({order:i})));
+    if (db) await Promise.all(ch.map(([id,i])=>col("projects").doc(id).update({order:i})));
     else lsSave();
   },
   async setLayout(ch){
     for (const [id,i,sub] of ch){ const cur=projects.get(id); if(cur) projects.set(id,{...cur, order:i, sub}); }
-    if (db) await Promise.all(ch.map(([id,i,sub])=>db.collection("projects").doc(id).update({order:i, sub})));
+    if (db) await Promise.all(ch.map(([id,i,sub])=>col("projects").doc(id).update({order:i, sub})));
     else lsSave();
   },
-  async setAction(id,data){ actions.set(id,data); refreshActions(); if (db) await db.collection("actions").doc(id).set(data); else lsSave(); },
+  async setAction(id,data){ actions.set(id,data); refreshActions(); if (db) await col("actions").doc(id).set(data); else lsSave(); },
   async updateAction(id,patch){
     const cur=actions.get(id); if(!cur) return;
     // undo of a finished repeating action: the copy that was made for next time goes away
@@ -1910,27 +1932,27 @@ const store = {
     if ("noPP" in patch){ const {noPP, ...rest}=patch; patch=rest; }
     else if (patch.dates!==undefined && !cur.done){ const o=minDue(cur), n=minDue({...cur, dates:patch.dates}); if (o && n && n>o) patch={...patch, pp:(cur.pp||0)+1}; }
     if (patch.done===true) patch={...patch, pp:0, rvx:null};
-    actions.set(id,{...cur,...patch}); refreshActions(); if (db) await db.collection("actions").doc(id).update(patch); else lsSave();
+    actions.set(id,{...cur,...patch}); refreshActions(); if (db) await col("actions").doc(id).update(patch); else lsSave();
     if (patch.done===true && !cur.done && recurObj(cur)) await spawnRecurrence(id, cur).catch(e=>console.warn(e));
   },
-  async deleteAction(id){ actions.delete(id); refreshActions(); if (db) await db.collection("actions").doc(id).delete(); else lsSave(); },
+  async deleteAction(id){ actions.delete(id); refreshActions(); if (db) await col("actions").doc(id).delete(); else lsSave(); },
   async deleteProject(id){
     await Promise.all(actionsOf(id).map(a=>Actions.removeFrom(a.id,id)));
-    if (db) return db.collection("projects").doc(id).delete();
+    if (db) return col("projects").doc(id).delete();
     projects.delete(id); lsSave(); render();
   },
   async setArea(a){
     const {id, ...rest} = a;
-    if (db) return db.collection("areas").doc(id).set(rest);
+    if (db) return col("areas").doc(id).set(rest);
     const list = areasList().filter(x=>x.id!==id); list.push(a); storedAreas = list; lsSave(); render();
   },
   async deleteArea(id){
-    if (db) return db.collection("areas").doc(id).delete();
+    if (db) return col("areas").doc(id).delete();
     storedAreas = areasList().filter(x=>x.id!==id); lsSave(); render();
   },
   async materializeAreas(){
     if (storedAreas && storedAreas.length) return;
-    if (db){ for (const a of DEFAULT_AREAS){ const {id,...rest}=a; await db.collection("areas").doc(id).set(rest); } }
+    if (db){ for (const a of DEFAULT_AREAS){ const {id,...rest}=a; await col("areas").doc(id).set(rest); } }
     else { storedAreas = DEFAULT_AREAS.map(a=>({...a})); lsSave(); }
   }
 };
@@ -2560,7 +2582,7 @@ function placeKeep(k, t){
 }
 function placeRemember(k, t){
   try{ localStorage.setItem(PLACE_LAST_LS, JSON.stringify({k,t})); }catch(e){}
-  if (db) db.collection("settings").doc("placeLast").set({k,t}).catch(()=>{});
+  if (db) col("settings").doc("placeLast").set({k,t}).catch(()=>{});
 }
 function placeFromDoc(d){ if (d && d.k && d.t && d.t>autoT) placeKeep(d.k, d.t); }
 try{ placeFromDoc(JSON.parse(localStorage.getItem(PLACE_LAST_LS)||"null")); }catch(e){}
@@ -2587,7 +2609,7 @@ const sheetsMark = ok => { try{ if (ok) localStorage.setItem(SHEETS_OK_LS, Strin
 try{ placeMode=localStorage.getItem(PLACE_MODE_LS)==="all" ? "all" : "auto"; }catch(e){}   // by where הלוכד says you are, or not by place at all
 function loadPlacesLocal(){ try{ const j=JSON.parse(localStorage.getItem(PLACES_LS)||"null"); if (j) places={links:j.links||{}, order:j.order||{}}; }catch(e){} }
 async function savePlaces(){
-  if (db) await db.collection("settings").doc("places").set(places).catch(report);
+  if (db) await col("settings").doc("places").set(places).catch(report);
   else { try{ localStorage.setItem(PLACES_LS, JSON.stringify(places)); }catch(e){} }
   render();
 }
@@ -2745,7 +2767,7 @@ const MEM_LS = "gtd-memory-v1";
 function rememberDone(text){
   const t=String(text).trim(); if (!t) return;
   memory = [t, ...memory.filter(x=>x!==t)].slice(0,300);
-  if (db) db.collection("settings").doc("memory").set({texts:memory}).catch(e=>console.warn(e));
+  if (db) col("settings").doc("memory").set({texts:memory}).catch(e=>console.warn(e));
   else { try{ localStorage.setItem(MEM_LS, JSON.stringify(memory)); }catch(e){} }
   refreshMem();
 }
@@ -2862,7 +2884,7 @@ function focusNow(){
 }
 async function saveFocus(f){
   focus = {main:f.main||null, later:f.later.slice(0,FOCUS_MAX), calAt:Number.isInteger(f.calAt)?f.calAt:(focus.calAt||0), idle: !f.main && !!f.idle};
-  if (db) await db.collection("settings").doc("focus").set(focus).catch(report);
+  if (db) await col("settings").doc("focus").set(focus).catch(report);
   else { try{ localStorage.setItem(FOCUS_LS, JSON.stringify(focus)); }catch(e){} }
   render();
 }
@@ -2878,13 +2900,13 @@ function momentsLoaded(items, v){
   moments=fresh; if (fresh.length<list.length) persistMoments();
 }
 function persistMoments(){   // quiet save, no render (used while loading)
-  if (db) db.collection("settings").doc("moments").set({items:moments, v:MOMENTS_V}).catch(e=>console.warn(e));
+  if (db) col("settings").doc("moments").set({items:moments, v:MOMENTS_V}).catch(e=>console.warn(e));
   else { try{ localStorage.setItem(MOMENTS_LS, JSON.stringify({items:moments, v:MOMENTS_V})); }catch(e){} }
 }
 const focusRaw = () => focus || {main:null, later:[]};
 async function saveMoments(list){
   moments = list;
-  if (db) await db.collection("settings").doc("moments").set({items:moments, v:MOMENTS_V}).catch(report);
+  if (db) await col("settings").doc("moments").set({items:moments, v:MOMENTS_V}).catch(report);
   else { try{ localStorage.setItem(MOMENTS_LS, JSON.stringify({items:moments, v:MOMENTS_V})); }catch(e){} }
   render();
 }
@@ -3352,7 +3374,7 @@ function saveAreaOrder(ids){
   if (!changed.length) return;
   storedAreas=next.concat(cur.filter(a=>!ids.includes(a.id)));
   const toWrite = had ? changed : storedAreas;
-  (async()=>{ try{ if (db) await Promise.all(toWrite.map(a=>{ const {id,...rest}=a; return db.collection("areas").doc(id).set(rest); })); else lsSave(); }catch(e){ report(e); } })();
+  (async()=>{ try{ if (db) await Promise.all(toWrite.map(a=>{ const {id,...rest}=a; return col("areas").doc(id).set(rest); })); else lsSave(); }catch(e){ report(e); } })();
 }
 function startDrag(row, e, sel=".proj", onDrop=saveProjectLayout, onTrash=null, tsel=sel){
   const r=row.getBoundingClientRect();
@@ -5189,7 +5211,7 @@ function sameText(a, b){
 }
 let notDup=new Set();   // pairs marked "זה לא אותו דבר", kept in settings
 // small settings docs (notDup, people): the db when there is one, otherwise this browser
-function saveSetting(k, data){ if (db) return db.collection("settings").doc(k).set(data).catch(report); try{ localStorage.setItem("gtd-set-"+k, JSON.stringify(data)); }catch(e){} render(); return Promise.resolve(); }
+function saveSetting(k, data){ if (db) return col("settings").doc(k).set(data).catch(report); try{ localStorage.setItem("gtd-set-"+k, JSON.stringify(data)); }catch(e){} render(); return Promise.resolve(); }
 function loadSettingLocal(k){ try{ return JSON.parse(localStorage.getItem("gtd-set-"+k)||"null"); }catch(e){ return null; } }
 function applySettingDocs(get){
   const nd=get("notDup"); notDup=new Set(Array.isArray(nd&&nd.pairs)?nd.pairs.map(String):[]);
@@ -7244,7 +7266,7 @@ async function importFromTodoist(opts={}){
     }
     if (fresh.length){
       fresh.forEach(i=>todoistSeen.add(i));
-      if (db) await db.collection("settings").doc("todoist").set({seen:[...todoistSeen].slice(-3000)});
+      if (db) await col("settings").doc("todoist").set({seen:[...todoistSeen].slice(-3000)});
     }
     if (added) toast(`הועתקו ${added} פריטים מטודואיסט`); else if (!auto) toast(tasks.length ? "אין פריטים חדשים באינבוקס של טודואיסט" : "האינבוקס של טודואיסט ריק");
   }catch(e){
@@ -7416,7 +7438,7 @@ function saveFunnelSheet(v){
   if (v && !id){ toast("זה לא נראה כמו קישור לגיליון Google"); return Promise.resolve(false); }
   funnelSheet=id; renderInbox();
   if (!db) return Promise.resolve(true);
-  return db.collection("settings").doc("funnel").set({sheetId:id}).then(()=>true).catch(e=>{ report(e); return false; });
+  return col("settings").doc("funnel").set({sheetId:id}).then(()=>true).catch(e=>{ report(e); return false; });
 }
 
 /* Automatic import: when the app opens or comes back into view. Only after the viewer has allowed Todoist once
@@ -7506,11 +7528,11 @@ function loadReviewLocal(){
 }
 function saveReview(){
   const q=rvMode==="quick"; if (q) reviewQ=review; else reviewW=review;
-  if (db) db.collection("settings").doc(q ? "quickReview" : "review").set(review).catch(e=>console.warn(e));
+  if (db) col("settings").doc(q ? "quickReview" : "review").set(review).catch(e=>console.warn(e));
   else { try{ localStorage.setItem(q ? QREVIEW_LS : REVIEW_LS, JSON.stringify(review)); }catch(e){} }
 }
 function saveSkip(){
-  if (db) db.collection("settings").doc("reviewSkip").set({titles:reviewSkip}).catch(e=>console.warn(e));
+  if (db) col("settings").doc("reviewSkip").set({titles:reviewSkip}).catch(e=>console.warn(e));
   else { try{ localStorage.setItem(RSKIP_LS, JSON.stringify(reviewSkip)); }catch(e){} }
 }
 const rvHandled = k => Array.isArray(review.handled) && review.handled.includes(k);
@@ -8580,15 +8602,22 @@ async function boot(){
   let dbNs=null;
   try{ dbNs = await claude.use("db"); }catch(e){}
   if (!dbNs){ startLocal(""); return; }
+  /* the owner → the artifact's collections; someone it is shared with → their own private area; no way to tell who → this device only */
+  let me=null; try{ me = await claude.use("user"); }catch(e){}
+  if (me && !(await me.isOwner().catch(()=>false))){
+    const uid = await me.id().catch(()=>null);
+    if (!uid){ startLocal(""); return; }
+    userBase = dbNs.collection("data/users/"+uid);
+  }
   db = dbNs;
   let gotP=false;
   const timer=setTimeout(()=>{ if(!gotP){ mode="ready"; readRoute(); status("הנתונים בדרך…"); } }, 10000);
-  db.collection("projects").onSnapshot(snap=>{
+  col("projects").onSnapshot(snap=>{
     gotP=true; clearTimeout(timer); statusNote="";
     projects = new Map(snap.docs.map(d=>[d.id, d.data()]));
     mode="ready"; readRoute(); render(); renderDialog(); legacyCleanup();
   }, err=>{ clearTimeout(timer); console.warn(err); mode="ready"; status("אין גישה לרשימה הזו"); });
-  db.collection("settings").onSnapshot(snap=>{
+  col("settings").onSnapshot(snap=>{
     const d=snap.docs.find(x=>x.id==="funnel"); funnelSheet=(d&&d.data().sheetId)||"";
     const t=snap.docs.find(x=>x.id==="todoist"); todoistSeen=new Set(Array.isArray(t&&t.data().seen)?t.data().seen.map(String):[]);
     const pc=snap.docs.find(x=>x.id==="places"); if (pc){ const pd=pc.data(); places={links:pd.links||{}, order:pd.order||{}}; }
@@ -8603,11 +8632,11 @@ async function boot(){
     settingsReady=true;
     renderInbox(); render(); maybeAutoImport();
   }, err=>console.warn(err));
-  db.collection("actions").onSnapshot(snap=>{
+  col("actions").onSnapshot(snap=>{
     actions = new ActMap(snap.docs.map(d=>[d.id, d.data()])); actionsReady=true;
     render(); renderDialog(); legacyCleanup(); maybeAutoImport();
   }, err=>console.warn(err));
-  db.collection("areas").onSnapshot(snap=>{
+  col("areas").onSnapshot(snap=>{
     storedAreas = snap.empty ? null : snap.docs.map(d=>({id:d.id, ...d.data()}));
     readRoute(); render(); renderDialog();
   }, err=>console.warn(err));
