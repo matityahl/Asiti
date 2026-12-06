@@ -5,7 +5,7 @@
 ## מה יש כאן
 - `index.html` – כל האפליקציה: קובץ HTML אחד, CSS בראש, כל ה־JS בסקריפט אחד בסוף.
 - `docs/app-overview.md` – הסקירה המלאה: שמות, מודל הנתונים, רכיבים משותפים, פניות ל־Claude, הסבבים. **לקרוא לפני כל סבב עבודה.**
-- `docs/pending.md` – רשימת הבקשות שמחכות למימוש (הראשית). לצידה: `docs/desktop-v2.md` (גרסת המחשב מחדש – **הצעד הבא: שכבה 1**), `docs/pending-ui.md`, `docs/pending-share.md`, `docs/pending-integrations.md`, ולרקע `docs/pending-desktop.md` ו־`docs/round-1605.md`. לבדוק את כולם לפני שאומרים שאין מה לממש.
+- `docs/pending.md` – רשימת הבקשות שמחכות למימוש (הראשית). לצידה: `docs/desktop-v2.md` (גרסת המחשב מחדש – **שכבות 1–2 מומשו; הצעד הבא: שכבה 3**), `docs/pending-ui.md`, `docs/pending-share.md`, `docs/pending-integrations.md`, ולרקע `docs/pending-desktop.md` ו־`docs/round-1605.md`. לבדוק את כולם לפני שאומרים שאין מה לממש.
 - הפניות במסמכים לנתיב `claude/…` = מסמכי הפרויקט "עשיתי" ב־claude.ai (מסמכי סבבים ישנים וגנזכים שלא הועתקו). מה שהועתק נמצא ב־`docs/` באותו שם.
 
 ## איפה האפליקציה רצה

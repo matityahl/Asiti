@@ -18,7 +18,8 @@
 - קובץ HTML אחד (ב־6 בדצמבר כ־8,350 שורות, ~700KB). CSS בראש הקובץ (הסגנון הראשי נסגר ב־`</style>` שלפני `<div class="app"`; יש עוד `</style>` מוקדם), וכל ה־JS בסקריפט אחד בסוף.
 - **איך עורכים:** עורכים את `index.html` במאגר (סקריפט פייתון עם החלפות מדויקות שבודק שכל מחרוזת נמצאה מספר הפעמים הצפוי, או עריכה ישירה), בודקים תחביר עם `node --check` (ו־Playwright מקובץ מקומי: בלי `window.claude` האפליקציה רצה על localStorage, מתחילה בלי פרויקטים – `addProject(name, areaId, kind)`, `addStep(pid,text)`, `Actions.add(null,text)` לדלי, `ensurePerson(name)`; `tab='inbox'; render()`; `openTriage(id)`; `openReview(); rvGo(n)` לשלב בשבועית, `openQuickReview()` למהירה; **Claude מדומה:** `sample=f` כש־`f.json=async(prompt,opts)=>({...})`), ומפרסמים לארטיפקט עם `publish_files`. כלי עזר שהוכח: מחיקת הצהרות עליונות לפי שם עם `acorn` (טווחי AST), ובדיקת CSS מת עם `postcss`. (Playwright: לא לרוקן את `body` – ה־CSS יושב בו.)
 - הנתונים ב־db של הארטיפקט (collections: `projects`, `areas`, `actions`, `settings`). ללא db – localStorage.
-- יכולות: `sample` (עם `images:true`), `assets`, `mcp` (Todoist find-tasks – ייבוא אוטומטי בלבד; Google Sheets get_values / batch_clear_values / update_values / update_spreadsheet; Google Calendar list_events, ומ־4 בדצמבר גם create_event).
+  - **נתונים לכל משתמש (6 בדצמבר):** הבעלים (`user.isOwner()`) עובד על האוספים האלה. מי שהארטיפקט משותף איתו מקבל אזור פרטי `data/users/<id>`, אוסף אחד שבו המסמך `<אוסף>_<id>` מייצג את המסמך `<id>` באוסף `<אוסף>`. **כל גישה ל־db עוברת דרך `col(name)`** (לא `db.collection`): אצל משתמש אחר `col` מחזיר עטיפה עם `doc` ו־`onSnapshot`, ומאזין אחד מחלק את המסמכים לפי הקידומת. אין `user`/`id` אצל משתמש שאינו הבעלים → localStorage. כללי ה־db: האוספים הראשיים `read/write:"owner"`; `data/users/{self}` – `read:"view"`, `write:"interact"`. **צופה בלבד לא יכול לכתוב בכלל (מגבלת הפלטפורמה): צריך לשתף ברמה שמאפשרת כתיבה.**
+- יכולות: `sample` (עם `images:true`), `assets`, `user` (מ־6 בדצמבר – מי הבעלים), `mcp` (Todoist find-tasks – ייבוא אוטומטי בלבד; Google Sheets get_values / batch_clear_values / update_values / update_spreadsheet; Google Calendar list_events, ומ־4 בדצמבר גם create_event).
 - **הלוכד:** הריפו הפרטי **`matityahl/Games`**, ענף **`claude/gtd-project-manager-app-6isx6m`**, תיקייה `funnel/`. כל push ל־`funnel/android` בונה APK ב־Actions (release `funnel-latest`, `asiti.apk`; קישור הורדה: https://github.com/matityahl/Games/releases/download/funnel-latest/asiti.apk – ריפו פרטי, צריך להיות מחובר ל־GitHub). push: `git clone --depth 1 -b <ענף>`, `git -c push.negotiate=true push`. בדיקת בנייה: `gh run list -R matityahl/Games -b <ענף>`, שגיאות: `gh run view <id> --log-failed | grep " e: "`. אין Android SDK בסביבה – הבנייה ב־CI היא הבדיקה.
 
 ## הלוכד (אנדרואיד, Kotlin + Compose, `app.funnel`)
@@ -50,6 +51,13 @@
   - `readShot` – צילום שנכנס לדלי (תמונה, quick).
 - **בלחיצה:** איור חדש (לחיצה ארוכה – תמיד Claude), `breakDown` ("פירוק לצעדים", default), `suggest` (מצב רצוי/פעולות לפרויקט, quick), הצעת תגיות ב־`tagEditor` (quick), `suggestIds` בשינוי שיוך (`renderAssign`, quick, רק כשיש >3), `distinguishDup` ("זה לא אותו דבר", quick).
 - חוץ מזה `mcpNs.callTool` (יומן, Todoist, הגיליון, מיקום) – קונקטורים, לא מודל. הערכת צריכה (19:15, לפני המעבר ל־quick): ~55 אלף טוקנים ליום בשימוש רגיל, רובה מהאיורים.
+
+## סבב 6 בדצמבר, 21:33 (גרסה `1796585621-d2cc`)
+- **"לעבוד על זה עם Claude" – הודעה מוכנה לשליחה:** `claudeBrief(id)` = ההודעה המקומית: בקשה אחת לפי הפועל (`cwVerb`/`CW_VERBS` → `CW_ASK`: write · talk · find · buy · decide · plan · ברירת מחדל = הצעד הראשון), "לדבר עם" (agenda) → נקודות לשיחה, ממתין → תזכורת מנומסת; ושורות הקשר רק כשהן משנות: פרויקט + תוצאה, דדליין/"ביום", הערה (400 תווים), תת־פעולות פתוחות. `claudeFacts(id)` = כל הפרטים (ההודעה הארוכה הישנה) – חומר הגלם ל־Claude.
+- **בפרויקט:** `projectBrief(pid)` לפי המצב: רשימה → לסדר; אין פעולות → 3 פעולות הבאות אפשריות; דדליין בתוך 21 יום → תוכנית יומית; 6+ פתוחות → 3 החשובות; אחרת → ההודעה של הפעולה הבאה. `projectFacts(pid)`. הקישור: ב־`projFoot` (שער הפרויקט בטלפון ודף הפרויקט במחשב) וב־`renderPP` (`.pp-cw`, בשורת התאריכים).
+- **החלונית:** `cwPop(draft, facts, ev)` – `openPop("pop cw-pop")`, תיבת טקסט (אפשר לערוך), "לפתוח ב־Claude ↗" (`cwOpen`: לשונית `claude.ai/new?q=` + העתקה ללוח) ו"העתקה". המקומי מיד; `cwRefine` (quick, JSON `{msg}`) מחליף אם לא נגעו בטקסט, "✨ נוסח עם Claude". מטמון בזיכרון בלבד (`cwCache`, לפי `facts`) – לא נשמר בנתונים. `workWithClaude(id, ev)`, `workOnProject(pid, ev)`.
+- **חלונית פתוחה שורדת ציור מחדש:** `swapKeepingScroll` ו־`renderPP` משאירים את `pop` אם הוא בתוך החלון.
+- **הסיור:** תחנה 2 = "עקרונות היסוד" (לכידה, הבהרה, ארגון, סקירה, עשייה + פעולה הבאה ותוצאה); `TOUR_N=14`. **תיקון:** בטלפון כלל השורה האחת של כותרת הסקירה (`.rvb:not(.say-full) .rv-say`) כיווץ וחתך את כותרת התחנה – `.rvb-body>*{flex-shrink:0}` ו־`.tour-bub .rv-say` בשורות רגילות.
 
 ## סבב 3 בדצמבר, 19:50 – מורה ותלמיד (גרסה `1796320227-a589`; הלוכד commit `b80a59c`)
 - **שני באגים בכרטיס:** `.sg-sent .qa-date{max-width:100%;flex:0 1 auto}` + `.qa-name` עם `white-space:normal`. `sortFollowDate(S, nk)`: מעבר למעקב מעביר את "ביום" (או דדליין שנוחש) לתאריך המעקב, ורק בלי תאריך – בעוד שבוע (`S.followAuto`); יציאה ממעקב לפעולה/פריט – תאריך מעקב שלא נוצר לבד הופך ל"ביום".
@@ -134,6 +142,9 @@
 ## כללי תאריכים
 - דדליין, ביום, מעקב. דדליין מכניס לרשימה תמיד; "ביום" רק באותו יום; מעקב מוציא עד היום הנקוב. "הסתר עד…" – תאריך משלו או יחסי לדדליין. ב"הפעולות הבאות": בפרויקט הפעולה הבאה; מכל פרויקט/שוטף/רשימה כל פריט עם דדליין, או "ביום" של היום (לא מוסתר); מעקב בלבד – מהיום הנקוב.
 - תאריך פרויקט עוד לא משפיע על "הפעולות הבאות" ועל השבועית (לא הוחלט); במהירה כן.
+
+## הסיור באפליקציה (6 בדצמבר)
+- `TOUR` (13 תחנות, `TOUR_N`) בסוף הסקריפט: `{t, h (המסך), spot() (הזרקור), say:[פסקאות], ex?:[דוגמאות], note?}`. `openTour`, `tourGo`, `tourPaint`, `tourPlace`, `tourClose`; שכבה `#tourLayer`, בועה `.tour-bub`, דוגמאות `.tour-ex`. נפתח מתפריט הציפור ("סיור באפליקציה"), ומוצע במסך עכשיו למשתמש חדש (`tourOffer`). המצב ב־localStorage `gtd-tour` (step/done/no).
 
 ## הסקירות
 - `rvMode` weekly/quick, `RV_WEEKLY`/`RV_QUICK`, `rvGroups`. השבועית: פתיחה → ריקון ראש → דלי → יומן אחורה → יומן קדימה → פרויקטים → פעולות → רעיונות → פוקוס (כפילויות לפני הפרויקטים, רק כשיש). המהירה – שונתה ב־6 בדצמבר, ראו `docs/pending.md`.
