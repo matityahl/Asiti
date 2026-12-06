@@ -52,6 +52,13 @@
 - **בלחיצה:** איור חדש (לחיצה ארוכה – תמיד Claude), `breakDown` ("פירוק לצעדים", default), `suggest` (מצב רצוי/פעולות לפרויקט, quick), הצעת תגיות ב־`tagEditor` (quick), `suggestIds` בשינוי שיוך (`renderAssign`, quick, רק כשיש >3), `distinguishDup` ("זה לא אותו דבר", quick).
 - חוץ מזה `mcpNs.callTool` (יומן, Todoist, הגיליון, מיקום) – קונקטורים, לא מודל. הערכת צריכה (19:15, לפני המעבר ל־quick): ~55 אלף טוקנים ליום בשימוש רגיל, רובה מהאיורים.
 
+## סבב 7 בדצמבר – גרסת המחשב, שכבה 3; קיצורי הלוכד
+- **הסקירה במעטפת:** `desk2 = () => isDesk()` (גם בזמן הסקירה). `rvPlace` קורא קודם ל־`rvPlace2(k)` (המקומות בדפי המעטפת; `rvRow2`, `rvPage2`), `rvBackPlace` – ענף משלו; `rvGoScreen` במעטפת מחליף רק hash (בלי `dlg`/`birdDlg`). ב־`rvTick`: `W` = רוחב המרכז (בלי הסרגל), השחף על `rvNavAt(scr)`, הבועה במרכז התחתית. בלוק "the review in the computer's shell" לפני `rvGoScreen`. פירוט – `docs/desktop-v2.md`.
+- **מבט על:** `homeIsMap` – תמיד מפה במחשב; הכותרת "מבט על"; `#homeTog`/`#peopleBtn` מוסתרים במעטפת.
+- **רעיונות בדף תחום:** קיפול בסוף `renderDeskArea` (`ideaRow(it, areaKey)`, `ideaForm(ak,"dkaIdea")`).
+- **הדבקה/גרירה לדלי:** `bucketAny` (כל דף במעטפת, לא בזמן הקלדה), `bucketNav` (גרירה אל "דלי" בסרגל), `dropMark`.
+- **הלוכד:** `ShortcutPickActivity` + `activity-alias` ‏`.ShortcutAdd`/`.ShortcutDictate`/`.ShortcutShot` עם `CREATE_SHORTCUT` – מופיעים ברשימת "קיצורי דרך" של אפליקציות אחרות (Button Mapper).
+
 ## סבב 6 בדצמבר, 21:33 (גרסה `1796585621-d2cc`)
 - **"לעבוד על זה עם Claude" – הודעה מוכנה לשליחה:** `claudeBrief(id)` = ההודעה המקומית: בקשה אחת לפי הפועל (`cwVerb`/`CW_VERBS` → `CW_ASK`: write · talk · find · buy · decide · plan · ברירת מחדל = הצעד הראשון), "לדבר עם" (agenda) → נקודות לשיחה, ממתין → תזכורת מנומסת; ושורות הקשר רק כשהן משנות: פרויקט + תוצאה, דדליין/"ביום", הערה (400 תווים), תת־פעולות פתוחות. `claudeFacts(id)` = כל הפרטים (ההודעה הארוכה הישנה) – חומר הגלם ל־Claude.
 - **בפרויקט:** `projectBrief(pid)` לפי המצב: רשימה → לסדר; אין פעולות → 3 פעולות הבאות אפשריות; דדליין בתוך 21 יום → תוכנית יומית; 6+ פתוחות → 3 החשובות; אחרת → ההודעה של הפעולה הבאה. `projectFacts(pid)`. הקישור: ב־`projFoot` (שער הפרויקט בטלפון ודף הפרויקט במחשב) וב־`renderPP` (`.pp-cw`, בשורת התאריכים).

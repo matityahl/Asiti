@@ -1378,6 +1378,8 @@ body.desk .step.bucket:hover .rm-s,body.desk .step.bucket:hover .bk-ok,body.desk
 :root{--dn-w:224px}
 .dnav{position:fixed;top:0;bottom:0;right:0;width:var(--dn-w);z-index:3;display:flex;flex-direction:column;background:color-mix(in oklab,var(--ink) 4%,var(--bg));border-inline-start:1px solid var(--line);padding:14px 10px 12px;box-sizing:border-box;font-size:14px}
 .dnav[hidden]{display:none}
+body.rv-running .dnav{pointer-events:none}   /* the review (layer 3): the bar stays in sight, the gull sits on it */
+.dnav .dn-i.drop-over{background:color-mix(in oklab,var(--accent,#2d6a5a) 16%,transparent);outline:2px dashed color-mix(in oklab,var(--accent,#2d6a5a) 60%,transparent);outline-offset:-2px}
 body.desk2 .app{max-width:none;margin:0;padding-right:calc(var(--dn-w) + 28px);padding-left:28px}
 body.desk2 .tabs,body.desk2 #birdBtn,body.desk2 #qrBtn{display:none!important}
 body.desk2 .undo-fab,body.desk2 .cq-fab{right:auto}
@@ -2076,12 +2078,12 @@ function render(){
   const rows = nextRows(areas, byArea);
   lastRows=rows; lastAreas=areas; refreshMem(); try{ if (actDlg.open) renderActDlg(); }catch(e){} try{ if (birdDlg.open) renderBird(); }catch(e){}
   { const t=tab==="rv" ? "rv-"+rvScreen : tab;
-    const T={now:["מה עושים עכשיו?","focus"], next:["הפעולות הבאות","checks"], map:["פרויקטים","grid"], inbox:["דלי","tray"], "rv-cal":["יומן","calendar"], "rv-page":["ריקון ראש","pen"], "rv-fill":["מה עושים היום","focus"]}[t]||["",""]; const h1=$("#h1"); if (h1.dataset.t!==t){ h1.dataset.t=t; h1.replaceChildren(...(T[1] ? [svgIcon(T[1]), document.createTextNode(T[0])] : [])); } }
+    const T={now:["מה עושים עכשיו?","focus"], next:["הפעולות הבאות","checks"], map:[d2 ? "מבט על" : "פרויקטים","grid"], inbox:["דלי","tray"], "rv-cal":["יומן","calendar"], "rv-page":["ריקון ראש","pen"], "rv-fill":["מה עושים היום","focus"]}[t]||["",""]; const h1=$("#h1"); if (h1.dataset.t!==t){ h1.dataset.t=t; h1.replaceChildren(...(T[1] ? [svgIcon(T[1]), document.createTextNode(T[0])] : [])); } }
   { const tb=$("#tabs"); tb.hidden=false; for(const b of tb.querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.t===tab)); }
-  { const ht=$("#homeTog"), can = tab==="map" && !route && !rvOn && homeCanMap() && !(desk2() && dkPid);
+  { const ht=$("#homeTog"), can = tab==="map" && !route && !rvOn && homeCanMap() && !d2;   // the shell: always the map ("מבט על")
     ht.hidden=!can; if (can){ const m=homeIsMap(), k=m?"tiles":"map"; if (ht.dataset.k!==k){ ht.dataset.k=k; ht.replaceChildren(svgIcon(m?"grid":"tree"), document.createTextNode(m?"אריחים":"מפה")); } } }
   $("#birdBtn").hidden = tab!=="map" || !!route;
-  $("#peopleBtn").hidden = tab!=="map" || !!route || !people.length;
+  $("#peopleBtn").hidden = tab!=="map" || !!route || !people.length || d2;   // the shell: people are in the bar
   $("#h1").hidden = d2 && (!!dkPid || !!dkWho || dkWait || !!route || tab==="now");
   try{ renderDeskNav(byArea); }catch(e){ console.warn(e); }
 
@@ -2165,7 +2167,7 @@ function rvThrow(ta, text, bk, cls){
 /* on a computer, "פרויקטים" opens as a map: every area a "country", an organic patch of colour around its projects; the tiles are one tap away */
 let homeMode="map"; try{ homeMode=localStorage.getItem("home-mode")||"map"; }catch(e){}
 const homeCanMap = () => wideMQ.matches && (()=>{ try{ return matchMedia("(pointer:fine)").matches; }catch(e){ return true; } })();
-const homeIsMap = () => !rvOn && homeMode==="map" && homeCanMap();
+const homeIsMap = () => (isDesk() || (!rvOn && homeMode==="map")) && homeCanMap();
 function setHomeMode(m){ homeMode=m; try{ localStorage.setItem("home-mode",m); }catch(e){} render(); }
 const blobShape = id => { let h=0; for (const ch of String(id)) h=(h*31+ch.charCodeAt(0))>>>0; const r=i=>34+((h>>>(i*4))&15)*2.2; return `${r(0)}% ${100-r(0)}% ${r(1)}% ${100-r(1)}% / ${r(2)}% ${r(3)}% ${100-r(3)}% ${100-r(2)}%`; };
 let homeRO=null;
@@ -7577,6 +7579,7 @@ function rvBackOut(k){
 }
 function rvBackPlace(b){
   const key=b.key, id=key.slice(key.indexOf(":")+1), a=actions.get(id);
+  if (a && desk2()){ const scr=rvWaitPlace(a); return {scr, key:"back:"+key, pass:true, el:()=>rvRow2(id) || rvPage2()}; }
   if (a){ const scr=rvWaitPlace(a), sel=`.step[data-id="${rvq(id)}"]`;
     return {scr, key:"back:"+key, pass:true, el:()=>scr.startsWith("proj:") ? (dlg.querySelector(sel) || dlg.querySelector(".proj-dlg")) : document.querySelector("#view "+sel)}; }
   return {scr:rvAt.scr && rvAt.scr!=="page" && rvAt.scr!=="cal" && rvAt.scr!=="bird" && !(rvAt.scr.startsWith("proj:") && !projects.has(rvAt.scr.slice(5))) ? rvAt.scr : "now", key:"back:"+key, el:()=>null};
@@ -7858,6 +7861,7 @@ function rvPlace(){
   if (review.step===null || review.step===undefined) return {scr:null, key:"end", el:()=>null};
   const k=RV_STEPS[review.step].k;
   { const bo=rvBackOut(k); if (bo) return rvBackPlace(bo); }
+  if (desk2()){ const p2=rvPlace2(k); if (p2) return p2; }
   if (k==="open") return {scr:"bird", key:"open", el:()=>birdDlg.open ? (birdDlg.firstElementChild||birdDlg) : null};
   if (k==="mind") return {scr:"page", key:"mind", pass:true, el:()=>document.querySelector("#view #rvPage")};
   if (k==="inbox"){ const it=inboxItems()[0];
@@ -7884,8 +7888,54 @@ function rvPlace(){
     return {scr:"area:"+x.ar.id, key:"i:"+x.it.id, el:()=>document.querySelector(`#view .idea-row[data-id="${rvq(x.it.id)}"]`)}; }
   return {scr:"now", key:"done", el:()=>document.querySelector("#view .now-card")};
 }
+/* ---- the review in the computer's shell (desk-v2, layer 3): the same stations, on the shell's pages ---- */
+const rvRow2 = id => document.querySelector(`#view .dr[data-id="${rvq(id)}"]`);
+const rvPage2 = () => document.querySelector("#view .dk-list, #view .dk-out, #view .dk-focus");
+const rvIdeasNow = () => rvOn && RV_STEPS[review.step]?.k==="ideas";
+function rvPlace2(k){
+  const pass=true, q=sel=>()=>document.querySelector("#view "+sel);
+  if (k==="open") return {scr:"projects", key:"open", el:q(".hb-map")};
+  if (k==="inbox"){ const it=inboxItems()[0]; return {scr:"inbox", key:"inbox:"+(it?.id||""), pass, el:()=>(it && rvRow2(it.id)) || document.querySelector("#view .inbox-list")}; }
+  if (k==="waiting"){ const a=rvWaitList().find(a=>!rvHandled("w:"+a.id)); if (!a) return {scr:"waiting", key:"w:-", el:()=>null};
+    return {scr:"waiting", key:"w:"+a.id, pass, el:()=>rvRow2(a.id)}; }
+  if (k==="dated"){ const x=rvDatedList().find(x=>!rvHandled(x.key)); if (!x) return {scr:"now", key:"d:-", el:()=>null};
+    if (x.pid) return {scr:"proj:"+x.pid, key:x.key, pass, el:q(".dk-pmeta")};
+    const scr=rvWaitPlace(x.a); return {scr, key:x.key, pass, el:()=>rvRow2(x.a.id) || rvPage2()}; }
+  if (k==="dups"){ const d=rvDupList()[0]; if (!d) return {scr:"projects", key:"dup:-", el:()=>null};
+    if (d.kind==="action") return {scr: isAreaKey(d.cont) ? "area:"+d.cont.slice(5) : "proj:"+d.cont, key:d.key, pass, el:()=>rvRow2(d.a) || rvPage2()};
+    const p=projects.get(d.a); return {scr: p ? "area:"+p.area : "projects", key:d.key, pass, el:q(`.dk-o[data-drop="${rvq(d.a)}"]`)}; }
+  if (k==="projects"){ const p=rvProjList().find(p=>!rvHandled("p:"+p.id)); if (!p) return {scr:"projects", key:"p:-", el:()=>null};
+    return {scr:"proj:"+p.id, key:"p:"+p.id, pass, el:()=>dkPid===p.id ? $("#view") : null}; }
+  if (k==="next"){ const g=rvNextList()[review.sub||0];
+    return {scr:"next", key:"n:"+(g?.area.id||"-"), pass, el:()=>g ? document.querySelector(`#view .dk-group[data-area="${rvq(g.area.id)}"]`) : null}; }
+  if (k==="ideas"){ const x=rvIdeaList().find(x=>!rvHandled("i:"+x.it.id)); if (!x) return {scr:"now", key:"i:-", el:()=>null};
+    return {scr: isAreaKey(x.cont) ? "area:"+x.ar.id : "proj:"+x.cont, key:"i:"+x.it.id, el:q(`.idea-row[data-id="${rvq(x.it.id)}"]`)}; }
+  if (k==="done") return {scr:"now", key:"done", el:q(".dk-focus")};
+  return null;   // the review's own screens (the page, the calendar, the queue) are the same as before
+}
+/* the item in the bar that stands for the place: the gull sits on it */
+function rvNavAt(scr){
+  if (!scr) return null;
+  const q=s=>dnav.querySelector(s);
+  if (rvScreen || scr==="page" || scr==="cal" || scr==="fill") return q('[data-k="review"]');
+  if (scr==="now" || scr==="inbox" || scr==="next" || scr==="waiting") return q(`[data-k="${scr}"]`);
+  if (scr==="projects" || scr==="bird") return q('[data-k="map"]');
+  if (scr.startsWith("area:")) return q(`.dn-an[data-drop="${rvq(areaKey(scr.slice(5)))}"]`);
+  if (scr.startsWith("proj:")){ const pid=scr.slice(5); return q(`.dn-p[data-drop="${rvq(pid)}"]`) || q(`.dn-an[data-drop="${rvq(areaKey(projects.get(pid)?.area||""))}"]`); }
+  return null;
+}
 function rvGoScreen(scr){
   const hash = h => { if (location.hash.slice(1)!==h){ location.hash=h; } else { readRoute(); render(); } };
+  if (desk2()){   // the shell: every place is a page of its own, no windows
+    if (birdDlg.open) birdDlg.close(); if (dlg.open) closeDialog();
+    const was=rvScreen; rvScreen = scr==="page" || scr==="cal" || scr==="fill" ? scr : null;
+    if (rvScreen){ if (was!==rvScreen) render(); return; }
+    if (was){ readRoute(); render(); }
+    const h = scr==="bird" || scr==="projects" ? "projects" : scr==="now" ? "" : ["inbox","next","waiting"].includes(scr) ? scr
+      : scr.startsWith("area:") ? scr.slice(5) : scr.startsWith("proj:") ? "p:"+scr.slice(5) : null;
+    if (h!==null) hash(h);
+    return;
+  }
   if (scr!=="bird" && birdDlg.open) birdDlg.close();
   if (!scr.startsWith("proj:") && dlg.open) closeDialog();
   const was=rvScreen; rvScreen = scr==="page" || scr==="cal" || scr==="fill" ? scr : null;
@@ -7935,6 +7985,7 @@ function rvMove(){
   const land=()=>{ if (seq!==rvSeq || !rvOn) return;
     rvLandAt=Date.now();
     try{ const e=rvPlace().el(); if (e) rvScrollFit(e, true); }catch(e){}
+    if (desk2()) try{ rvNavAt(rvPlace().scr)?.scrollIntoView({block:"nearest"}); }catch(e){}
     setTimeout(()=>{ if (seq===rvSeq && rvOn){ rvBub.classList.remove("hide"); rvInboxAuto(); } }, rvBirdPos ? 950 : 300); };
   if (same){ if (rvTakeoff){ rvTakeoff=false; rvGoScreen(pl.scr); }   // a takeoff cut short by a new key on the same screen still has to land
     requestAnimationFrame(()=>requestAnimationFrame(land)); return; }
@@ -7970,13 +8021,15 @@ function rvTick(){
   rvLayer.hidden=false;
   // the screen the tour stands on must stay open (a window closed by itself is opened again)
   if (!rvTakeoff && !rvLandingOut){
-    if (rvAt.scr==="bird" && !birdDlg.open) rvGoScreen("bird");
+    if (desk2()){ const pid=rvAt.scr?.startsWith("proj:") ? rvAt.scr.slice(5) : null; if (pid && dkPid!==pid && projects.has(pid) && !rvScreen) rvGoScreen(rvAt.scr); }
+    else if (rvAt.scr==="bird" && !birdDlg.open) rvGoScreen("bird");
     else if (rvAt.scr?.startsWith("proj:") && !dlg.open && projects.has(rvAt.scr.slice(5))) rvGoScreen(rvAt.scr);
   }
   const host = dlg.open ? dlg : birdDlg.open ? birdDlg : document.body;
   if (rvLayer.parentNode!==host){ const f=rvLastFocus && rvLayer.contains(rvLastFocus) && document.activeElement!==rvLastFocus ? rvLastFocus : null;
     host.append(rvLayer); if (f) try{ f.focus({preventScroll:true}); }catch(e){} }
-  const W=innerWidth, H=innerHeight, pl=rvPlace();
+  const W0=innerWidth, H=innerHeight, pl=rvPlace(), d2=desk2();
+  const W = d2 ? W0-(dnav.offsetWidth||0) : W0;   // in the shell the bar stays in sight (not dimmed, not clickable): the lock covers the middle only
   const el=(rvTakeoff||rvLandingOut) ? null : pl.el();
   let r=null; if (el){ const b=el.getBoundingClientRect(); if (b.width>0 && b.height>0) r={l:b.left-6, t:b.top-6, w:b.width+12, h:b.height+12}; }
   // the element is off the screen (rendered late, or the smooth scroll was cut): bring it into view, for a few seconds after landing
@@ -8002,6 +8055,7 @@ function rvTick(){
   let bx, by;
   if (rvLandingOut){ bx=(rvBirdPos?.x ?? W/2); by=H+80; }
   else if (rvTakeoff){ bx=(rvBirdPos?.x ?? W/2); by=-80; }
+  else if (d2 && rvNavAt(pl.scr)){ const nb=rvNavAt(pl.scr).getBoundingClientRect(); bx=nb.left+6; by=Math.min(H-60, Math.max(4, nb.top+nb.height/2-38)); }   // the shell: the gull marks the place in the bar
   else if (r){ bx=Math.min(W-50, Math.max(4, r.l+r.w-64)); by=Math.min(H-60, Math.max(4, r.t-34)); }
   else { bx=W/2-23; by=Math.round(H*.22); }
   const to=`translate(${Math.round(bx)}px,${Math.round(by)}px)`;
@@ -8013,11 +8067,11 @@ function rvTick(){
   }
   // the bubble: always docked at the bottom of the screen (above the keyboard); the screen scrolls so the element stands above it
   const bw=rvBub.offsetWidth, bh=rvBub.offsetHeight, m=8;
-  let top=H-bh-m-kb, pos = (r && !rvScreen) ? "below" : "dock";   // "below" = the tail on its top edge, pointing up at the bird
+  let top=H-bh-m-kb, pos = (r && !rvScreen && !d2) ? "below" : "dock";   // "below" = the tail on its top edge, pointing up at the bird
   if (rvScreen){ const fill = rvScreen==="cal" ? rvWeek : document.getElementById(rvScreen==="fill" ? "rvFill" : "rvPage");
     if (fill && fill.isConnected){ const a=Math.max(140, Math.round(top-fill.getBoundingClientRect().top-12))+"px"; if (fill.style.getPropertyValue("--avail")!==a) fill.style.setProperty("--avail", a); } }
   top=Math.max(m, Math.min(H-bh-m, top));
-  const cx=bx+23; let left=Math.min(W-bw-m, Math.max(m, cx-bw*0.7));
+  const cx=bx+23; let left = d2 ? Math.max(m, Math.round((W-bw)/2)) : Math.min(W-bw-m, Math.max(m, cx-bw*0.7));   // the shell: the bubble at the bottom of the middle
   rvBub.style.left=Math.round(left)+"px"; rvBub.style.top=Math.round(top)+"px";
   rvBub.classList.toggle("below", pos==="below"); rvBub.classList.toggle("above", false); rvBub.classList.toggle("dock", pos==="dock");
   rvBub.style.setProperty("--tx", Math.round(Math.min(bw-18, Math.max(18, cx-left)))+"px");
@@ -8717,19 +8771,23 @@ const bucketLines = txt => String(txt||"").split(/\r?\n/).map(s=>s.trim().replac
 async function bucketAdd(lines){
   if (!lines.length) return;
   for (const t of lines){ try{ await Actions.add(null, t); }catch(e){ report(e); return; } }
-  toast(lines.length===1 ? "נוסף לדלי" : lines.length+" פריטים נוספו לדלי");
+  toast(lines.length===1 ? "נוסף לדלי"+(bucketHere() ? "" : ": "+lines[0].slice(0,40)) : lines.length+" פריטים נוספו לדלי");
 }
 const bucketHere = () => tab==="inbox" && !route && !rvOn && isDesk() && !sheetOpen && !document.querySelector("dialog[open]:not(.side)");
+/* the shell (layer 3): a paste on any page, when nothing is being typed, goes into the bucket; a drop too – on the bucket's page, or on "דלי" in the bar */
+const bucketAny = () => desk2() && !rvOn && !sheetOpen && !pop && !document.querySelector("dialog[open]");
+const bucketNav = e => !!e.target?.closest?.('#deskNav [data-k="inbox"]');
 document.addEventListener("paste", e=>{
-  if (!bucketHere() || isTextField(document.activeElement)) return;
+  if (!(bucketHere() || bucketAny()) || isTextField(document.activeElement) || document.activeElement?.isContentEditable) return;
   const lines=bucketLines(e.clipboardData?.getData("text"));
   if (lines.length){ e.preventDefault(); bucketAdd(lines); }
 });
-const dropOk = e => bucketHere() && !dragState && !isTextField(e.target) && [...(e.dataTransfer?.types||[])].some(t=>t==="Files"||t==="text/plain"||t==="text/uri-list");
-document.addEventListener("dragover", e=>{ if (!dropOk(e)) return; e.preventDefault(); $("#view").classList.add("drop-over"); });
-document.addEventListener("dragleave", e=>{ if (!e.relatedTarget) $("#view").classList.remove("drop-over"); });
+const dropOk = e => (bucketHere() || (bucketAny() && bucketNav(e))) && !dragState && !isTextField(e.target) && [...(e.dataTransfer?.types||[])].some(t=>t==="Files"||t==="text/plain"||t==="text/uri-list");
+const dropMark = on => { const n=dnav.querySelector('[data-k="inbox"]'); if (n) n.classList.toggle("drop-over", on && !bucketHere()); $("#view").classList.toggle("drop-over", on && bucketHere()); };
+document.addEventListener("dragover", e=>{ if (!dropOk(e)){ if (bucketAny()) dropMark(false); return; } e.preventDefault(); dropMark(true); });
+document.addEventListener("dragleave", e=>{ if (!e.relatedTarget) dropMark(false); });
 document.addEventListener("drop", e=>{
-  $("#view").classList.remove("drop-over"); if (!dropOk(e)) return; e.preventDefault();
+  dropMark(false); if (!dropOk(e)) return; e.preventDefault();
   const dt=e.dataTransfer, files=[...(dt.files||[])];
   const uri=(dt.getData("text/uri-list")||"").split(/\r?\n/).filter(l=>l && !l.startsWith("#")).join("\n");
   bucketAdd(files.length ? files.slice(0,50).map(f=>"קובץ: "+f.name) : bucketLines(uri || dt.getData("text/plain")));
@@ -8817,7 +8875,7 @@ document.addEventListener("keydown", e=>{
    Three things on the screen: a fixed bar on the right, a dense list in the middle, and the one item that is open – inside its own row.
    It uses the data and the logic (Actions, sgFor, sortSave, the review), not the phone's parts (no side panel, no cards of chips).
    Not in the review (the review walks the old screens until layer 3), and the phone is unchanged. ---------- */
-const desk2 = () => isDesk() && !rvOn;
+const desk2 = () => isDesk();   // layer 3: the review walks this shell too (rvPlace2, rvGoScreen)
 let dkOpen=null, dkPick=null, dkPid=null;   // the row open for editing, the row whose "where" picker is open, the project page shown
 const dkS=new Map();   // a bucket item's sorting state while it is being edited in its row
 let dkAreasOpen=new Set(); try{ dkAreasOpen=new Set(JSON.parse(localStorage.getItem("desk-areas")||"[]")); }catch(e){}
@@ -9001,13 +9059,13 @@ function renderDeskNext(view, areas, rows){
   const rank=new Map(nextOrder.map((id,i)=>[id,i]));
   const byDue=(x,y)=>{ const a=minDue(x.a)||"9999", b=minDue(y.a)||"9999"; return a<b?-1:a>b?1:0; };
   const ord=(x,y)=>{ const a=rank.get(x.a.id), b=rank.get(y.a.id); if (a!=null || b!=null) return a==null ? 1 : b==null ? -1 : a-b; return byDue(x,y); };
-  const group=(title, hue, list, withProj)=>{ const g=dkEl("section","dk-group"); g.style.setProperty("--c",`var(--${hue||"a8"})`);
+  const group=(title, hue, list, withProj, aid)=>{ const g=dkEl("section","dk-group"); g.style.setProperty("--c",`var(--${hue||"a8"})`); if (aid) g.dataset.area=aid;
     const h=dkEl("h2","dk-gh"); h.append(dkEl("span","dot"), dkEl("span","",title)); g.append(h);
     for (const r of list) g.append(dkRow(r.a, {pname: withProj && r.proj ? r.proj.name : null, pid:r.proj?.id || r.pid, extra:r.extra, drag:{sel:".dr", onDrop:saveNextOrder}}));
     frag.append(g); };
   for (const area of areas){
     const mine=rows.filter(r=>r.area.id===area.id).sort(ord); if (!mine.length) continue;
-    if (dkNextBy==="area"){ group(area.name, area.hue, mine, true); continue; }
+    if (dkNextBy==="area" || rvOn){ group(area.name, area.hue, mine, true, area.id); continue; }
     const by=new Map(); for (const r of mine){ const k=r.proj ? r.proj.id : "area"; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
     for (const [k,list] of by) group(k==="area" ? area.name+" · כללי" : list[0].proj.name, area.hue, list, false);
   }
@@ -9053,7 +9111,7 @@ function renderDeskProject(view, pid){
   if (!all.length) list.append(dkEl("p","dk-empty", k==="project" ? "עוד אין פעולות. מה הפעולה הבאה?" : "עוד אין כאן כלום"));
   frag.append(list);
   // folded at the bottom: hidden for now, ideas, reference material, what was done
-  const fold=(key, label, n, build, always)=>{ if (!n && !always) return; const open=dkFoldOpen.has(pid+key);
+  const fold=(key, label, n, build, always)=>{ if (!n && !always) return; const open=dkFoldOpen.has(pid+key) || (key===":i" && rvIdeasNow());
     const b=foldBtn(n ? label+" · "+n : label, open, ()=>{ if (open) dkFoldOpen.delete(pid+key); else dkFoldOpen.add(pid+key); render(); }); b.classList.add("dk-fold"); frag.append(b);
     if (open){ const w=dkEl("div","dk-foldbody"); w.append(...build()); frag.append(w); } };
   const hid=hiddenActions(pid); fold(":h","מוסתרות לבינתיים", hid.length, ()=>hid.map(a=>dkRow(a,{pid, cls:"hid"})));
@@ -9139,7 +9197,7 @@ function dkBucketCard(a){
 /* ---------- the keys of the shell: ↑↓ · Enter · Tab (in the bucket) · space = done · N new · M where · D date · Esc · ? ---------- */
 const KB_HELP2=[["↑ ↓","מעבר בין השורות"],["Enter","פתיחה בתוך השורה · בדלי: אישור ההצעה והפריט הבא"],["Tab","בדלי: עריכת ההצעה (לאן)"],["רווח","עשיתי"],["N","פעולה חדשה"],["M","לאן (העברה)"],["D","תאריך"],["/","חיפוש וסינון (#תגית, @אדם, היום, השבוע)"],["Ctrl/⌘ + קליק","בחירה של כמה (Shift + קליק: טווח)"],["גרירה","שורה אל פרויקט או תחום בסרגל"],["Esc","סגירה"],["?","הרשימה הזו"]];
 function dkKey(e){
-  if (!desk2() || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return false;
+  if (!desk2() || rvOn || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return false;
   if (pop || sheetOpen || dragState || memBox) return false;
   if (document.querySelector("dialog[open]")) return false;
   const ae=document.activeElement, c=e.code, typing=isTextField(ae) || !!ae?.isContentEditable || ae?.tagName==="SELECT";
@@ -9347,6 +9405,9 @@ function renderDeskArea(view, ar, list){
   }
   if (!list.length && !gen.length) sec.append(dkEl("p","dk-empty","עוד אין כאן פרויקטים"));
   frag.append(sec);
+  { const ak=areaKey(ar.id), ids=ideasOf(ar.id), open=dkFoldOpen.has(ak+":i") || rvIdeasNow();   // the area's own ideas (layer 3)
+    const b=foldBtn(ids.length ? "רעיונות · "+ids.length : "רעיונות", open, ()=>{ if (open) dkFoldOpen.delete(ak+":i"); else dkFoldOpen.add(ak+":i"); render(); }); b.classList.add("dk-fold"); frag.append(b);
+    if (open){ const w=dkEl("div","dk-foldbody"); w.append(...ids.map(it=>ideaRow(it, ak)), ideaForm(ak, "dkaIdea")); frag.append(w); } }
   frag.append(dkAddLine("dkaAdd","+ פרויקט חדש", t=>addProject(t, ar.id).then(()=>toast("נוסף פרויקט: "+t))));
   view.replaceChildren(frag);
 }
