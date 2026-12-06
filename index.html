@@ -1338,6 +1338,21 @@ body.desk .step.bucket:hover .rm-s,body.desk .step.bucket:hover .bk-ok,body.desk
 .kb-l{margin:4px 0;font-size:14px;display:flex;gap:10px;align-items:baseline}
 .kb-l kbd{font:inherit;font-size:12px;min-width:56px;text-align:center;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 6px;background:var(--bg)}
 
+/* the tour of the method */
+#tourLayer{position:fixed;inset:0;z-index:40;pointer-events:none}
+#tourLayer[hidden]{display:none}
+.tour-bub{width:min(440px,calc(100vw - 16px));max-height:min(70dvh,520px)}
+.tour-bar{flex:1;display:flex;gap:3px;padding:6px 0}
+.tour-bar i{flex:1;height:4px;border-radius:9px;background:var(--line)}
+.tour-bar i.d{background:color-mix(in oklab,var(--accent) 55%,var(--line))}
+.tour-bar i.c{background:var(--accent)}
+.tour-p{margin:0;font-size:14.5px;line-height:1.5}
+.tour-note{margin:4px 0 0;font-size:12px;color:var(--muted);line-height:1.45}
+.tour-n{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;direction:ltr}
+.tour-offer{display:flex;align-items:center;justify-content:center;gap:14px;margin:18px auto 0;flex-wrap:wrap}
+.tour-go{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;border-radius:999px;padding:6px 14px 6px 10px;cursor:pointer}
+.tour-go:hover{border-color:var(--accent)}
+.tour-go svg{width:26px;height:22px;fill:currentColor}
 /* ---------- the computer, v2 (desk-v2 layer 1): a bar on the right, a dense list, the open item in its row (body.desk2) ---------- */
 :root{--dn-w:224px}
 .dnav{position:fixed;top:0;bottom:0;right:0;width:var(--dn-w);z-index:3;display:flex;flex-direction:column;background:color-mix(in oklab,var(--ink) 4%,var(--bg));border-inline-start:1px solid var(--line);padding:14px 10px 12px;box-sizing:border-box;font-size:14px}
@@ -1948,7 +1963,7 @@ function render(){
   else if (d2 && dkPid) renderDeskProject(view, dkPid);
   else if (route) renderArea(view, areaById(route), byArea.get(route) || []);
   else if (tab==="next") (d2 ? renderDeskNext : renderNext)(view, areas, rows);
-  else if (tab==="now") renderNow(view, areas, rows);
+  else if (tab==="now"){ renderNow(view, areas, rows); try{ tourOffer(view.querySelector(".now-scroll")||view); }catch(e){} }
   else if (tab==="inbox") { view.className="inboxview"; view.removeAttribute("style"); renderInbox(); }
   else renderHome(view, areas, byArea);
 
@@ -7398,8 +7413,8 @@ function restartReview(){ rvUse("weekly"); review={lastAt:review.lastAt||0, prev
 function openQuickReview(){ if (rvOn) return; const b=document.getElementById("qrBtn"); openReview("quick", b && b.getBoundingClientRect()); }
 /* the bird on the computer (4 Dec 2026): quick or full. A week since the full one: a note with how long it takes – start now, or book it in
    Google Calendar. × hides the note until tomorrow; a booked time hides it until then ("הגיע זמן הסקירה ששריינת") */
-function openBirdPick(){
-  const b=document.getElementById("qrBtn"), el=openPop("pop", 0, b.getBoundingClientRect()), box=document.createElement("div"); box.className="pop-confirm bird-pop";
+function openBirdPick(anchor){
+  const b=anchor || document.getElementById("qrBtn"), br=b.getBoundingClientRect(), el=openPop("pop", anchor ? br.left+br.width/2 : 0, br), box=document.createElement("div"); box.className="pop-confirm bird-pop";
   const going=reviewW.step!==null && reviewW.step!==undefined, mins=rvEstimate("weekly"), now=Date.now(), plan=reviewW.planAt||0;
   const nudgeOff=reviewW.nudgeOff && reviewW.nudgeOff>todayStr();
   const fullGo=()=>{ closeMenu(); const keep=reviewW; if (keep.planAt){ reviewW={...keep}; delete reviewW.planAt; if (review===keep) review=reviewW; } openReview("weekly", b.getBoundingClientRect()); };
@@ -7421,6 +7436,7 @@ function openBirdPick(){
   const opt=(label, sub, fn)=>{ const bt=document.createElement("button"); bt.type="button"; const l=document.createElement("span"); l.textContent=label; const s2=document.createElement("small"); s2.textContent=sub; bt.append(l, s2); bt.addEventListener("click", fn); return bt; };
   pick.append(opt("סקירה מהירה", "בערך "+rvEstimate("quick")+" דק'", ()=>{ closeMenu(); openQuickReview(); }),
     opt(going ? "להמשיך את הסקירה המלאה" : "סקירה מלאה", going ? "שלב "+(rvGroupOf(reviewW.step)+1)+" מתוך "+(()=>{ const was=rvMode; rvUse("weekly"); const n=rvGroups().length; rvUse(was); return n; })() : "בערך "+mins+" דק'", fullGo));
+  { const ts=tourSaved(); pick.append(opt(ts.step ? "להמשיך את הסיור" : "סיור באפליקציה", ts.step ? "תחנה "+(ts.step+1)+" מתוך "+TOUR.length : "איך היא בנויה, ולמה", ()=>{ closeMenu(); openTour(b.getBoundingClientRect()); })); }
   if (plan>now){ const p=document.createElement("p"); p.className="st-why"; p.textContent="משוריינת ביומן: "+fmtDue(isoDay(new Date(plan)),null)+" "+pad2(new Date(plan).getHours())+":"+pad2(new Date(plan).getMinutes()); pick.append(p); }
   box.append(pick); el.append(box); placeMenu();
 }
@@ -8549,14 +8565,14 @@ function renderDeskNav(byArea){
   const sc=dnav.querySelector(".dn-scroll")?.scrollTop||0;
   const frag=document.createDocumentFragment();
   const top=dkEl("div","dn-scroll");
-  const item=(ic, label, cur, fn, count)=>{ const b=dkEl("button","dn-i"+(cur?" on":"")); if (ic) b.append(svgIcon(ic)); b.append(dkEl("span","dn-t",label));
+  const item=(ic, label, cur, fn, count, k)=>{ const b=dkEl("button","dn-i"+(cur?" on":"")); if (k) b.dataset.k=k; if (ic) b.append(svgIcon(ic)); b.append(dkEl("span","dn-t",label));
     if (count) b.append(dkEl("span","dn-n",String(count))); if (cur) b.setAttribute("aria-current","page"); b.addEventListener("click", fn); return b; };
   const n=inboxItems().length;
-  top.append(item("focus","עכשיו", tab==="now" && !route && !dkPid, ()=>dkGo("")),
-    item("tray","דלי", tab==="inbox", ()=>dkGo("inbox"), n),
-    item("checks","הפעולות הבאות", tab==="next", ()=>dkGo("next")));
+  top.append(item("focus","עכשיו", tab==="now" && !route && !dkPid, ()=>dkGo(""), 0, "now"),
+    item("tray","דלי", tab==="inbox", ()=>dkGo("inbox"), n, "inbox"),
+    item("checks","הפעולות הבאות", tab==="next", ()=>dkGo("next"), 0, "next"));
   const ah=dkEl("div","dn-h"); ah.append(dkEl("span","","תחומים"));
-  const mp=dkEl("button","dn-map","מפה"); mp.title="מבט על: כל התחומים והפרויקטים"; mp.classList.toggle("on", tab==="map" && !route && !dkPid); mp.addEventListener("click", ()=>dkGo("projects")); ah.append(mp);
+  const mp=dkEl("button","dn-map","מפה"); mp.title="מבט על: כל התחומים והפרויקטים"; mp.classList.toggle("on", tab==="map" && !route && !dkPid); mp.dataset.k="map"; mp.addEventListener("click", ()=>dkGo("projects")); ah.append(mp);
   top.append(ah);
   for (const ar of areasList()){
     const list=(byArea && byArea.get(ar.id))||[], open=dkAreasOpen.has(ar.id) || (dkPid && projects.get(dkPid)?.area===ar.id);
@@ -8573,8 +8589,8 @@ function renderDeskNav(byArea){
   }
   const bot=dkEl("div","dn-bot");
   if (people.length){ const pb=item("person","אנשים", false, ()=>$("#peopleBtn").click()); bot.append(pb); }
-  const rv=dkEl("button","dn-i dn-rv"); rv.append(dkEl("span","dn-gull"), dkEl("span","dn-t","סקירה")); rv.querySelector(".dn-gull").append(reviewBirdSvg());
-  rv.addEventListener("click", ()=>$("#qrBtn").click()); bot.append(rv);
+  const rv=dkEl("button","dn-i dn-rv"); rv.dataset.k="review"; rv.append(dkEl("span","dn-gull"), dkEl("span","dn-t","סקירה")); rv.querySelector(".dn-gull").append(reviewBirdSvg());
+  rv.addEventListener("click", ()=>{ if (rvDesk()) openBirdPick(rv); else openQuickReview(); }); bot.append(rv);
   frag.append(top, bot); dnav.replaceChildren(frag);
   dnav.querySelector(".dn-scroll").scrollTop=sc;
 }
@@ -8883,6 +8899,108 @@ function dkKey(e){
   return false;
 }
 document.addEventListener("keydown", e=>{ if (dkKey(e)) e.stopImmediatePropagation(); }, true);
+
+/* ---------- the tour of the method (pending-share §1): the gull walks the real screens and says, in our own words,
+   how the app is built on David Allen's method and in what order to work. Its own light layer (the review's look: spot, gull, bubble).
+   Opened from the bird's menu ("סיור באפליקציה"), and offered on the Now screen to a new user. × leaves; it comes back to the same station. ---------- */
+const TOUR_LS="gtd-tour";
+const tourNav = k => desk2() ? document.querySelector(`#deskNav [data-k="${k}"]`) : (k==="review" ? $("#qrBtn") : document.querySelector(`#tabs [data-t="${k}"]`));
+const TOUR=[
+  {t:"סיור באפליקציה", h:"", say:["סיור קצר: איך האפליקציה בנויה, ולמה. היא בנויה בהשראת השיטה של דייוויד אלן לניהול הפעולות.","עשר תחנות קצרות. אפשר לצאת בכל שלב (×) ולחזור לאותה תחנה מתפריט הציפור."]},
+  {t:"ראש נקי", h:"", say:["הרעיון הבסיסי: כל מה שמעסיק אותך נרשם במקום אחד שאפשר לסמוך עליו.","מה שלא נרשם ממשיך לתפוס מקום בראש, וקשה להתרכז במה שעושים עכשיו."]},
+  {t:"לכידה", h:"", spot:()=>$("#addBtn"), say:["רושמים מיד, בלי לסדר ובלי להחליט: הפלוס, או השורה \"+ פעולה חדשה\" בראש הרשימה.","בטלפון – הלוכד: הקלדה, הכתבה או צילום מסך. הכל נכנס לדלי."]},
+  {t:"הדלי", h:"inbox", spot:()=>tourNav("inbox"), say:["בדלי מחליטים על כל פריט. מה זה? צריך לעשות עם זה משהו? אם לא – רעיון, חומר עזר, או למחוק.","אם כן: פחות משתי דקות – עושים מיד. יותר מצעד אחד – פרויקט. מישהו אחר עושה – ממתין.","לכל פריט מוצע מיון, ואישור הוא לחיצה אחת. במחשב: Enter מאשר, Tab משנה."]},
+  {t:"פרויקטים והפעולה הבאה", h:"projects", spot:()=>tourNav("map"), say:["פרויקט הוא כל תוצאה שדורשת יותר מפעולה אחת. לכל פרויקט – משפט תוצאה (איך זה ייראה כשגמור) ופעולה הבאה: הצעד הפיזי הבא.","פרויקט בלי פעולה הבאה לא זז. הפרויקטים מסודרים בתחומי חיים, ובדף הפרויקט יש מקום גם ל\"למה\", לחלקים, לאבני דרך ולסיעור מוחות."]},
+  {t:"תאריכים וממתינים", h:"next", spot:()=>tourNav("next"), say:["ב\"הפעולות הבאות\" – כל מה שאפשר לעשות עכשיו. תאריך רק כשהוא אמיתי:","דדליין – עד מתי חייב. \"ביום\" – רק באותו יום. ממתין – מחכים למישהו, ובודקים ביום שנקבע. \"הסתר עד\" – לא רלוונטי עד אז, ויחזור לבד."]},
+  {t:"רעיונות וחומר עזר", h:"projects", spot:()=>tourNav("map"), say:["מה שאולי פעם – רעיון. מה שצריך רק לעיון – חומר עזר.","שניהם שמורים בפרויקט או בתחום, ולא נכנסים לשום רשימת עבודה. בסקירה השבועית עוברים על הרעיונות."]},
+  {t:"עכשיו", h:"", spot:()=>tourNav("now"), say:["כאן בוחרים פעולה אחת ועובדים עליה. ההצעות לפי דדליינים, תאריכים והמקום שבו נמצאים.","מכל פעולה אפשר לפתוח שיחה עם Claude שכבר יודעת את הפרטים – \"לעבוד על זה עם Claude\"."]},
+  {t:"הסקירות", h:"", spot:()=>tourNav("review"), say:["השיטה עובדת רק כשהרשימות מעודכנות, ולכן חוזרים אליהן בקביעות. השחף מוביל:","הסקירה המהירה – פעם או פעמיים ביום: הדלי, הממתינים, מה להיום. הסקירה המלאה – פעם בשבוע: לרוקן את הראש, לעבור על כל הרשימות, להחליט על מה לשים דגש."]},
+  {t:"סדר עבודה מומלץ", h:"", say:["בבוקר: סקירה מהירה, ואז \"עכשיו\". במהלך היום: כל דבר חדש – לדלי, בלי לעצור. פעם ביום: לרוקן את הדלי. פעם בשבוע: הסקירה המלאה."], note:"GTD® ו־Getting Things Done® הם סימנים רשומים של David Allen Company. אין קשר לחברה ואין ממנה אישור."},
+];
+let tourOn=false, tourI=0, tourT=0;
+const tourLayer=document.createElement("div"); tourLayer.id="tourLayer"; tourLayer.dir="rtl"; tourLayer.hidden=true;
+const tourSpot=document.createElement("div"); tourSpot.className="rv-spot off";
+const tourBird=document.createElement("div"); tourBird.className="rv-bird";
+const tourBub=document.createElement("div"); tourBub.className="rvb dock tour-bub"; tourBub.setAttribute("role","dialog"); tourBub.setAttribute("aria-label","סיור באפליקציה");
+tourLayer.append(tourSpot, tourBird, tourBub);
+const tourSaved = () => { try{ return JSON.parse(localStorage.getItem(TOUR_LS)||"{}")||{}; }catch(e){ return {}; } };
+const tourSave = o => { try{ localStorage.setItem(TOUR_LS, JSON.stringify({...tourSaved(), ...o})); }catch(e){} };
+function openTour(from){
+  if (tourOn || rvOn) return;
+  closeMenu(); for (const d of document.querySelectorAll("dialog[open]")) d.close(); if (sheetOpen) closeSheet();
+  const s=tourSaved(); tourI = s.step>0 && s.step<TOUR.length ? s.step : 0;
+  tourOn=true; tourBird.replaceChildren(reviewBirdSvg()); document.body.append(tourLayer); tourLayer.hidden=false;
+  tourBird.style.transition="none"; const r=from && from.width ? from : {left:innerWidth/2, top:-60, width:0, height:0};
+  tourBird.style.transform=`translate(${Math.round(r.left+r.width/2-23)}px,${Math.round(r.top+r.height/2-23)}px)`; tourBird.getBoundingClientRect(); tourBird.style.transition="";
+  tourGo(tourI);
+}
+function tourClose(done){
+  if (!tourOn) return; tourOn=false; clearTimeout(tourT);
+  tourSave(done ? {step:0, done:Date.now()} : {step:tourI, seen:Date.now()});
+  tourLayer.hidden=true; tourLayer.remove(); render();
+  toast(done ? "הסיור הסתיים. אפשר לחזור אליו מתפריט הציפור" : "אפשר להמשיך מאותה תחנה מתפריט הציפור");
+}
+function tourGo(i){
+  tourI=Math.max(0, Math.min(TOUR.length-1, i)); tourSave({step:tourI});
+  const st=TOUR[tourI];
+  if (location.hash.slice(1)!==st.h) location.hash=st.h;
+  tourBub.classList.add("hide"); tourBird.classList.add("flying");
+  clearTimeout(tourT); tourT=setTimeout(tourPaint, 320);
+}
+function tourPaint(){
+  if (!tourOn) return;
+  const st=TOUR[tourI], n=TOUR.length;
+  const top=document.createElement("div"); top.className="rvb-top";
+  const bar=document.createElement("div"); bar.className="tour-bar"; for (let j=0;j<n;j++){ const i=document.createElement("i"); if (j<tourI) i.className="d"; if (j===tourI) i.className="c"; bar.append(i); }
+  const x=document.createElement("button"); x.type="button"; x.className="rvb-x"; x.textContent="×"; x.setAttribute("aria-label","יציאה מהסיור"); x.title="יציאה (Esc)"; x.addEventListener("click", ()=>tourClose(false));
+  top.append(bar, x);
+  const body=document.createElement("div"); body.className="rvb-body";
+  const h=document.createElement("p"); h.className="rv-say"; h.textContent=st.t; body.append(h);
+  for (const l of st.say){ const p=document.createElement("p"); p.className="tour-p"; p.textContent=l; body.append(p); }
+  if (st.note){ const p=document.createElement("p"); p.className="tour-note"; p.textContent=st.note; body.append(p); }
+  const foot=document.createElement("div"); foot.className="rvb-foot";
+  const cnt=document.createElement("span"); cnt.className="tour-n"; cnt.textContent=(tourI+1)+" / "+n;
+  foot.append(cnt);
+  if (tourI>0){ const b=document.createElement("button"); b.type="button"; b.className="ghost"; b.textContent="חזרה"; b.addEventListener("click", ()=>tourGo(tourI-1)); foot.append(b); }
+  const nx=document.createElement("button"); nx.type="button"; nx.className="btn rv-next-btn"; nx.textContent = tourI===n-1 ? "סיום" : tourI===0 ? "להתחיל" : "הלאה";
+  nx.addEventListener("click", ()=>{ if (tourI===n-1) tourClose(true); else tourGo(tourI+1); }); foot.append(nx);
+  tourBub.replaceChildren(top, body, foot);
+  tourPlace();
+  tourBub.classList.remove("hide");
+  setTimeout(()=>{ if (tourOn) nx.focus({preventScroll:true}); }, 50);
+}
+function tourPlace(){
+  if (!tourOn) return;
+  const st=TOUR[tourI], el=st.spot && st.spot();
+  const r=el && el.offsetParent!==null ? el.getBoundingClientRect() : null;
+  if (r && r.width){ const pad=6; tourSpot.classList.remove("off"); Object.assign(tourSpot.style,{top:(r.top-pad)+"px", left:(r.left-pad)+"px", width:(r.width+pad*2)+"px", height:(r.height+pad*2)+"px"}); }
+  else tourSpot.classList.add("off");
+  const navW = desk2() ? (dnav.offsetWidth||0) : 0;
+  const w=tourBub.offsetWidth||360, hgt=tourBub.offsetHeight||200;
+  const left=Math.max(8, (innerWidth-navW-w)/2), top=Math.max(8, innerHeight-hgt-28);
+  Object.assign(tourBub.style,{left:left+"px", top:top+"px"});
+  // the gull: on the spot when there is one, otherwise perched on the bubble
+  const bx = r && r.width ? r.left+r.width/2-23 : left+w-56, by = r && r.width ? Math.max(4, r.top-50) : top-40;
+  tourBird.style.transform=`translate(${Math.round(bx)}px,${Math.round(by)}px)`;
+  setTimeout(()=>tourBird.classList.remove("flying"), 950);
+}
+addEventListener("resize", ()=>{ if (tourOn) tourPlace(); });
+document.addEventListener("keydown", e=>{
+  if (!tourOn) return;
+  if (e.key==="Escape"){ e.preventDefault(); e.stopImmediatePropagation(); tourClose(false); }
+  else if ((e.key==="ArrowLeft" || e.key==="ArrowRight") && !isTextField(document.activeElement)){ e.preventDefault(); e.stopImmediatePropagation(); const fwd=e.key==="ArrowLeft"; if (fwd && tourI===TOUR.length-1) tourClose(true); else tourGo(tourI+(fwd?1:-1)); }
+  else if (e.code==="Space" || e.key==="Enter") return;
+  else if (!e.target.closest?.("#tourLayer")) e.stopImmediatePropagation();   // the app's own keys wait while the tour is open
+}, true);
+/* offered once to a new user (no projects yet), on the Now screen */
+function tourOffer(view){
+  const s=tourSaved(); if (tourOn || rvOn || s.done || s.no || projects.size) return;
+  const w=document.createElement("div"); w.className="tour-offer";
+  const b=document.createElement("button"); b.type="button"; b.className="tour-go"; b.append(reviewBirdSvg(), document.createTextNode(s.step ? "להמשיך את הסיור באפליקציה" : "חדשים כאן? סיור קצר: איך האפליקציה בנויה"));
+  b.addEventListener("click", ()=>openTour(b.getBoundingClientRect()));
+  const x=document.createElement("button"); x.type="button"; x.className="quiet-link"; x.textContent="לא עכשיו"; x.addEventListener("click", ()=>{ tourSave({no:Date.now()}); w.remove(); });
+  w.append(b, x); view.append(w);
+}
 
 boot();
 </script>
