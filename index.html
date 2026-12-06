@@ -9480,7 +9480,14 @@ function tourClose(done){
   if (!tourOn) return; tourOn=false; clearTimeout(tourT);
   tourSave(done ? {step:0, done:Date.now()} : {step:tourI, seen:Date.now()});
   tourLayer.hidden=true; tourLayer.remove(); render();
+  if (done && tourToMind()){ tourMind(); return; }
   toast(done ? "הסיור הסתיים. אפשר לחזור אליו מתפריט הציפור" : "אפשר להמשיך מאותה תחנה מתפריט הציפור");
+}
+/* someone new (nothing in the app yet) finishes the tour on the review's "ריקון הראש" page, not on an empty "עכשיו" (6 Dec 2026) */
+const tourToMind = () => !projects.size && !rvOn;
+function tourMind(){
+  openReview("weekly"); const i=RV_STEPS.findIndex(x=>x.k==="mind");
+  if (rvOn && i>0) rvGoNow(i, true);
 }
 function tourGo(i){
   tourI=Math.max(0, Math.min(TOUR.length-1, i)); tourSave({step:tourI});
@@ -9505,7 +9512,7 @@ function tourPaint(){
   const cnt=document.createElement("span"); cnt.className="tour-n"; cnt.textContent=(tourI+1)+" / "+n;
   foot.append(cnt);
   if (tourI>0){ const b=document.createElement("button"); b.type="button"; b.className="ghost"; b.textContent="חזרה"; b.addEventListener("click", ()=>tourGo(tourI-1)); foot.append(b); }
-  const nx=document.createElement("button"); nx.type="button"; nx.className="btn rv-next-btn"; nx.textContent = tourI===n-1 ? "סיום" : tourI===0 ? "להתחיל" : "הלאה";
+  const nx=document.createElement("button"); nx.type="button"; nx.className="btn rv-next-btn"; nx.textContent = tourI===n-1 ? (tourToMind() ? "לרוקן את הראש" : "סיום") : tourI===0 ? "להתחיל" : "הלאה";
   nx.addEventListener("click", ()=>{ if (tourI===n-1) tourClose(true); else tourGo(tourI+1); }); foot.append(nx);
   tourBub.replaceChildren(top, body, foot);
   tourPlace();
