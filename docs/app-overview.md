@@ -12,6 +12,8 @@
 - **שם הפרויקט לפני הפעולה:** `pfxFill`; `stepRow(..., {proj})`.
 - **סיור בשיטה:** `TOUR`, `openTour`, `tourGo`, `tourClose`, `tourOffer`, `#tourLayer` (localStorage `gtd-tour`).
 
+- **✓ בלי השהיה (8 בדצמבר):** `pendDoneTap` משלים מיד; הביטול – כפתור הביטול (`setUndo`). `pendDone` נשאר ריק (`pendIs`/`pendFlush` נשארו לקוראים).
+
 ## שמות
 - **"הלוכד"** = אפליקציית האנדרואיד שמותקנת בטלפון ללכידה (Kotlin, `app.funnel`; פעם "החלונית").
 - **"עשיתי"** = הדף (הארטיפקט). הלוכד גם פותח אותו בחלון משלו (`WebActivity`).

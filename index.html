@@ -3495,7 +3495,7 @@ function renderNow(view, areas, rows){
     const acts=document.createElement("div"); acts.className="now-acts";
     const done=document.createElement("button"); done.type="button"; done.className="btn now-done"; done.textContent=!mom && pendIs(aid) ? "✓ בוצע · ביטול" : "עשיתי";
     if (!mom && pendIs(aid)) card.classList.add("pend");
-    done.addEventListener("click", ()=>{ if (mom){ const cur=focusNow(); setUndo({kind:"moment", id:aid, subs:(a.subs||[]).map(q=>({...q}))}); saveMoments(moments.map(m=>m.id===aid ? {...m, subs:(m.subs||[]).map(q=>({...q,d:false}))} : m)).then(()=>saveFocus({main:null, later:cur.later})); } else { nowLastPid=placeOf(a).pid||null; const on=pendDoneTap(aid, card, ()=>Actions.complete(aid).then(()=>{ if (rvPark && rvPark.id===aid){ rvPark.ask=true; nowPin=null; render(); } })); done.textContent = on ? "✓ בוצע · ביטול" : "עשיתי"; } });
+    done.addEventListener("click", ()=>{ if (mom){ const cur=focusNow(); setUndo({kind:"moment", id:aid, subs:(a.subs||[]).map(q=>({...q}))}); saveMoments(moments.map(m=>m.id===aid ? {...m, subs:(m.subs||[]).map(q=>({...q,d:false}))} : m)).then(()=>saveFocus({main:null, later:cur.later})); } else { nowLastPid=placeOf(a).pid||null; const on=pendDoneTap(aid, card, ()=>Actions.complete(aid).then(()=>{ if (rvPark && rvPark.id===aid){ rvPark.ask=true; nowPin=null; render(); } })); done.textContent = "✓ בוצע"; } });
     const sw=document.createElement("button"); sw.type="button"; sw.className="ghost now-swap"; sw.textContent="החלפה"; sw.addEventListener("click", ()=>openPick("main"));
     const rm=document.createElement("button"); rm.type="button"; rm.className="ghost now-swap now-rm"; rm.textContent="הסר"; rm.title="להוריד מהמסך בלי לסמן כבוצע";
     // off the screen, not done and not replaced: it stays in its lists; the screen goes back to "מה עושים עכשיו?"
@@ -5040,15 +5040,13 @@ function renderLists(view){
   view.replaceChildren(frag);
 }
 const alsoLists = (a, here) => isListId(here) ? actionProjects(a).filter(c=>c!==here && isListId(c)).map(c=>projects.get(c)) : [];
-/* ✓ waits (6 Dec 2026): the action stays ticked and crossed out for a few seconds; a second tap takes the tick back.
-   Leaving the page completes what is waiting at once. The undo button works as before once it is done. */
+/* ✓ waited 5 seconds (6 Dec 2026) – no more since 8 Dec: see pendDoneTap. pendDone stays empty; pendIs/pendFlush are kept for the callers. */
 const PEND_MS=5000, pendDone=new Map();
 const pendIs = id => pendDone.has(id);
+/* 8 Dec 2026 (מתיתיה: "תוריד ההשהיה … שתיעלם מיד, עם כפתור אנדו בצד"): ✓ completes at once; the undo button (setUndo in Actions.complete) brings it back */
 function pendDoneTap(id, el, fin){
   const run=fin || (()=>Actions.complete(id));
-  if (pendDone.has(id)){ clearTimeout(pendDone.get(id).t); pendDone.delete(id); if (el) el.classList.remove("pend"); return false; }
-  const t=setTimeout(()=>{ if (!pendDone.has(id)) return; pendDone.delete(id); Promise.resolve().then(run).catch(report); }, PEND_MS);
-  pendDone.set(id, {t, run}); if (el) el.classList.add("pend"); return true;
+  Promise.resolve().then(run).catch(report); return true;
 }
 function pendFlush(){ for (const [id,p] of [...pendDone]){ clearTimeout(p.t); pendDone.delete(id); Promise.resolve().then(p.run).catch(report); } }
 addEventListener("pagehide", pendFlush);
