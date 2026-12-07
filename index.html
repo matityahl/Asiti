@@ -958,6 +958,14 @@ a.tri-opt,a.due{text-decoration:none}
 .dt-ghost{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .dt-note{margin:0;font-size:12px;color:var(--muted)}
 .pop-confirm .dt-note{font-size:12.5px;font-weight:400;text-align:start}
+.dt-res{margin:0 2px 8px;font-size:15px;font-weight:600;line-height:1.45;text-align:start}
+.dt-main{gap:6px;margin-bottom:8px}.dt-main .dt-chip{padding:6px 12px;font-size:14px}.dt-main .dt-every{border-style:dashed}.dt-main .dt-every[aria-pressed=true]{border-style:solid}
+.dt-lin .pop-confirm{gap:8px}
+.dt-extra{align-items:center}.dt-calb{display:inline-flex;align-items:center;gap:4px}.dt-calb svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.dt-extra input[type=time]{font:inherit;font-size:13px;padding:3px 6px;border:1px solid var(--line);border-radius:8px;background:none;color:inherit}
+.dt-unit{margin-bottom:2px}
+.dt-md{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.dt-md .dt-chip{padding:4px 0;text-align:center;font-size:12.5px}.dt-md .dt-mlast{grid-column:span 2}
+.dt-norc{align-self:flex-start;border:0;padding:2px 0;color:var(--muted);text-decoration:underline;font-size:12.5px}
 .dt-clear{align-self:center;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:2px 6px}
 .due svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px;margin-inline-end:3px}
 .park-card{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--surface)}
@@ -5177,7 +5185,7 @@ function dateChip(S, after, o={}){
     const has=Object.keys(dr.dates).length||dr.recur||(dr.hide&&dr.hide.d); dt.classList.toggle("on",!!has); dt.hidden = ["idea","ref","event","done"].includes(S.kind);
     if (has){ const tx=document.createElement("span"); tx.className="qa-name"; tx.textContent=o.text ? o.text() : [Object.keys(dr.dates).length?dueLabel({dates:dr.dates, event:dr.ev}):"", dr.recur?"↻ "+recurLabel(dr.recur):""].filter(Boolean).join(" · "); dt.append(tx); } else if (o.label){ const tx=document.createElement("span"); tx.className="qa-name"; tx.textContent=o.label; dt.append(tx); } else dt.setAttribute("aria-label","תאריך"); };
   dt.addEventListener("click", ()=>{ const pj=S.kind==="project", dr=S.dr;
-    openDatePicker(null, dt.getBoundingClientRect(), 0, {focusFree:true, dates:dr.dates, ev:dr.ev, waiting:dr.waiting, recur:dr.recur, hide:dr.hide, ...(pj?{kinds:["deadline"], names:PROJ_NAME, dayOnly:true}:{}),
+    openDatePicker(null, dt.getBoundingClientRect(), 0, {focusFree:true, dates:dr.dates, ev:dr.ev, waiting:dr.waiting, recur:dr.recur, hide:dr.hide, ...(pj?{kinds:["deadline"], names:PROJ_NAME, dayOnly:true}:{}), ...(S.kind==="follow"?{main:"follow"}:{}),
       onSave:(dates,ev,wt,rcv,hd)=>{ S.dr={dates, ev, waiting:wt, recur:rcv||null, hide:hd||null}; dt.paint(); if (after) after(); }}); });
   dt.paint(); return dt;
 }
@@ -6612,8 +6620,282 @@ function parseEventText(text){
   return {title:title||text, e:{d:iso(day), t:time?pad2(time[0])+":"+pad2(time[1]):null}};
 }
 let dpOpenK=null;   // set just before openDatePicker to open one section (e.g. "recur")
+/* 7 Dec 2026 – the date window, linear (מתיתיה): a sentence that says what is set, a line of free text, then one row of choices:
+   היום · מחר · בתאריך (the calendar at once) · בכל… (the repeat) · בלי. No "ביום" and no "ממתין" to pick here:
+   the date is the deadline – or, for something already waiting ("מה זה" = ממתין), the day to check again; an old "ביום" stays one.
+   "בכל ה'" sets the first time by itself. "מתי זה יופיע במערכת?" is the old "הסתר עד…", said the other way round. */
+function openDateLinear(aid, rect, x, draft){
+  const a=draft ? {dates:draft.dates, event:draft.ev, waiting:draft.waiting, recur:draft.recur, hide:draft.hide} : actions.get(aid); if(!a) return;
+  const el=openPop("pop pop-date dt-lin", x, rect);
+  const st={}; for (const e of datesOf(a)) st[e.k]={d:e.d, t:e.t||""};
+  // the one date this window sets
+  const K = (draft && draft.main==="follow") || st.follow ? "follow" : st.plan && !st.deadline ? "plan" : "deadline";
+  let evKey = eventEntry(a)?.k || null, waiting = a.waiting || "", timeOn = !!(st[K] && st[K].t);
+  let hd = hideObj(a), hdManual = !!hd && !!hd.d;
+  let rc = recurObj(a), rcTouched=false, rcMore=false; const rcLegacy = typeof a.recur==="string" ? a.recur : null;
+  let rcUnit=null, rcOpen = !!rc || !!rcLegacy || dpOpenK==="recur", openK = dpOpenK==="remind" ? "remind" : null; dpOpenK=null;
+  const rm0 = !draft && a.remind && a.remind.at ? a.remind.at : null; let rm = rm0 ? {d:rm0.slice(0,10), t:rm0.slice(11,16)} : null;
+  const plus=dayPlus, iso=isoDay, today=todayStr();
+  const D = d => new Date(d+"T12:00:00");
+  const cur = () => st[K] && st[K].d || null;
+  const setDay = d => { if (d) st[K]={d, t: st[K] ? st[K].t : ""}; else delete st[K]; };
+  const commit=()=>{
+    const dates={}; for (const k of ACT_KINDS) if (st[k] && st[k].d) dates[k]={d:st[k].d, ...(k!=="follow" && st[k].t ? {t:st[k].t} : {})};
+    closeMenu(); const ev=evKey && dates[evKey] ? evKey : null, wt=dates.follow ? waiting.trim().slice(0,60) : "";
+    const rcv = rcTouched ? rc : (rc || rcLegacy);
+    const hv = K!=="follow" && hd && (hd.d || dates.deadline || dates.plan) ? hd : null;
+    if (draft){ draft.onSave(dates, ev, wt, rcv, hv); return; }
+    const rmv = rm && rm.d && rm.t ? rm.d+"T"+rm.t : null;
+    Actions.setDates(aid, dates, ev, wt, rcv, hv).then(()=> rmv!==rm0 ? store.updateAction(aid, {remind: rmv ? {at:rmv} : null}) : null).then(()=>{ if (rmv && rmv!==rm0) toast("תזכורת ב"+remindLabel(rmv)+" (בלוכד)"); }).catch(report);
+  };
+  const clearAll=()=>{ closeMenu(); if (draft) draft.onSave({},null,"",null,null); else Actions.setDates(aid,{},null,"",null,null).then(()=> rm0 ? store.updateAction(aid,{remind:null}) : null).catch(report); };
+  const fmtDay = d => new Date(d+"T12:00:00").toLocaleDateString("he-IL",{weekday:"short", day:"numeric", month:"short"});
+  const dayWord = d => d===today ? "היום" : d===plus(1) ? "מחר" : fmtDay(d);
+  const dateInput = (val, onPick, extra) => { const di=document.createElement("input"); di.type="date"; di.value=val||""; Object.assign(di, extra||{}); di.addEventListener("change", ()=>{ if (di.value) onPick(di.value); }); return di; };
+  const openNative = di => { try{ if (di.showPicker){ di.showPicker(); return true; } }catch(e){} return false; };
+  const mk=(label, on, fn, cls)=>{ const c=document.createElement("button"); c.type="button"; c.className="dt-chip"+(cls?" "+cls:""); c.textContent=label; c.setAttribute("aria-pressed",String(!!on)); c.addEventListener("click", fn); return c; };
+  const sumRow = (name, summary, key) => { const r=document.createElement("button"); r.type="button"; r.className="dt-sum"; const n=document.createElement("span"); n.className="dt-name"; n.textContent=name; const w=document.createElement("span"); w.className="dt-when"; w.textContent=summary; const ch=svgIcon("chev"); ch.setAttribute("class","dt-chev"); r.append(n,w,ch); r.addEventListener("click", ()=>{ openK = openK===key ? null : key; paint(); }); return r; };
+  // the calendar at once; where the browser cannot open it, a date field shows instead
+  let dateField=false;
+  const pickDate = (anchor, val, onPick, extra) => { const di=dateInput(val, onPick, extra); di.className="dt-ghost"; anchor.after(di); if (!openNative(di)){ di.remove(); return false; } return true; };
+
+  /* the repeat: the first time comes by itself */
+  const recurOk = (d, r) => !recurFancy(r) || r.heb || r.from==="done" ? true : r.u==="w" ? r.wd.includes(D(d).getDay()) : recurStep(addInterval(d,{n:-1,u:"d"},1), r)===d;
+  const firstOf = r => recurOk(today, r) ? today : recurStep(today, r);
+  const align = () => { if (!rc || rc.from==="done") return; const d=cur(); if (!d || d<today || !recurOk(d, rc)) setDay(firstOf(rc)); };
+  const keep=()=>({...(rc && rc.from ? {from:rc.from} : {}), ...(rc && rc.end ? {end:rc.end} : {})});
+  const setRc=v=>{ rc=v; rcTouched=true; align(); paint(); };
+  // a day of the month: the first such date from today
+  const mdayNext = n => { const t=D(today); for (let k=0;k<14;k++){ const y=t.getFullYear(), m=t.getMonth()+k, last=new Date(y,m+1,0).getDate(); if (n>last) continue; const x=iso(new Date(y,m,n,12)); if (x>=today) return x; } return today; };
+
+  /* free text: "כל ה'", "עד יום ג'", "מחר ב־10" – fills the window; Enter again = שמירה */
+  let freeV="", freeDone="", freeMsg="", freeBusy=false;
+  const freeApply=r=>{
+    const ds=r.dates||{}; let n=0;
+    const e = ds[K] || ds.deadline || ds.plan || ds.follow;
+    if (e){ st[K]={d:e.d, t:K!=="follow" && e.t ? e.t : ""}; timeOn=!!st[K].t; n++;
+      // "מחר" / "ביום ה'" (a day to do it): the deadline that day, and it shows up only then
+      if (K==="deadline" && ds.plan && !ds.deadline && !r.hide && !r.recur){ hd={n:0,u:"d"}; hdManual=false; } }
+    if (r.waiting && K==="follow") waiting=r.waiting;
+    if (r.recur){ rc=r.recur; rcTouched=true; rcOpen=true; if (!e) align(); n++; }
+    if (r.hide && K!=="follow"){ hd=r.hide; hdManual=!!r.hide.d; n++; }
+    return n;
+  };
+  const freeRun=async(v)=>{
+    v=v.trim(); if (!v || freeBusy) return;
+    if (v===freeDone){ commit(); return; }
+    let r=whenParse(v);
+    if (!r && sample){ freeBusy=true; freeMsg="שואל את Claude…"; paint(); try{ r=await whenClaude(v); }catch(e){ console.warn(e); } freeBusy=false; if (r) r.byClaude=true; }
+    if (!r || !freeApply(r)){ freeMsg="לא הבנתי מתי. אפשר לנסות: מחר, עד יום ה', כל שני, בעוד שבוע"; paint(); return; }
+    freeDone=v; freeMsg=(r.byClaude?"✨ ":"")+"Enter שוב לשמירה"; paint();
+  };
+  let focusFree = true;   // on a computer the cursor waits in the line of words
+
+  // how it shows up: the old "הסתר עד", relative to the date (and so for every time it repeats)
+  const hideRel=[["ביום עצמו",{n:0,u:"d"}],["יום לפני",{n:1,u:"d"}],["שבוע לפני",{n:1,u:"w"}],["חודש לפני",{n:1,u:"m"}]];
+  const hideText = () => {
+    if (!hd) return "כבר עכשיו";
+    if (hd.d) return "מ־"+fmtDay(hd.d);
+    const f=hideRel.find(([,h])=>h.n===hd.n && h.u===hd.u); return f ? f[0] : (hd.n+" "+({d:"ימים",w:"שבועות",m:"חודשים"}[hd.u])+" לפני");
+  };
+  // the repeat, with the day it falls on: "כל חודש, ב־15 בחודש", "כל שנה, ב־31 בדצמבר", "כל שבוע, ביום ה'"
+  const rcText = d => {
+    let s=recurLabel(rc); if (!d || rc.from==="done") return s; const q=D(d);
+    const x = rc.u==="m" && !rc.nth && !rc.last ? "ב־"+q.getDate()+" בחודש"
+      : rc.u==="y" ? (rc.heb ? "ב"+hebLabel(d) : "ב־"+q.toLocaleDateString("he-IL",{day:"numeric", month:"long"}))
+      : rc.u==="w" && !(Array.isArray(rc.wd) && rc.wd.length) ? "ביום "+WD_SHORT[q.getDay()] : "";
+    if (!x) return s;
+    const cut=s.search(/ מאז שעשיתי| · /); return cut<0 ? s+", "+x : s.slice(0,cut)+", "+x+s.slice(cut);
+  };
+  const sentence = () => {
+    const d=cur(), parts=[];
+    if (rc){ parts.push(rcText(d)); if (d && rc.from!=="done") parts.push("הפעם הבאה: "+dayWord(d)); }
+    else if (rcLegacy) parts.push(rcLegacy);
+    if (d && !rc){ const w=dayWord(d), near=w==="היום"||w==="מחר"; parts.push(K==="deadline" ? "עד "+w : K==="plan" ? (near ? w : "ב"+w) : "לבדוק שוב "+(near ? w : "ב"+w)); }
+    if (d && st[K].t) parts[parts.length-1]+=" ב־"+st[K].t;
+    if (K==="follow" && waiting.trim()) parts.push("ממתין ל"+waiting.trim());
+    if (K!=="follow" && hd && (hd.d || d)) parts.push("יופיע "+(hd.d ? hideText() : hd.n===0 ? "רק ביום עצמו" : hideText()));
+    return parts.length ? parts.join(" · ") : "בלי תאריך";
+  };
+
+  const paint=()=>{
+    const box=document.createElement("div"); box.className="pop-confirm";
+    const res=document.createElement("p"); res.className="dt-res"; res.textContent=sentence(); box.append(res);
+    const ff=document.createElement("form"); ff.className="dt-free"; ff.autocomplete="off";
+    const fi=document.createElement("input"); fi.className="pop-want dt-free-in"; fi.maxLength=120; fi.value=freeV; fi.setAttribute("aria-label","מתי, במילים");
+    fi.placeholder="מתי? למשל: מחר ב־10, עד יום ה', כל שני";
+    fi.addEventListener("input", ()=>{ freeV=fi.value; if (freeMsg && fi.value.trim()!==freeDone){ freeMsg=""; ff.querySelector(".dt-free-msg")?.remove(); } });
+    ff.addEventListener("submit", e=>{ e.preventDefault(); freeV=fi.value; freeRun(fi.value); });
+    ff.append(fi);
+    if (freeMsg){ const fm=document.createElement("p"); fm.className="dt-note dt-free-msg"; fm.textContent=freeMsg; ff.append(fm); }
+    box.append(ff);
+
+    // one row: a tap on a day saves and closes (with a repeat, it moves the next time)
+    const d=cur(), main=document.createElement("div"); main.className="dt-chips dt-main";
+    const oneTap = v => { setDay(v); commit(); };
+    main.append(mk("היום", !rc && d===today, ()=>oneTap(today)));
+    main.append(mk("מחר", !rc && d===plus(1), ()=>oneTap(plus(1))));
+    const cal=mk("בתאריך", !rc && !!d && d!==today && d!==plus(1), ()=>{ if (!pickDate(cal, d||plus(2), v=>oneTap(v), {min:today})){ dateField=true; paint(); } });
+    main.append(cal);
+    main.append(mk("בכל…", rcOpen || !!rc, ()=>{ rcOpen = rc ? true : !rcOpen; paint(); }, "dt-every"));
+    main.append(mk("בלי", !d && !rc && !rcLegacy, clearAll));
+    box.append(main);
+    if (dateField){ const f=document.createElement("div"); f.className="pop-fields"; const di=dateInput(d, v=>{ setDay(v); paint(); }, {min:today}); di.setAttribute("aria-label","תאריך"); f.append(di); box.append(f); }
+
+    if (rcOpen) box.append(recurBox());
+
+    // with a date: an hour, the calendar; when waiting – for whom
+    if (d && K!=="follow"){
+      const ex=document.createElement("div"); ex.className="dt-chips dt-extra";
+      ex.append(mk("שעה", timeOn, ()=>{ timeOn=!timeOn; if (!timeOn) st[K].t=""; paint(); }));
+      const cb=mk("", evKey===K, ()=>{ evKey = evKey===K ? null : K; paint(); }, "dt-calb"); cb.append(svgIcon("calendar"), document.createTextNode("ביומן")); cb.title="אירוע ביומן"; ex.append(cb);
+      if (timeOn){ const ti=document.createElement("input"); ti.type="time"; ti.value=st[K].t||""; ti.setAttribute("aria-label","שעה"); ti.addEventListener("input", ()=>{ st[K].t=ti.value; res.textContent=sentence(); }); ex.append(ti); }
+      box.append(ex);
+    }
+    if (K==="follow"){ const wi=document.createElement("input"); wi.className="pop-want"; wi.maxLength=60; wi.placeholder="למי אני ממתין?"; wi.setAttribute("aria-label","למי ממתין"); wi.value=waiting; wi.addEventListener("input", ()=>{ waiting=wi.value; res.textContent=sentence(); }); box.append(wi); }
+
+    // "מתי זה יופיע במערכת?" (was "הסתר עד…")
+    if (K==="deadline"){
+      const tomorrow=plus(1), dl=d;
+      if (openK!=="hide") box.append(sumRow("מתי זה יופיע במערכת?", hideText(), "hide"));
+      else {
+        const hr=document.createElement("div"); hr.className="dt-row";
+        const hh=document.createElement("div"); hh.className="dt-head"; const hn=document.createElement("span"); hn.className="dt-name"; hn.textContent="מתי זה יופיע במערכת?"; hh.append(hn); hr.append(hh);
+        const hc=document.createElement("div"); hc.className="dt-chips";
+        const same=h=> hd && (h.d ? hd.d===h.d : (!hd.d && hd.n===h.n && hd.u===h.u));
+        hc.append(mk("כבר עכשיו", !hd, ()=>{ hd=null; hdManual=false; paint(); }));
+        const opts = dl ? hideRel.filter(([,h])=> rc || hideDay(dl,h)>today) : [["מחר",{d:tomorrow}],["שבוע הבא",{d:addInterval(today,{n:(7-D(today).getDay())%7||7,u:"d"},1)}]];
+        for (const [label,h] of opts) hc.append(mk(label, !hdManual && same(h), ()=>{ hd={...h}; hdManual=false; paint(); }));
+        const pickHide = v => { if (v<tomorrow) v=tomorrow; if (dl && v>dl) v=dl; hd = dl ? {n:dayDiff(dl,v), u:"d"} : {d:v}; hdManual=!dl; paint(); };
+        const mc=mk("מתאריך…", hdManual || (!!hd && !opts.some(([,h])=>same(h))), ()=>{ if (!pickDate(mc, (hd && hd.d)||tomorrow, pickHide, {min:tomorrow, ...(dl?{max:dl}:{})})){ hdManual=true; if (!hd) hd={d:tomorrow}; paint(); } });
+        hc.append(mc); hr.append(hc);
+        if (hdManual && hd && hd.d){ const f=document.createElement("div"); f.className="pop-fields"; f.append(dateInput(hd.d, pickHide, {min:tomorrow, ...(dl?{max:dl}:{})})); hr.append(f); }
+        const nt=document.createElement("p"); nt.className="dt-note"; nt.textContent = rc ? "בכל פעם שהיא חוזרת" : "עד אז היא לא מופיעה ברשימות"; hr.append(nt);
+        box.append(hr);
+      }
+    }
+    if (!draft){   // "תזכורת": a day and an hour; only then הלוכד alerts
+      if (openK!=="remind") box.append(sumRow("תזכורת", rm ? fmtDay(rm.d)+" "+rm.t : "לא", "remind"));
+      else { const rr=document.createElement("div"); rr.className="dt-row";
+        const rh=document.createElement("div"); rh.className="dt-head"; const rn=document.createElement("span"); rn.className="dt-name"; rn.textContent="תזכורת"; rh.append(rn); rr.append(rh);
+        const base=st[K]||{}, dflt=()=>{ const n=new Date(); const dd=base.d && base.d>=today ? base.d : today; let t=base.t || "09:00"; if (dd===today && t<=pad2(n.getHours())+":"+pad2(n.getMinutes())) t=pad2(Math.min(23,n.getHours()+1))+":00"; return {d:dd,t}; };
+        const rcs=document.createElement("div"); rcs.className="dt-chips";
+        const ch=(label, on, fn)=>rcs.append(mk(label, on, ()=>{ fn(); paint(); }));
+        ch("לא", !rm, ()=>{ rm=null; });
+        ch("היום", !!rm && rm.d===today, ()=>{ rm={...(rm||dflt()), d:today}; });
+        ch("מחר", !!rm && rm.d===plus(1), ()=>{ rm={...(rm||dflt()), d:plus(1)}; });
+        if (base.d && base.d>plus(1)) ch("ביום עצמו", !!rm && rm.d===base.d, ()=>{ rm={...(rm||dflt()), d:base.d}; });
+        rr.append(rcs);
+        if (rm){ const f=document.createElement("div"); f.className="pop-fields";
+          const di=dateInput(rm.d, v=>{ rm={...rm, d:v}; paint(); }, {min:today}); di.setAttribute("aria-label","יום התזכורת");
+          const ti=document.createElement("input"); ti.type="time"; ti.value=rm.t; ti.setAttribute("aria-label","שעת התזכורת"); ti.addEventListener("input", ()=>{ if (ti.value) rm={...rm, t:ti.value}; });
+          f.append(di, ti); rr.append(f); const nn=document.createElement("p"); nn.className="dt-note"; nn.textContent="הלוכד יתריע בטלפון"; rr.append(nn); }
+        box.append(rr); }
+    }
+    const row=document.createElement("div"); row.className="pop-row";
+    const save=document.createElement("button"); save.type="button"; save.className="pop-yes ok"; save.textContent="שמירה"; save.addEventListener("click", commit);
+    row.append(save); box.append(row);
+    const hadFocus = !!(document.activeElement && document.activeElement.classList.contains("dt-free-in"));
+    el.replaceChildren(box); placeMenu();
+    if (hadFocus || (focusFree && isDesk())){ fi.focus(); fi.setSelectionRange(fi.value.length, fi.value.length); } focusFree=false;
+  };
+
+  /* "בכל…": שבוע · חודש · שנה. A week opens on its days: a tap on a day is the whole choice.
+     A month – the day of the month (1–31, or the last). A year – its date, by the civil or the Hebrew calendar. The rest – under "אחר". */
+  function recurBox(){
+    const rr=document.createElement("div"); rr.className="dt-row dt-rc";
+    const d=cur(), bd=D(d||today), dow=bd.getDay();
+    const unit = rc ? (rc.u==="d" ? "w" : rc.u) : (rcUnit || "w");
+    const ut=document.createElement("div"); ut.className="pop-tog dt-unit";
+    for (const [u,label] of [["w","שבוע"],["m","חודש"],["y","שנה"]]){
+      const b=document.createElement("button"); b.type="button"; b.textContent=label; b.setAttribute("aria-pressed",String(unit===u));
+      b.addEventListener("click", ()=>{ if (u===unit) return;
+        if (u==="w"){ rc=null; rcTouched=true; rcUnit="w"; paint(); }
+        else if (u==="m") setRc({n:1, u:"m", ...keep()});
+        else { rc={n:1, u:"y", ...keep()}; rcTouched=true; if (!d) setDay(today); paint(); } });
+      ut.append(b);
+    }
+    rr.append(ut);
+    if (unit==="w"){
+      const daysOn = !rc ? [] : rc.u==="d" && rc.n===1 ? [0,1,2,3,4,5,6] : rc.u==="w" ? (Array.isArray(rc.wd) && rc.wd.length ? rc.wd : [dow]) : [];
+      const wc=document.createElement("div"); wc.className="dt-chips dt-wd";
+      for (let i=0;i<7;i++) wc.append(mk(WD_SHORT[i], daysOn.includes(i), ()=>{
+        const w=new Set(daysOn); if (w.has(i)) w.delete(i); else w.add(i);
+        const n = rc && rc.u==="w" ? rc.n : 1;
+        if (!w.size) setRc(null);
+        else if (n===1 && w.size===7) setRc({n:1, u:"d", ...keep()});
+        else setRc({n, u:"w", wd:[...w].sort(), ...keep()});
+      }));
+      rr.append(wc);
+      const qc=document.createElement("div"); qc.className="dt-chips";
+      qc.append(mk("כל יום", !!rc && rc.u==="d" && rc.n===1, ()=>setRc({n:1, u:"d", ...keep()}), "dt-wk"));
+      qc.append(mk("א'–ה'", !!rc && rc.u==="w" && daysOn.join()==="0,1,2,3,4", ()=>setRc({n:rc && rc.u==="w" ? rc.n : 1, u:"w", wd:[0,1,2,3,4], ...keep()}), "dt-wk"));
+      rr.append(qc);
+    }
+    if (unit==="m" && rc){
+      const md=document.createElement("div"); md.className="dt-md";
+      const plain = !rc.nth && !rc.last;
+      for (let n=1;n<=31;n++) md.append(mk(String(n), plain && d && D(d).getDate()===n, ()=>{ const {nth,dow:_w,last,...rest}=rc; rc=rest; rcTouched=true; setDay(mdayNext(n)); paint(); }));
+      md.append(mk("אחרון", !!rc.last, ()=>{ const {nth,dow:_w,...rest}=rc; setRc({...rest, last:true}); }, "dt-mlast"));
+      rr.append(md);
+    }
+    if (unit==="y" && rc){
+      const yc=document.createElement("div"); yc.className="dt-chips";
+      const yd=mk(d ? new Date(d+"T12:00:00").toLocaleDateString("he-IL",{day:"numeric", month:"long"})+"…" : "בתאריך…", false, ()=>{ if (!pickDate(yd, d||today, v=>{ setDay(v); paint(); })){ dateField=true; paint(); } });
+      yc.append(yd);
+      const hl=d ? hebLabel(d) : "";
+      for (const [label,v] of [["לפי הלוח הלועזי",false],["לפי הלוח העברי"+(hl?" ("+hl+")":""),true]]) yc.append(mk(label, !!rc.heb===v, ()=>{ const {heb,...rest}=rc; rc = v ? {...rest, heb:true} : rest; rcTouched=true; paint(); }));
+      rr.append(yc);
+    }
+    if (rc){
+      if (rc.from!=="done"){
+        const out=[]; let x=d || today, g=0; if (d) out.push(x);
+        while (out.length<4 && ++g<20){ x = recurFancy(rc) ? recurStep(x, rc) : addInterval(x, rc, 1); if (rc.end && rc.end.d && x>rc.end.d) break; if (rc.end && rc.end.c && out.length>=rc.end.c) break; out.push(x); }
+        const nx=document.createElement("p"); nx.className="dt-note dt-next";
+        nx.textContent=(d ? "הפעמים הקרובות: " : "אחרי שתסיים, תחזור: ")+out.map(v=>{ const q=D(v); return WD_SHORT[q.getDay()]+" "+q.getDate()+"."+(q.getMonth()+1); }).join(" · ");
+        rr.append(nx);
+      }
+      const more = rcMore || rc.n>1 || !!rc.from || !!rc.end || !!rc.nth;
+      const mb=document.createElement("button"); mb.type="button"; mb.className="dt-more"; mb.setAttribute("aria-expanded",String(more));
+      mb.textContent=(more ? "▾ " : "◂ ")+"אחר: כל כמה, מאיזה יום, עד מתי"; mb.addEventListener("click", ()=>{ rcMore=!more; paint(); }); rr.append(mb);
+      if (more) rr.append(...moreRows(d, bd, dow));
+      rr.append(mk("לא חוזרת", false, ()=>{ rc=null; rcTouched=true; rcOpen=false; rcMore=false; paint(); }, "dt-norc"));
+    }
+    return rr;
+  }
+  function moreRows(d, bd, dow){
+    const out=[];
+    const UN={d:["יום","יומיים","ימים"], w:["שבוע","שבועיים","שבועות"], m:["חודש","חודשיים","חודשים"], y:["שנה","שנתיים","שנים"]}[rc.u];
+    const sr=document.createElement("div"); sr.className="dt-step";
+    const lab=document.createElement("span"); lab.className="dt-note"; lab.textContent="כל";
+    const val=document.createElement("span"); val.className="dt-stepv"; val.textContent = rc.n===1 ? UN[0] : rc.n===2 ? UN[1] : rc.n+" "+UN[2];
+    const stp=(t,dn)=>{ const b=document.createElement("button"); b.type="button"; b.className="dt-chip dt-stepb"; b.textContent=t; b.setAttribute("aria-label", dn>0?"יותר":"פחות"); b.disabled = rc.n+dn<1 || rc.n+dn>365; b.addEventListener("click", ()=>setRc({...rc, n:rc.n+dn})); return b; };
+    sr.append(lab, stp("−",-1), val, stp("+",1)); out.push(sr);
+    if (rc.u==="m"){   // "יום ו' הראשון בחודש" / "האחרון"
+      const nth=Math.min(Math.ceil(bd.getDate()/7),4), isLast=bd.getDate()+7>new Date(bd.getFullYear(),bd.getMonth()+1,0).getDate();
+      const mc=document.createElement("div"); mc.className="dt-chips";
+      mc.append(mk("יום "+WD_SHORT[dow]+" "+NTH_NAME[nth]+" בחודש", rc.nth===nth && rc.dow===dow, ()=>{ const {last,...rest}=rc; setRc({...rest, nth, dow}); }));
+      if (isLast) mc.append(mk("יום "+WD_SHORT[dow]+" האחרון בחודש", rc.nth===-1 && rc.dow===dow, ()=>{ const {last,...rest}=rc; setRc({...rest, nth:-1, dow}); }));
+      out.push(mc);
+    }
+    const fc=document.createElement("div"); fc.className="dt-chips";
+    for (const [label,v] of [["ביום קבוע",null],["מהיום שעשיתי","done"]]) fc.append(mk(label, (rc.from||null)===v, ()=>{ const {from, ...rest}=rc; setRc(v ? {...rest, from:v} : rest); }));
+    out.push(fc);
+    const ec=document.createElement("div"); ec.className="dt-chips"; const end=rc.end||null;
+    const setEnd=v=>{ const {end:_e, ...rest}=rc; setRc(v ? {...rest, end:v} : rest); };
+    for (const [label,k] of [["בלי סוף",null],["עד תאריך…","d"],["מספר פעמים…","c"]]) ec.append(mk(label, k ? !!end && !!end[k] : !end, ()=>setEnd(k==="d" ? {d:(end&&end.d)||addInterval(today,{n:3,u:"m"},1)} : k==="c" ? {c:(end&&end.c)||10} : null)));
+    out.push(ec);
+    if (end){ const f=document.createElement("div"); f.className="pop-fields";
+      if (end.d){ const di=dateInput(end.d, v=>setEnd({d:v}), {min:today}); di.setAttribute("aria-label","עד תאריך"); f.append(di); }
+      else { const ci=document.createElement("input"); ci.type="number"; ci.min="1"; ci.max="999"; ci.value=String(end.c); ci.setAttribute("aria-label","כמה פעמים"); ci.addEventListener("change", ()=>setEnd({c:Math.max(1,Math.min(999,parseInt(ci.value,10)||1))})); const l=document.createElement("span"); l.className="dt-note"; l.textContent="פעמים"; f.append(ci,l); }
+      out.push(f); }
+    return out;
+  }
+  paint();
+}
 /* date window: any mix of kinds at once (planned, deadline, follow-up), each with its own date */
 function openDatePicker(aid, rect, x, draft){
+  if (!(draft && (draft.kinds || draft.dayOnly))) return openDateLinear(aid, rect, x, draft);   // 7 Dec 2026: actions – the linear window; the old one stays for a check-again day and a project's deadline
   const a=draft ? {dates:draft.dates, event:draft.ev, waiting:draft.waiting, recur:draft.recur, hide:draft.hide} : actions.get(aid); if(!a) return;
   const KS=(draft && draft.kinds) || ACT_KINDS, NAME=(draft && draft.names) || KIND_NAME, dayOnly=!!(draft && draft.dayOnly);
   const el=openPop("pop pop-date", x, rect);
