@@ -1606,6 +1606,9 @@ body.desk2 .listsview{max-width:var(--dk-w);margin:0}
 .fold-link{display:inline-flex;align-items:center;gap:4px}.fold-link svg,.pop-item svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .sync-seg{display:flex;gap:6px;margin:4px 0 6px}
 .lw-links svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.cfg-more{border:none;background:none;color:var(--muted);font:inherit;font-size:20px;line-height:1;padding:2px 8px;border-radius:8px;cursor:pointer}.cfg-more[aria-expanded="true"]{background:var(--line)}
+.proj-cfg{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px}.cfg-links{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.cfg-links>*{margin:0}
+.pt-chips .qs-chip .stall{display:inline-block;vertical-align:middle}
 .ks-hint{margin:0 4px;font-size:12.5px;color:var(--muted)}
 .dk-ksel{font:inherit;font-size:13px;color:var(--ink);border:0;border-bottom:1px dotted var(--line);background:none;padding:0 0 0 2px;cursor:pointer;border-radius:0}
 .dk-ksel:hover,.dk-ksel:focus-visible{border-bottom-color:var(--accent);outline:none}
@@ -5005,8 +5008,6 @@ function folderPick(pid, rect, x){
   draw(); el.append(inp, list); placeMenu(); if (isDesk()) setTimeout(()=>inp.focus(), 20);
 }
 /* in the project's / list's window: the star and the folder, on one line */
-function projFavRow(pid){ const p=projects.get(pid), w=document.createElement("div"); w.className="pfav-row";
-  w.append(favBtn(p && p.fav, "הוספה למועדפים", v=>store.updateProject(pid, {fav:v||null})), folderRow(pid)); return w; }
 /* on the project's / list's page: "תיקייה: X" or "+ לתיקייה" */
 function folderRow(pid){
   const p=projects.get(pid), f=folderOf(p), b=document.createElement("button"); b.type="button"; b.className="quiet-link fold-link";
@@ -5312,7 +5313,7 @@ function renderDialog(fresh){
       c.addEventListener("click", ev=>openProjDates(id, c.getBoundingClientRect(), ev.clientX)); drow.append(c); }
     const mb=document.createElement("button"); mb.type="button"; mb.className="ms-plus"; mb.title="אבן דרך חדשה"; mb.append(svgIcon("flag"), document.createTextNode("+ אבן דרך"));   // in words, as on the computer (Yoav, day 2: "+ ⚑" was not clear)
     mb.addEventListener("click", e=>openMilestone(id, null, mb.getBoundingClientRect(), e.clientX)); drow.append(mb);
-    drow.append(listLinkRow(id, true));
+    if (p.list && isListId(p.list)) drow.append(listLinkRow(id, true));
   }
 
   const sec=document.createElement("div"); sec.className="steps-sec";
@@ -5347,9 +5348,9 @@ function renderDialog(fresh){
     for (const a of nxts){ const r=stepRow(id, a, "next", {drag, cls:"nxr"}); const tg=partTag(id, a); if (tg) r.querySelector(".meta-s")?.prepend(tg); list.append(r); }
     if (!nxts.length && !waitA && act.length){ const e=document.createElement("p"); e.className="ad-none nx-none"; e.textContent="אין עכשיו פעולה הבאה – גררו לכאן פעולה מ\"בהמשך\""; list.append(e); }
     const msShow=msAllOf(id);
-    if (rest.length || msShow.length){
+    if (rest.length || (msShow.length && laterOpen)){   // 8 Dec 2026: no "בהמשך · 0" when only milestones are there (the milestone line opens them)
       const dv=document.createElement("div"); dv.className="nx-div"; dv.dataset.id="|";
-      dv.append(foldBtn("בהמשך · "+rest.length, laterOpen, ()=>{ laterOpen=!laterOpen; renderDialog(); }));
+      dv.append(foldBtn("בהמשך · "+(rest.length+(laterOpen?msShow.length:0)), laterOpen, ()=>{ laterOpen=!laterOpen; renderDialog(); }));
       list.append(dv);
       if (laterOpen){ const all=[...rest, ...msShow].sort((x,y)=>ordKey(x,id)-ordKey(y,id));
         for (const s of all) list.append(s.milestone ? milestoneRow(id, s, {drag, cls:"nxr"}) : stepRow(id, s, "later", {drag, cls:"nxr"})); }
@@ -5375,7 +5376,7 @@ function renderDialog(fresh){
     if (dlgPart.pid!==id) dlgPart={pid:id, part:null};
     const miss=new Set(partsNoNext(id).map(x=>x.id));
     const ch=document.createElement("div"); ch.className="qs-chips pt-chips"; ch.setAttribute("aria-label","לאיזה חלק");
-    for (const pt of [{id:null, name:"בלי חלק"}, ...activeParts(id)]){ const b=document.createElement("button"); b.type="button"; b.className="qs-chip"+(miss.has(pt.id)?" need":""); b.textContent=pt.name+(miss.has(pt.id)?" · אין פעולה הבאה":""); b.setAttribute("aria-pressed", String(dlgPart.part===pt.id));
+    for (const pt of [{id:null, name:"בלי חלק"}, ...activeParts(id)]){ const b=document.createElement("button"); b.type="button"; b.className="qs-chip"+(miss.has(pt.id)?" need":""); b.textContent=pt.name; if (miss.has(pt.id)){ const dot=document.createElement("span"); dot.className="stall"; dot.setAttribute("role","img"); dot.setAttribute("aria-label","אין פעולה הבאה"); dot.title="אין פעולה הבאה"; b.append(" ", dot); } b.setAttribute("aria-pressed", String(dlgPart.part===pt.id));
       b.addEventListener("click", ()=>{ dlgPart.part=pt.id; renderDialog(); setTimeout(()=>document.getElementById("stepNew")?.focus(), 30); }); ch.append(b); }
     sec.append(ch);
   }
@@ -5390,7 +5391,24 @@ function renderDialog(fresh){
   const isP=kindOf(p)==="project";
   let ppb=null;
   if (isP && (!rvOn || projRich(id))){ ppb=document.createElement("button"); ppb.type="button"; ppb.className="pp-open"; ppb.textContent = rvOn ? "לעיין בתוכנית ←" : "דף הפרויקט ←"; ppb.addEventListener("click", ()=>openProjectPage(id)); }
-  box.append(...(KINDS[kindOf(p)].asList ? [title, ks, projFavRow(id), ...listLinksLine(id), ...listSyncRow(id), listSection(id)] : [title, ks, projFavRow(id), orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), ...listSyncRow(id), sec]), ...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id));
+  /* 8 Dec 2026 (מתיתיה: "המסך הזה קצת עמוס מדי"): what is set up once (kind, folder, linked list, sync) waits behind ⋯ next to the star; what is already set stays in view */
+  const syncRows=listSyncRow(id), syncUnset = syncRows.length===1 && /^\+ /.test(syncRows[0].querySelector("button")?.textContent||"");
+  if (dlgCfg.pid!==id) dlgCfg={pid:id, open:false};
+  const top=document.createElement("div"); top.className="pfav-row";
+  top.append(favBtn(p.fav, "הוספה למועדפים", v=>store.updateProject(id, {fav:v||null})));
+  if (folderOf(p)) top.append(folderRow(id));
+  const cb=document.createElement("button"); cb.type="button"; cb.className="cfg-more"; cb.textContent="⋯"; cb.title="הגדרות"; cb.setAttribute("aria-label","הגדרות הפרויקט"); cb.setAttribute("aria-expanded", String(dlgCfg.open));
+  cb.addEventListener("click", ()=>{ dlgCfg.open=!dlgCfg.open; renderDialog(); }); top.append(cb);
+  const cfg=[];
+  if (dlgCfg.open){ const c=document.createElement("div"); c.className="proj-cfg"; c.append(ks);
+    const ln=document.createElement("div"); ln.className="cfg-links";
+    if (!folderOf(p)) ln.append(folderRow(id));
+    if (isP && !(p.list && isListId(p.list))) ln.append(listLinkRow(id, true));
+    if (syncUnset) ln.append(...syncRows);
+    if (ln.childElementCount) c.append(ln);
+    cfg.push(c); }
+  const syncShow = syncUnset ? [] : syncRows;
+  box.append(...(KINDS[kindOf(p)].asList ? [title, top, ...cfg, ...listLinksLine(id), ...syncShow, listSection(id)] : [title, top, ...cfg, orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), ...syncShow, sec]), ...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id));
   swapKeepingScroll(dlg, ".proj-dlg", clip ? [box, x, clip] : [box, x], !!fresh);
   autosizeDlg();
   if (keep){ const el=document.getElementById(keep.id); if(el){ if(keep.id.startsWith("step-")) el.readOnly=false; el.focus(); try{ el.setSelectionRange(keep.s,keep.e);}catch(_){} } }
@@ -5408,6 +5426,7 @@ function projFoot(pid){
   f.append(cw, sep2, ti, sep, rm); return f;
 }
 let dlgNextId=null;
+let dlgCfg={pid:null, open:false};   // the ⋯ settings of the open project window
 let dlgPart={pid:null, part:null};   // the part a new action from the gate goes into   // the action shown as "next" in the open project window (its order is kept first when dragging the rest)
 /* a project whose next step waits on someone else: one card in place of "the next action" */
 function parkCard(pid, a){
