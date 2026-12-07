@@ -1764,6 +1764,14 @@ body.desk2 .nf-btn{display:none}
 .lw-td{display:block;margin:6px 4px 2px;font-size:13px;text-align:start}
 .td-as .qs-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .td-as .td-same{margin-top:6px}
+.tdm{width:min(380px,90vw)}
+.tdm-list{display:flex;flex-direction:column;gap:12px;max-height:50vh;overflow:auto;padding:2px}
+.tdm-row{display:flex;flex-direction:column;gap:5px}
+.tdm-name{font-weight:600;font-size:14.5px;text-align:start}
+.tdm-n{font-weight:400;color:var(--muted);font-size:13px}
+.tdm-row.new .tdm-name{color:var(--accent)}
+.pop-confirm .tdm-why{margin:0;color:var(--muted)}
+.tdm-pend{color:var(--accent)}
 .dk-kroutine{font-size:12px}
 </style>
 
@@ -4564,15 +4572,19 @@ async function tdTasks(pid){
   return new Map(tasks.filter(t=>t&&t.id&&!t.parentId&&!t.checked).map(t=>[String(t.id), t]));
 }
 /* what a task brings with it: the note, the date, the other labels and the priority as tags */
-function tdFields(t, key){
-  const tags=[...new Set([...(t.labels||[]).map(String).filter(l=>normTxt(l)!==normTxt(key||"")), ...(PRIO_TAG[t.priority] ? [PRIO_TAG[t.priority]] : [])])].slice(0,8);
+function tdFields(t, key, roleOf=()=>"tag"){
+  const ls=tdOther(t, key, roleOf);
+  const tags=[...new Set([...ls.g, ...(PRIO_TAG[t.priority] ? [PRIO_TAG[t.priority]] : [])])].slice(0,8);
   const due=tdDue(t);
-  return {todoistId:String(t.id), ...(t.description?{note:String(t.description).slice(0,2000)}:{}), ...(due?{due}:{}), ...(tags.length?{tags}:{})};
+  return {todoistId:String(t.id), ...(t.description?{note:String(t.description).slice(0,2000)}:{}), ...(due?{due}:{}), ...(tags.length?{tags}:{}), ...(ls.w?{follow:true}:{})};
 }
+/* a task's labels besides its list's, by the mapping: g = the ones that are tags here, w = one of them means "ממתין" */
+function tdOther(t, key, roleOf){ const ls=(t.labels||[]).map(String).filter(l=>normTxt(l)!==normTxt(key||""));
+  return {g:[...new Set(ls.filter(l=>roleOf(l)==="tag").map(l=>l.replace(/^[@#]+/,"").replace(/_/g," ")).filter(Boolean))].sort(), w:ls.some(l=>roleOf(l)==="wait")}; }
 /* s: {id} of the project there; pids: the lists/projects here; placeFor(t) → where a task goes here; keyOf(t) → its label key;
    labelFor(pid) → the label of a place here (folder), or null (one place: labels are only tags) */
-async function tdSyncUnit(s, pids, placeFor, keyOf, labelFor){
-  const T=await tdTasks(s.id), stamp=Date.now(), upd=[], inPids=a=>actionProjects(a).find(c=>pids.includes(c));
+async function tdSyncUnit(s, pids, placeFor, keyOf, labelFor, roleOf=()=>"tag", T0){
+  const T=T0 ? new Map(T0) : await tdTasks(s.id), stamp=Date.now(), upd=[], inPids=a=>actionProjects(a).find(c=>pids.includes(c));
   const open=[...new Set(pids.flatMap(p=>openActions(p).map(a=>a.id)))].map(id=>({id, ...actions.get(id)}));
   const done=allActions().filter(a=>a.done && inPids(a));
   const known=new Set([...actions.values()].map(a=>a.todoistId).filter(Boolean));
@@ -4596,40 +4608,164 @@ async function tdSyncUnit(s, pids, placeFor, keyOf, labelFor){
     if (td.x!==undefined && tx!==td.x){ patch.text=tx; text=tx; } else if (td.x!==undefined && a.text!==td.x){ out.content=a.text; }
     let dkey=tdDueKey(dueOf(a));
     if (td.d!==undefined && dk!==td.d){ patch.due=due; dkey=dk; } else if (td.d!==undefined && dkey!==td.d && !a.recur){ out.dueString=dkey||"remove"; }
-    patch.td={l:key, x:text, d:dkey};
+    // the labels that are tags here: added or taken off there → the same here; "ממתין" there ↔ waiting here
+    const o=tdOther(t, tk, roleOf), mine=Array.isArray(a.tags)?a.tags:[], N=x=>normTxt(x);
+    let tg=mine;
+    if (td.g===undefined) tg=[...mine, ...o.g.filter(l=>!mine.some(m=>N(m)===N(l)))];
+    else { const was=new Set(td.g.map(N)), now=new Set(o.g.map(N));
+      tg=[...mine.filter(m=>!(was.has(N(m)) && !now.has(N(m)))), ...o.g.filter(l=>!was.has(N(l)) && !mine.some(m=>N(m)===N(l)))]; }
+    if (tg.length!==mine.length || tg.some((x,i)=>x!==mine[i])) patch.tags=tg.slice(0,8);
+    if (td.w!==undefined && o.w!==td.w) patch.follow=o.w;
+    patch.td={l:key, x:text, d:dkey, g:o.g, w:o.w};
     await store.updateAction(a.id, patch);
     if (Object.keys(out).length) upd.push({id:a.todoistId, ...out});
   }
   for (const [tid,t] of T){ if (known.has(tid)) continue; const text=syncText(t.content); if (!text) continue;   // new there
-    const to=placeFor(t); if (!to) continue; const key=keyOf(t), f=tdFields(t, labelFor ? key : "");
-    const nid=await Actions.add(to, text); await store.updateAction(nid, {...f, td:{l:key, x:text, d:tdDueKey(f.due)}}); }
+    const to=placeFor(t); if (!to) continue; const key=keyOf(t), f=tdFields(t, labelFor ? key : "", roleOf), o=tdOther(t, labelFor ? key : "", roleOf);
+    const nid=await Actions.add(to, text); await store.updateAction(nid, {...f, td:{l:key, x:text, d:tdDueKey(f.due), g:o.g, w:o.w}}); }
   const fresh=open.filter(a=>!a.todoistId && !a.tdWas && !a.done);                                       // new here
   for (let i=0;i<fresh.length;i+=100){ const part=fresh.slice(i,i+100);
     const r=syncParse((await mcpNs.callTool("Todoist","add-tasks",{tasks:part.map(a=>{ const lab=labelFor ? labelFor(inPids(a)) : "", dk=tdDueKey(dueOf(a)), tg=Array.isArray(a.tags)?a.tags:[];
       return {content:a.text, projectId:s.id, ...(lab?{labels:[lab]}:{}), ...(dk?{dueString:dk}:{}), ...(a.note?{description:String(a.note).slice(0,2000)}:{}), ...(tg.includes("דחוף")?{priority:"p1"}:tg.includes("חשוב")?{priority:"p2"}:{})}; })},{cache:false})).payload);
     const made=(Array.isArray(r&&r.tasks)?r.tasks:Array.isArray(r)?r:[]).filter(t=>t&&t.id);
     for (const a of part){ const k=made.findIndex(t=>syncText(t.content)===syncText(a.text)); if (k<0) continue;
-      await store.updateAction(a.id, {todoistId:String(made[k].id), td:{l:labelFor ? labelFor(inPids(a)) : "", x:a.text, d:tdDueKey(dueOf(a))}}); made.splice(k,1); } }
+      await store.updateAction(a.id, {todoistId:String(made[k].id), td:{l:labelFor ? labelFor(inPids(a)) : "", x:a.text, d:tdDueKey(dueOf(a)), g:[], w:false}}); made.splice(k,1); } }
   for (let i=0;i<upd.length;i+=25) await mcpNs.callTool("Todoist","update-tasks",{tasks:upd.slice(i,i+25)},{cache:false});
   return {};
 }
-async function syncTodoist(pid, s){ return tdSyncUnit(s, [pid], ()=>pid, ()=>"", null); }
+async function syncTodoist(pid, s){
+  const T=await tdTasks(s.id), stats=tdLabelStats(T), map=tdMapFill(s.map, stats, "one");
+  await tdSyncUnit(s, [pid], ()=>pid, ()=>"", null, tdRoleFn(map), T);
+  tdMapAskLater(map, stats, "one", s.name, m=>{ const p=projects.get(pid); if (p && p.sync) return store.updateProject(pid, {sync:{...p.sync, map:tdMapMerge(p.sync.map||m, m)}}); });
+  return {map};
+}
 /* a folder of lists ↔ a project there: a list for each label (made when missing), the items with no label in the list named like the folder */
 const tdLabelOf = p => (p && p.tdLabel!==undefined && p.tdLabel!==null) ? p.tdLabel : (p ? p.name : "");
 async function syncFolder(name, s){
-  const T0=await tdTasks(s.id);   // only to make the lists; tdSyncUnit reads again
+  const T0=await tdTasks(s.id), stats=tdLabelStats(T0);
   const mem=()=>folderMembers("lists", name), byLab=new Map(mem().map(p=>[normTxt(tdLabelOf(p)), p.id]));
+  const map=tdMapFill(s.map, stats, "folder", new Set(byLab.keys())), role=tdRoleFn(map); s={...s, map};
   const ensure=async k=>{ const n=normTxt(k); if (byLab.has(n)) return; const nid=await addProject(k || name, null, "list"); if (!nid) return;
     await store.updateProject(nid, {folder:name, fsync:{...s}, tdLabel:k}); byLab.set(n, nid); };
   // the labels of tasks with one label (or none) first, so that a task with two labels goes to a list that is already there
-  for (const t of T0.values()) if ((t.labels||[]).length<=1) await ensure(String((t.labels||[])[0]||""));
-  const keyOf = t => { const ls=(t.labels||[]).map(String); return ls.find(l=>byLab.has(normTxt(l))) ?? ls[0] ?? ""; };
+  // only the labels mapped to "list" make lists; a new label not yet confirmed waits (ignored) until it is
+  const lists = t => (t.labels||[]).map(String).filter(l=>role(l)==="list");
+  for (const t of T0.values()) if (lists(t).length<=1) await ensure(lists(t)[0]||"");
+  const keyOf = t => { const ls=lists(t); return ls.find(l=>byLab.has(normTxt(l))) ?? ls[0] ?? ""; };
   for (const t of T0.values()) await ensure(keyOf(t));
   const ids=mem().map(p=>p.id);
-  await tdSyncUnit(s, ids, t=>byLab.get(normTxt(keyOf(t))), keyOf, pid=>tdLabelOf(projects.get(pid)));
-  for (const p of mem()) await store.updateProject(p.id, {fsync:{...s, at:Date.now()}});
+  await tdSyncUnit(s, ids, t=>byLab.get(normTxt(keyOf(t))), keyOf, pid=>tdLabelOf(projects.get(pid)), role, T0);
+  await fsSet(name, {map:tdMapMerge(folderSyncOf(name)?.map||map, map), at:Date.now()}, s);
+  tdMapAskLater(map, stats, "folder", name, m=>fsSet(name, {map:tdMapMerge(folderSyncOf(name)?.map||m, m)}));
 }
+/* the folder's sync settings live on each of its lists */
+async function fsSet(name, patch, base){ for (const p of folderMembers("lists", name)) await store.updateProject(p.id, {fsync:{...(p.fsync||base||{}), ...patch}}); }
 const folderSyncOf = name => folderMembers("lists", name).map(p=>p.fsync).find(Boolean) || null;
+/* The labels' mapping (8 Dec 2026, Matityahu: "תעשה את הסינכרון חכם – מה לתרגם למה"): every label there has a role here –
+   "list" (folder only: a list of its own), "tag", "wait" (the action waits for someone: follow) or "skip" (GTD bookkeeping the app
+   already has by its structure, like "הפעולות הבאות", or noise; it stays there untouched). s.map = {normLabel: {l, to, why, by, ok}}:
+   by = "rule" | "claude" | "user"; ok = confirmed. Clear cases are settled by rules; the rest Claude suggests and the person confirms –
+   on connecting (the card), and later for a new label (a line on the list: "תוויות חדשות…"). Until confirmed, a label is ignored. */
+const TD_ROLES={list:"רשימה", tag:"תגית", wait:"ממתין", skip:"להתעלם"};
+const TD_SKIP=/^(הפעולות הבאות|פעולות הבאות|פעולה הבאה|הבאות|הבא|next|next ?actions?|todo|to ?do|inbox|אינבוקס|לעשות|היום|today|השבוע|this ?week|someday|מתישהו|אולי|פעם|פרויקט|project)$/i;
+const TD_WAIT=/^(ממתין|ממתינה|ממתינים|מחכה|מחכים|waiting|waiting ?for|wait|follow ?up|מעקב)$/i;
+const TD_CTX=/^(טלפון|שיחות|מחשב|בית|בבית|עבודה|בעבודה|משרד|במשרד|בחוץ|סידורים|בדרך|אונליין|מייל|phone|calls?|computer|home|office|work|errands|online|email|\d+ ?(דק|min).*|דחוף|חשוב|urgent|important)$/i;
+function tdRuleRole(l, mode, listNames){
+  const raw=String(l), n=normTxt(raw).replace(/^[@#]/,"").replace(/_/g," ");
+  if (TD_SKIP.test(n)) return {to:"skip", sure:true, why:"סדר של GTD – כאן הוא בנוי באפליקציה"};
+  if (TD_WAIT.test(n)) return {to:"wait", sure:true, why:"מחכה למישהו – כאן זה \"ממתין\""};
+  if (mode==="folder" && listNames && listNames.has(normTxt(raw))) return {to:"list", sure:true, why:"יש כבר רשימה בשם הזה"};
+  if (/^@/.test(raw) || TD_CTX.test(n)) return {to:"tag", sure:true, why:"הקשר או סימון – תגית"};
+  return {to: mode==="folder" ? "list" : "tag", sure:false, why:""};
+}
+function tdLabelStats(T){ const m=new Map();
+  for (const t of T.values()) for (const l0 of (t.labels||[])){ const l=String(l0), k=normTxt(l); if (!k) continue;
+    const e=m.get(k)||{l, n:0, ex:[]}; e.n++; if (e.ex.length<3) e.ex.push(syncText(t.content).slice(0,60)); m.set(k, e); }
+  return m; }
+function tdMapFill(map, stats, mode, listNames){ const out={...(map||{})};
+  for (const [k,e] of stats){ if (out[k]) continue; const g=tdRuleRole(e.l, mode, listNames); out[k]={l:e.l, to:g.to, why:g.why, by:"rule", ok:!!g.sure}; }
+  return out; }
+const tdRoleFn = map => l => { const e=map && map[normTxt(l)]; return e && e.ok ? e.to : "skip"; };
+const tdMapPending = map => Object.values(map||{}).filter(e=>!e.ok);
+/* Claude's suggestions for the labels the rules could not settle → {normLabel: {to, why}} */
+async function tdMapClaude(map, stats, mode, name){
+  const ask=Object.entries(map||{}).filter(([,e])=>!e.ok && e.by==="rule"); if (!sample || !ask.length) return {};
+  const roles = mode==="folder" ? ["list","tag","wait","skip"] : ["tag","wait","skip"];
+  const prompt=`A personal GTD app (Hebrew) syncs with a Todoist project named "${String(name).replace(/"/g,"'")}". ${mode==="folder"
+    ? `In the app this project is a FOLDER OF LISTS (like shopping lists): a Todoist label that names a kind of list – a store, a place, a category of things to get – becomes a list of its own in the folder.`
+    : `In the app this project is one project or list, so a label can only be a tag, a state or nothing.`}
+Decide what each Todoist label means in the app:
+${mode==="folder" ? `- "list": a list of its own in the folder\n` : ""}- "tag": a context or attribute worth keeping on the item (where, with what, with whom, urgency)
+- "wait": the item is waiting for someone else
+- "skip": GTD bookkeeping the app already expresses by its own structure ("next actions", "inbox", "today", "someday", a project marker), or noise
+Labels, each with a few of its items:
+${ask.map(([k,e])=>`- "${e.l.replace(/"/g,"'")}" (${stats.get(k)?.n||0} items: ${(stats.get(k)?.ex||[]).join(" | ").replace(/"/g,"'")})`).join("\n")}
+Reply with JSON only: {"labels":[{"label":"<as given>","to":"${roles.join("|")}","why":"<4-8 Hebrew words>"}]}`;
+  const r=await sample.json(prompt, {modelTier:"quick", cache:false}), out={};
+  for (const x of (r && Array.isArray(r.labels) ? r.labels : [])){ const k=normTxt(String(x.label||"")); if (map[k] && roles.includes(x.to)) out[k]={to:x.to, why:String(x.why||"").slice(0,80)}; }
+  return out;
+}
+/* Claude's guesses onto a map: only where the person has not decided */
+function tdMapMerge(map, g){ const out={...(map||{})};
+  for (const [k,v] of Object.entries(g||{})){ const e=out[k];
+    if (!e) out[k]=v; else if (!e.ok && e.by!=="user") out[k]= v.by ? {...e, ...v} : {...e, to:v.to, why:v.why, by:"claude"}; }
+  return out; }
+/* after a sync: new labels the rules could not settle → Claude suggests, in the background; they wait for the person */
+const tdMapAsked=new Set();
+function tdMapAskLater(map, stats, mode, name, save){
+  const ask=Object.entries(map).filter(([k,e])=>!e.ok && e.by==="rule" && !tdMapAsked.has(name+"|"+k)); if (!sample || !ask.length) return;
+  ask.forEach(([k])=>tdMapAsked.add(name+"|"+k));
+  tdMapClaude(map, stats, mode, name).then(g=>Object.keys(g).length ? save(g) : null).then(()=>rerenderList()).catch(e=>console.warn(e));
+}
+/* the card: each label, its role as chips (the suggestion chosen), and why. onSave(map) with everything confirmed */
+function tdMapCard({rect, x, mode, name, map, stats, save, onSave, claude, first}){
+  const el=openPop("pop", x, rect), box=document.createElement("div"); box.className="pop-confirm tdm";
+  const h=document.createElement("p"); h.className="pop-h"; h.textContent="התוויות ב־Todoist: מה כל אחת תהיה כאן?";
+  const sub=document.createElement("p"); sub.className="dt-note"; sub.textContent = mode==="folder"
+    ? "רשימה – רשימה משלה בתיקייה "+name+". מה שבלי תווית של רשימה – ברשימה \""+name+"\". להתעלם – התווית נשארת בטודואיסט ולא נוגעים בה."
+    : "להתעלם – התווית נשארת בטודואיסט ולא נוגעים בה.";
+  const cur={}; for (const [k,e] of Object.entries(map||{})) cur[k]={...e};
+  const touched=new Set(), roles = mode==="folder" ? ["list","tag","wait","skip"] : ["tag","wait","skip"];
+  const list=document.createElement("div"); list.className="tdm-list";
+  const keys=Object.keys(cur).sort((a,b)=>(cur[a].ok-cur[b].ok) || ((stats?.get(b)?.n||0)-(stats?.get(a)?.n||0)));
+  const rowOf=new Map();
+  const paint=k=>{ const r=rowOf.get(k), e=cur[k]; if (!r) return;
+    r.chips.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.r===e.to)));
+    r.why.textContent = touched.has(k) ? "" : (e.by==="claude" ? "✨ " : "")+(e.why||""); r.why.hidden=!r.why.textContent; };
+  for (const k of keys){ const e=cur[k], r=document.createElement("div"); r.className="tdm-row"+(e.ok?"":" new");
+    const nm=document.createElement("span"); nm.className="tdm-name"; nm.textContent=e.l; const n=stats?.get(k)?.n;
+    if (n) nm.append(Object.assign(document.createElement("span"),{className:"tdm-n", textContent:" · "+n}));
+    if (!e.ok && !first) nm.append(Object.assign(document.createElement("span"),{className:"tdm-n", textContent:" · חדשה"}));
+    const chips=document.createElement("div"); chips.className="qs-chips";
+    for (const ro of roles){ const b=document.createElement("button"); b.type="button"; b.className="chip"; b.dataset.r=ro; b.textContent=TD_ROLES[ro];
+      b.addEventListener("click", ()=>{ cur[k].to=ro; touched.add(k); paint(k); }); chips.append(b); }
+    const why=document.createElement("p"); why.className="dt-note tdm-why";
+    r.append(nm, chips, why); list.append(r); rowOf.set(k, {chips, why}); paint(k); }
+  const wait=document.createElement("p"); wait.className="dt-note tdm-wait"; wait.hidden=true;
+  const ok=document.createElement("button"); ok.type="button"; ok.className="pop-yes ok"; ok.textContent=save||"לשמור";
+  ok.addEventListener("click", ()=>{ const out={}; for (const [k,e] of Object.entries(cur)) out[k]={...e, ok:true, ...(touched.has(k) ? {by:"user"} : {})}; closeMenu(); onSave(out); });
+  box.append(h, sub, wait, list, ok); el.replaceChildren(box); placeMenu();
+  if (claude){ wait.hidden=false; wait.textContent="✨ Claude בודק את התוויות שלא ברורות…";
+    claude.then(g=>{ for (const [k,v] of Object.entries(g||{})) if (cur[k] && !touched.has(k) && !cur[k].ok){ cur[k]={...cur[k], to:v.to, why:v.why, by:"claude"}; paint(k); } })
+      .catch(e=>console.warn(e)).finally(()=>{ wait.hidden=true; try{ placeMenu(); }catch(_){} }); }
+}
+/* before connecting: read the project's labels; none → straight on; else the card (Claude on the unclear ones) */
+async function tdMapThen(mode, s, name, rect, x, listNames, cont){
+  let T; try{ T=await tdTasks(s.id); }catch(e){ report(e); return; }
+  const stats=tdLabelStats(T); if (!stats.size) return cont({});
+  const map=tdMapFill({}, stats, mode, listNames);
+  tdMapCard({rect, x, mode, name, map, stats, save:"לשמור ולסנכרן", first:true, onSave:cont, claude: tdMapPending(map).length && sample ? tdMapClaude(map, stats, mode, s.name||name) : null});
+}
+/* the table again, later: from the list's sync line */
+async function tdMapEdit(where, rect, x){
+  const fold=where.folder, p=fold ? null : projects.get(where.pid), s=fold ? folderSyncOf(fold) : p && p.sync; if (!s) return;
+  let stats=new Map(); try{ stats=tdLabelStats(await tdTasks(s.id)); }catch(e){ console.warn(e); }
+  const mode=fold ? "folder" : "one", map=tdMapFill(s.map, stats, mode, fold ? new Set(folderMembers("lists", fold).map(q=>normTxt(tdLabelOf(q)))) : null);
+  tdMapCard({rect, x, mode, name:fold||s.name, map, stats, onSave:async m=>{ try{
+    if (fold){ await fsSet(fold, {map:m}); await folderSync(fold); }
+    else { const q=projects.get(where.pid); if (q && q.sync){ await store.updateProject(where.pid, {sync:{...q.sync, map:m}}); await listSync(where.pid); } }
+    toast("המיפוי נשמר"); }catch(e){ report(e); } }});
+}
 /* the doc's lines: one per paragraph, with where it is (to delete it); headings and empty lines are not items */
 function docLines(doc){
   const out=[], body=doc && (doc.body || (doc.document && doc.document.body) || (doc.tabs && doc.tabs[0] && doc.tabs[0].documentTab && doc.tabs[0].documentTab.body));
@@ -4680,7 +4816,8 @@ async function folderSync(name, opts={}){
 function folderSyncPick(name, rect, x){
   tdProjectPick(rect, x, "סנכרון התיקייה עם פרויקט ב־Todoist", "כל תווית שם תהיה רשימה בתיקייה.", async(id, pname)=>{
     const s={kind:"todoist", id, name:pname, at:0};
-    try{ for (const p of folderMembers("lists", name)) await store.updateProject(p.id, {fsync:s, sync:null}); await folderSync(name); toast("התיקייה מסונכרנת עם "+pname); }catch(e){ report(e); } });
+    tdMapThen("folder", s, name, rect, x, new Set(folderMembers("lists", name).map(p=>normTxt(tdLabelOf(p)))), async map=>{
+      try{ for (const p of folderMembers("lists", name)) await store.updateProject(p.id, {fsync:{...s, map}, sync:null}); await folderSync(name); toast("התיקייה מסונכרנת עם "+pname); }catch(e){ report(e); } }); });
 }
 /* from Todoist (8 Dec 2026, Noa's day 1: "אין דרך להביא את טודואיסט"): the inbox into the bucket, or a project as a project, a routine,
    a list, or a folder of lists by its labels – linked, so it stays in sync both ways */
@@ -4694,15 +4831,17 @@ function tdImportAs(id, name, rect, x){
   const h=document.createElement("p"); h.className="pop-h"; h.textContent="איך להביא את \""+name+"\"?";
   const s={kind:"todoist", id, name, at:0};
   const row=document.createElement("div"); row.className="qs-chips"; const areas=document.createElement("div"); areas.className="qs-chips td-areas";
-  const go=async(kind, area)=>{ closeMenu(); await new Promise(r=>setTimeout(r, 150));   // closing the menu goes back in the history: navigate after it
+  const go=async(kind, area, map)=>{ closeMenu(); await new Promise(r=>setTimeout(r, 150));   // closing the menu goes back in the history: navigate after it
+    const s={kind:"todoist", id, name, at:0, ...(map?{map}:{})};
     try{ if (kind==="folder"){ toast("מביא את "+name+"…"); await syncFolder(name, s); if (desk2()) dkGo("lists"); else { tab="lists"; render(); } toast("התיקייה "+name+" מסונכרנת"); return; }
       const pid=await addProject(name, area||null, kind); if (!pid) return; await store.updateProject(pid, {sync:s}); await listSync(pid); openProject(pid); toast(name+" מסונכרן עם Todoist"); }catch(e){ report(e); } };
   const chip=(t, fn)=>{ const b=document.createElement("button"); b.type="button"; b.className="chip"; b.textContent=t; b.addEventListener("click", fn); return b; };
-  const pickArea=kind=>{ areas.replaceChildren(Object.assign(document.createElement("p"),{className:"dt-note", textContent:"באיזה תחום?"}), ...areasList().map(a=>chip(a.name, ()=>go(kind, a.id)))); placeMenu(); };
-  row.append(chip("פרויקט", ()=>pickArea("project")), chip("שוטף", ()=>pickArea("routine")), chip("רשימה", ()=>go("list")), chip("תיקיית רשימות לפי תוויות", ()=>go("folder")));
+  const mapped=(kind, area)=>tdMapThen(kind==="folder" ? "folder" : "one", s, name, rect, x, kind==="folder" ? new Set(folderMembers("lists", name).map(p=>normTxt(tdLabelOf(p)))) : null, map=>go(kind, area, map));
+  const pickArea=kind=>{ areas.replaceChildren(Object.assign(document.createElement("p"),{className:"dt-note", textContent:"באיזה תחום?"}), ...areasList().map(a=>chip(a.name, ()=>mapped(kind, a.id)))); placeMenu(); };
+  row.append(chip("פרויקט", ()=>pickArea("project")), chip("שוטף", ()=>pickArea("routine")), chip("רשימה", ()=>mapped("list")), chip("תיקיית רשימות לפי תוויות", ()=>mapped("folder")));
   const same=[...projects.entries()].find(([,p])=>normTxt(p.name)===normTxt(name) && !p.sync && !p.fsync);
   const out=[h, row, areas];
-  if (same){ const b=chip("לחבר ל\""+same[1].name+"\" שכבר כאן", async()=>{ closeMenu(); await new Promise(r=>setTimeout(r, 150)); try{ await store.updateProject(same[0], {sync:s}); await listSync(same[0]); openProject(same[0]); }catch(e){ report(e); } }); b.classList.add("td-same"); out.push(b); }
+  if (same){ const b=chip("לחבר ל\""+same[1].name+"\" שכבר כאן", ()=>tdMapThen("one", s, name, rect, x, null, async map=>{ closeMenu(); await new Promise(r=>setTimeout(r, 150)); try{ await store.updateProject(same[0], {sync:{...s, map}}); await listSync(same[0]); openProject(same[0]); }catch(e){ report(e); } })); b.classList.add("td-same"); out.push(b); }
   box.append(...out); el.replaceChildren(box); placeMenu();
 }
 async function folderSyncOff(name){ try{ for (const p of folderMembers("lists", name)) await store.updateProject(p.id, {fsync:null}); toast("הסנכרון של התיקייה בוטל"); }catch(e){ report(e); } }
@@ -4737,7 +4876,8 @@ function syncPick(lid, rect, x){
   for (const [k,t] of [["todoist","פרויקט ב־Todoist"],["doc","מסמך בדרייב"]]){ const b=document.createElement("button"); b.type="button"; b.className="chip"; b.setAttribute("aria-pressed", String(k===kind)); b.textContent=t; b.dataset.k=k;
     b.addEventListener("click", ()=>{ kind=k; seg.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed", String(x.dataset.k===k))); run(); }); seg.append(b); }
   box.append(h, seg, inp, note, list); el.replaceChildren(box); placeMenu(); setTimeout(()=>inp.focus(), 30);
-  const pick=async(id, name)=>{ closeMenu(); try{ await store.updateProject(lid, {sync:{kind, id, name, at:0}}); await listSync(lid); toast("הרשימה מסונכרנת עם "+name); }catch(e){ report(e); } };
+  const link=async(id, name, map)=>{ closeMenu(); try{ await store.updateProject(lid, {sync:{kind, id, name, at:0, ...(map?{map}:{})}}); await listSync(lid); toast("מסונכרן עם "+name); }catch(e){ report(e); } };
+  const pick=(id, name)=>{ if (kind!=="todoist") return link(id, name); note.textContent="קורא את התוויות…"; list.replaceChildren(); tdMapThen("one", {kind, id, name}, name, rect, x, null, map=>link(id, name, map)); };
   const run=async()=>{ const my=++seq, q=inp.value.trim().replace(/['\\]/g," ").trim(); inp.placeholder = kind==="doc" ? "שם המסמך…" : "שם הפרויקט…";
     note.textContent="מחפש…"; list.replaceChildren();
     try{ let items;
@@ -4761,7 +4901,7 @@ function listSyncRow(lid){
   if (fn){ const fs=folderSyncOf(fn)||p.fsync, k="f:"+fn, busy=syncBusy.has(k), t=fs.at ? new Date(fs.at) : null, lab=tdLabelOf(p);
     w.append(document.createTextNode("⇄ Todoist: "+fs.name+(lab ? " · תווית "+lab : " · בלי תווית")+" · "+(busy ? "מסנכרן…" : t ? "עודכן "+pad2(t.getHours())+":"+pad2(t.getMinutes()) : "")));
     const r=document.createElement("button"); r.type="button"; r.className="cfg-link"; r.textContent="לסנכרן עכשיו"; r.disabled=busy; r.addEventListener("click", ()=>folderSync(fn));
-    w.append(" ", r); const out=[w]; if (syncNote.has(k)){ const n=document.createElement("p"); n.className="dt-note"; n.textContent=syncNote.get(k); out.push(n); }
+    w.append(" ", r, " ", tdMapLink({folder:fn}, fs)); const out=[w, ...tdMapNew({folder:fn}, fs)]; if (syncNote.has(k)){ const n=document.createElement("p"); n.className="dt-note"; n.textContent=syncNote.get(k); out.push(n); }
     if (!busy) setTimeout(()=>folderSync(fn, {auto:true}), 0); return out; }
   const s=p.sync;
   if (!s){ const b=document.createElement("button"); b.type="button"; b.className="quiet-link"; b.textContent="+ סנכרון עם Todoist או מסמך בדרייב";
@@ -4771,11 +4911,18 @@ function listSyncRow(lid){
   const r=document.createElement("button"); r.type="button"; r.className="cfg-link"; r.textContent="לסנכרן עכשיו"; r.disabled=busy; r.addEventListener("click", ()=>listSync(lid));
   const x=document.createElement("button"); x.type="button"; x.className="quiet-link"; x.textContent="ביטול";
   x.addEventListener("click", ()=>store.updateProject(lid, {sync:null}).catch(report));
-  w.append(" ", r, " ", x);
-  const out=[w]; if (syncNote.has(lid)){ const n=document.createElement("p"); n.className="dt-note"; n.textContent=syncNote.get(lid); out.push(n); }
+  w.append(" ", r, ...(s.kind==="doc" ? [] : [" ", tdMapLink({pid:lid}, s)]), " ", x);
+  const out=[w, ...(s.kind==="doc" ? [] : tdMapNew({pid:lid}, s))]; if (syncNote.has(lid)){ const n=document.createElement("p"); n.className="dt-note"; n.textContent=syncNote.get(lid); out.push(n); }
   if (!busy) setTimeout(()=>listSync(lid, {auto:true}), 0);   // opening the list brings it up to date (at most every 2 minutes)
   return out;
 }
+function tdMapLink(where, s){ const b=document.createElement("button"); b.type="button"; b.className="cfg-link"; b.textContent="תוויות";
+  b.title="מה כל תווית ב־Todoist היא כאן"; b.addEventListener("click", e=>tdMapEdit(where, b.getBoundingClientRect(), e.clientX)); return b; }
+function tdMapNew(where, s){ const pend=tdMapPending(s && s.map); if (!pend.length) return [];
+  const b=document.createElement("button"); b.type="button"; b.className="cfg-link tdm-pend";
+  b.textContent=(pend.length===1 ? "תווית חדשה ב־Todoist: " : "תוויות חדשות ב־Todoist: ")+pend.slice(0,3).map(e=>e.l).join(", ")+(pend.length>3?"…":"")+" – מה הן כאן?";
+  b.addEventListener("click", e=>tdMapEdit(where, b.getBoundingClientRect(), e.clientX));
+  const w=document.createElement("p"); w.className="lw-links ls-sync"; w.append(b); return [w]; }
 /* choosing a list (or a new one) */
 function listPick(rect, x, onPick){
   const el=openPop("pop pop-list-pick", x, rect);
