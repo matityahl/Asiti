@@ -7008,8 +7008,8 @@ function openDatePicker(aid, rect, x, draft){
   const ask = async (v, enter) => {
     v=v.trim(); if (!v || !sample || freeBusy) return;
     const [r0, src0]=local(v); if (src0==="learn") return;   // confirmed before: nobody is asked
-    freeBusy=true; if (!r0){ freeMsg="שואל את Claude…"; paint(); }
-    let r=null; try{ r=await whenClaude(v); }catch(e){ console.warn(e); } freeBusy=false;
+    freeBusy=true; if (!r0) freeMsg="שואל את Claude…"; paint();   // with a local reading too: a quiet "✨ בודק…" beside it
+    let r=null; try{ r=await whenClaude(v); }catch(e){ console.warn(e); } freeBusy=false; if (el.isConnected) paintRead();
     if (!el.isConnected || fi.value.trim()!==v) return;
     if (!r){ if (!r0){ freeMsg="לא הבנתי מתי. למשל: מחר, יום ה׳, 15/12, כל שני, בעוד שבועיים"; paint(); } return; }
     const was=JSON.stringify(freeRead); readNow(v, r, "claude"); if (r0 && JSON.stringify(freeRead)===was) freeSrc=src0;   // the student was right
@@ -7156,6 +7156,7 @@ function openDatePicker(aid, rect, x, draft){
   const paintRead = () => {
     read.replaceChildren();
     const s=document.createElement("span"); s.className="dp-said"; s.textContent=said(); read.append(s);
+    if (freeBusy && freeSaid){ const k=document.createElement("span"); k.className="dp-enter"; k.textContent="✨ בודק…"; read.append(k); }
     if (freeSaid && freeSaid===fi.value.trim()){ const n=document.createElement("button"); n.type="button"; n.className="dp-ok"; n.title="Enter"; n.textContent=(freeSrc==="claude"?"✨ ":"")+"שמירה"; n.addEventListener("click", ()=>ff.requestSubmit()); read.append(n); }   // a button, not "Enter": on the phone there is no Enter in sight
     else if (freeMsg){ const n=document.createElement("span"); n.className="dp-enter"; n.textContent=freeMsg; read.append(n); }
   };
