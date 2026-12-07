@@ -4717,9 +4717,13 @@ async function tdSyncUnit(s, pids, placeFor, keyOf, labelFor, roleOf=()=>"tag", 
       tg=[...mine.filter(m=>!(was.has(N(m)) && !now.has(N(m)))), ...o.g.filter(l=>!was.has(N(l)) && !mine.some(m=>N(m)===N(l)))]; }
     if (tg.length!==mine.length || tg.some((x,i)=>x!==mine[i])) patch.tags=tg.slice(0,8);
     if (td.w!==undefined && o.w!==td.w) patch.follow=o.w;
-    patch.td={l:key, x:text, d:dkey, g:o.g, w:o.w};
+    // 8 Dec 2026 (the first real run): what goes there counts as synced only once Todoist took it. Until then the "last synced"
+    // keeps the old value, so a push that failed is tried again next time – and is not taken as a change there that wins
+    const newTd={l:key, x:text, d:dkey, g:o.g, w:o.w};
+    patch.td={...newTd, ...(out.labels?{l:td.l}:{}), ...(out.content!==undefined?{x:td.x}:{}), ...(out.dueString!==undefined?{d:td.d}:{})};
+    for (const k of ["l","x","d"]) if (patch.td[k]===undefined) delete patch.td[k];
     if (Object.keys(patch).length>1 || JSON.stringify(patch.td)!==JSON.stringify(a.td)) await store.updateAction(a.id, patch);   // nothing changed: no write
-    if (Object.keys(out).length) upd.push({id:a.todoistId, ...out});
+    if (Object.keys(out).length) upd.push({id:a.todoistId, ...out, _aid:a.id, _td:newTd});
   }
   for (const [tid,t] of T){ if (known.has(tid)) continue; const text=syncText(t.content); if (!text) continue;   // new there
     const to=placeFor(t); if (!to) continue; const key=keyOf(t), f=tdFields(t, labelFor ? key : "", roleOf), o=tdOther(t, labelFor ? key : "", roleOf);
@@ -4728,7 +4732,8 @@ async function tdSyncUnit(s, pids, placeFor, keyOf, labelFor, roleOf=()=>"tag", 
     const dk0=tdDueKey(dueOf(a));
     try{ await mcpNs.callTool("Todoist","update-tasks",{tasks:[{id:a.todoistId, projectId:s.id, content:a.text, ...(dk0 && !a.recur?{dueString:dk0}:{}), ...(labelFor?{labels:lab?[lab]:[]}:{})}]},{cache:false});
       await store.updateAction(a.id, {td:{l:lab, x:a.text, d:tdDueKey(dueOf(a)), g:[], w:false}}); }
-    catch(e){ console.warn(e); a.todoistId=null; await store.updateAction(a.id, {todoistId:null}); }   // gone there: it goes as a new task below
+    catch(e){ if (!/not.?found|404|does not exist|לא נמצא/i.test(JSON.stringify(e||"")+String(e&&e.message||""))) throw e;   // no permission etc.: stop, nothing duplicated
+      console.warn(e); a.todoistId=null; await store.updateAction(a.id, {todoistId:null}); }   // gone there: it goes as a new task below
   }
   const fresh=open.filter(a=>!a.todoistId && !a.tdWas && !a.done);                                       // new here
   for (let i=0;i<fresh.length;i+=100){ const part=fresh.slice(i,i+100);
@@ -4737,7 +4742,9 @@ async function tdSyncUnit(s, pids, placeFor, keyOf, labelFor, roleOf=()=>"tag", 
     const made=(Array.isArray(r&&r.tasks)?r.tasks:Array.isArray(r)?r:[]).filter(t=>t&&t.id);
     for (const a of part){ const k=made.findIndex(t=>syncText(t.content)===syncText(a.text)); if (k<0) continue;
       await store.updateAction(a.id, {todoistId:String(made[k].id), td:{l:labelFor ? labelFor(inPids(a)) : "", x:a.text, d:tdDueKey(dueOf(a)), g:[], w:false}}); made.splice(k,1); } }
-  for (let i=0;i<upd.length;i+=25) await mcpNs.callTool("Todoist","update-tasks",{tasks:upd.slice(i,i+25)},{cache:false});
+  for (let i=0;i<upd.length;i+=25){ const part=upd.slice(i,i+25);
+    await mcpNs.callTool("Todoist","update-tasks",{tasks:part.map(({_aid,_td,...x})=>x)},{cache:false});
+    for (const u of part) await store.updateAction(u._aid, {td:u._td}); }                                // taken there: now it is the synced value
   return {};
 }
 async function syncTodoist(pid, s){
@@ -4757,9 +4764,10 @@ async function syncFolder(name, s){
   // the labels of tasks with one label (or none) first, so that a task with two labels goes to a list that is already there
   // only the labels mapped to "list" make lists; a new label not yet confirmed waits (ignored) until it is
   const lists = t => (t.labels||[]).map(String).filter(l=>role(l)==="list");
-  for (const t of T0.values()) if (lists(t).length<=1) await ensure(lists(t)[0]||"");
+  const knownIds=new Set([...actions.values()].map(a=>a.todoistId).filter(Boolean)), isNew=t=>!knownIds.has(String(t.id));
+  for (const t of T0.values()) if (isNew(t) && lists(t).length<=1) await ensure(lists(t)[0]||"");
   const keyOf = t => { const ls=lists(t); return ls.find(l=>byLab.has(normTxt(l))) ?? ls[0] ?? ""; };
-  for (const t of T0.values()) await ensure(keyOf(t));
+  for (const t of T0.values()) if (isNew(t)) await ensure(keyOf(t));
   const ids=mem().map(p=>p.id);
   await tdSyncUnit(s, ids, t=>byLab.get(normTxt(keyOf(t))), keyOf, pid=>tdLabelOf(projects.get(pid)), role, T0);
   // every minute now: the time is written only when the mapping changed or once an hour (13 lists × every minute would be a lot of writes)
