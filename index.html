@@ -6392,7 +6392,7 @@ function sortCard(card, S, ctx){
   }
   if (S.kind==="item" && S.dest && !S.newOn && S.edit!=="also" && projectList().filter(p=>kindOf(p)==="list").length>1){
     const o=document.createElement("button"); o.type="button"; o.className="quiet-link sg-also"; o.textContent="+ עוד רשימה"; o.addEventListener("click", ()=>{ S.edit="also"; ctx.repaint(); }); card.append(o); }
-  else if (S.edit==="area"){
+  if (S.edit==="area"){   // 7 Dec 2026: no longer hidden behind "+ עוד רשימה" (an item in a list could not change its area)
     const r=document.createElement("div"); r.className="qs-chips";
     for (const ar of areasList()){ const b=document.createElement("button"); b.type="button"; b.className="qs-chip hued"; b.style.setProperty("--c",`var(--${ar.hue||"a8"})`); b.setAttribute("aria-pressed",String(S.area===ar.id)); b.textContent=ar.name;
       b.addEventListener("click", ()=>{ S.area=ar.id; S.touched=true; if (sgNeedsDest(S) && !S.newOn && !sgDestOk(S.dest,S.kind)) S.dest = S.kind==="item" ? null : areaKey(ar.id); S.edit=null; ctx.repaint(); }); r.append(b); }
