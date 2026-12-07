@@ -47,7 +47,7 @@
 <style>
 /* Layout: one screen. Home = a no-scroll grid of large life-area tiles; an area opens its own project list; a project opens the planning window. */
 :root{
-  --bg:#EEF1EC; --surface:#FBFCFA; --ink:#1D2725; --muted:#5E6B67; --line:#D7DDD6; --accent:#2D6A5C; --accent-ink:#FFFFFF;
+  --bg:#EEF1EC; --surface:#FBFCFA; --raised:#FFFFFF; --ink:#1D2725; --muted:#5E6B67; --line:#D7DDD6; --accent:#2D6A5C; --accent-ink:#FFFFFF;
   --a1:#C0683F; --a2:#3F64A8; --a3:#3B8A5A; --a4:#9A7A1F; --a5:#7A55A6; --a6:#C24E78; --a7:#2E8A92; --a8:#6E7672;
   --display:"Fredoka","Assistant",system-ui,sans-serif; --body:"Assistant",system-ui,-apple-system,"Segoe UI",sans-serif;
   --shadow:0 1px 2px rgba(20,40,35,.06),0 6px 20px -10px rgba(20,40,35,.18);
@@ -55,12 +55,12 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --ill-line:#0D1211; --i-yellow:#E9BC52; --i-red:#DB6E58; --i-green:#71B583; --i-blue:#7CA2DC; --i-pink:#E79CB5; --i-cream:#EDE6D8; --i-brown:#AE7B52;
-  --bg:#121816; --surface:#1A2220; --ink:#E6ECE9; --muted:#97A49F; --line:#2B3532; --accent:#6FC2AC; --accent-ink:#0E1513;
+  --bg:#121816; --surface:#1A2220; --raised:#222C29; --ink:#E6ECE9; --muted:#97A49F; --line:#2B3532; --accent:#6FC2AC; --accent-ink:#0E1513;
   --a1:#E59A72; --a2:#8DAAE6; --a3:#7CCB98; --a4:#D8B65A; --a5:#B79BE0; --a6:#EC8FB1; --a7:#71C7CE; --a8:#A9B2AE;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px -12px rgba(0,0,0,.6); color-scheme:dark}}
 :root[data-theme="dark"]{
   --ill-line:#0D1211; --i-yellow:#E9BC52; --i-red:#DB6E58; --i-green:#71B583; --i-blue:#7CA2DC; --i-pink:#E79CB5; --i-cream:#EDE6D8; --i-brown:#AE7B52;
-  --bg:#121816; --surface:#1A2220; --ink:#E6ECE9; --muted:#97A49F; --line:#2B3532; --accent:#6FC2AC; --accent-ink:#0E1513;
+  --bg:#121816; --surface:#1A2220; --raised:#222C29; --ink:#E6ECE9; --muted:#97A49F; --line:#2B3532; --accent:#6FC2AC; --accent-ink:#0E1513;
   --a1:#E59A72; --a2:#8DAAE6; --a3:#7CCB98; --a4:#D8B65A; --a5:#B79BE0; --a6:#EC8FB1; --a7:#71C7CE; --a8:#A9B2AE;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px -12px rgba(0,0,0,.6); color-scheme:dark}
 
@@ -168,10 +168,17 @@ form.add .btn{background:var(--c);color:var(--surface)}
 @keyframes pulse{50%{opacity:.35}}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.ic.drawing svg,.ic.drawing::after{animation:none}.tile{transition:none}}
-.loading{grid-column:1/-1;grid-row:1/-1;display:grid;place-items:center;color:var(--muted)}
+.loading{grid-column:1/-1;grid-row:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;color:var(--muted);min-height:50vh}
+.sk-spin{width:30px;height:30px;border-radius:50%;border:3px solid color-mix(in oklab,var(--accent) 18%,transparent);border-top-color:var(--accent);animation:spin 1s linear infinite}
+.sk{display:flex;flex-direction:column;gap:10px;width:min(320px,80vw)}
+.sk i{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,color-mix(in oklab,var(--ink) 6%,transparent),color-mix(in oklab,var(--ink) 11%,transparent),color-mix(in oklab,var(--ink) 6%,transparent));background-size:200% 100%;animation:sk 1.4s ease-in-out infinite}
+.sk i:nth-child(2){width:80%}.sk i:nth-child(3){width:60%}
+@keyframes sk{0%{background-position:100% 0}100%{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){.sk-spin,.sk i{animation:none}}
+.load-err{display:flex;flex-direction:column;align-items:center;gap:12px;margin:auto;padding:40px 16px}
 
 /* ---- Dialogs ---- */
-dialog{border:0;padding:0;border-radius:22px;background:var(--surface);color:var(--ink);width:min(640px,calc(100vw - 32px));max-height:calc(100dvh - 48px - var(--kb,0px));bottom:var(--kb,0px);box-shadow:0 30px 80px -20px rgba(0,0,0,.45)}
+dialog{border:0;padding:0;border-radius:22px;background:var(--raised); /* three layers: page, card, what floats above (the brother-in-law) */color:var(--ink);width:min(640px,calc(100vw - 32px));max-height:calc(100dvh - 48px - var(--kb,0px));bottom:var(--kb,0px);box-shadow:0 30px 80px -20px rgba(0,0,0,.45)}
 dialog::backdrop{background:color-mix(in oklab,var(--ink) 35%,transparent);backdrop-filter:blur(2px)}
 .proj{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .outcome{font:inherit;font-size:16px;line-height:1.45;color:var(--muted);background:transparent;border:1px solid transparent;border-radius:10px;padding:4px 8px;margin-inline-start:-9px;width:calc(100% + 9px);resize:none;min-width:0}
@@ -228,13 +235,19 @@ dialog:focus{outline:none}
 .seg button[aria-checked="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .dlg>.seg:not(.in-dlg){margin-bottom:-4px}
 .proj-dlg>.seg.in-dlg{margin:-2px 0 2px}
-.tabs{display:flex;gap:3px;flex:none;align-self:stretch;margin:-6px -16px -18px;padding:0 16px env(safe-area-inset-bottom,0px);border-top:1px solid var(--line);background:color-mix(in oklab,var(--ink) 6%,var(--bg))}
+.tabs{display:flex;gap:0;flex:none;align-self:stretch;margin:-6px -16px -18px;padding:0 6px env(safe-area-inset-bottom,0px);border-top:1px solid var(--line);background:var(--surface)}
 .tabs button{flex:1;position:relative;border:1px solid transparent;border-top:0;background:none;color:var(--muted);font:inherit;font-size:14px;font-weight:600;padding:9px 6px 10px;border-radius:0 0 12px 12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 .tabs button:hover{color:var(--ink)}
-.tabs button:focus,.tabs button:focus-visible{outline:none}
+.tabs button:focus{outline:none}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 .tabs button{-webkit-tap-highlight-color:transparent}
-.tabs button[aria-selected="true"]{background:var(--bg);color:var(--ink);border-color:var(--line);margin-top:-1px;padding-top:10px}
-.tabs button[aria-selected="true"]::before{content:"";position:absolute;top:0;inset-inline:0;height:1px;background:var(--bg)}
+.tabs button{flex:1 1 0;min-width:0;flex-direction:column;gap:3px;min-height:56px;padding:7px 2px 8px;border:0;border-radius:0;font-size:11.5px;font-weight:600}
+.tab-ic{position:relative;display:grid;place-items:center;width:52px;height:28px;border-radius:14px;transition:background .15s}
+.tab-ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tab-l{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tabs button[aria-selected="true"]{color:var(--accent)}
+.tabs button[aria-selected="true"] .tab-ic{background:color-mix(in oklab,var(--accent) 16%,transparent)}
+.tabs button[aria-selected="true"] .tab-ic svg{stroke-width:2.3}
 .tabs button[hidden]{display:none}
 .tabs[hidden]{display:none}
 .nextview{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px;padding-bottom:12px;max-width:760px;width:100%}
@@ -375,6 +388,16 @@ a.now-cal:hover{color:var(--ink);border-color:var(--muted)}
 .now-info .over{color:var(--a6)}
 .now-pick{font-size:22px}
 .now-card.offer{gap:14px;align-items:center}
+.dk-offer{display:flex;flex-direction:column;gap:8px;padding:16px 18px}
+.dk-offer-t{margin:0;font-size:19px;font-weight:600}
+.dk-offer-r{display:flex;align-items:center;gap:14px}
+/* "עכשיו" as a front card (the brother-in-law's review): a surface of its own, and when more are waiting, two edges peek out under it */
+.now-card.front{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:28px;padding:26px 20px 22px;box-shadow:0 14px 34px -22px rgba(0,0,0,.4)}
+.now-card.follow.front{background:color-mix(in oklab,var(--fu) 7%,var(--surface))}
+.now-card.stack{margin-bottom:14px}
+.now-card.stack::before,.now-card.stack::after{content:"";position:absolute;inset-inline:14px;bottom:-8px;height:20px;border:1px solid var(--line);border-top:0;border-radius:0 0 22px 22px;background:var(--surface);z-index:-1}
+.now-card.stack::after{inset-inline:28px;bottom:-15px;opacity:.7;z-index:-2}
+.now-scroll{isolation:isolate}
 .now-offer-cap{margin:0;font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 .now-offer-t{font-size:clamp(22px,5.5vw,30px)}
 .empty-st{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:28px 16px;color:var(--muted)}
@@ -771,8 +794,7 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 /* ---- Inbox + quick add ---- */
 .icon-btn{position:relative;width:38px;height:38px;padding:0;display:grid;place-items:center;border-radius:50%}
 .icon-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.tabs button[data-t=inbox]{gap:6px}
-.tab-n{font-size:11.5px;font-weight:700;min-width:18px;padding:0 5px;border-radius:9px;background:var(--surface);color:var(--muted);line-height:18px;text-align:center}
+.tab-n{position:absolute;top:-5px;inset-inline-start:calc(50% + 6px);font-size:10.5px;font-weight:700;min-width:17px;padding:0 4px;border-radius:9px;background:var(--accent);color:var(--surface);line-height:17px;text-align:center}
 .icon-add{width:38px;height:38px;padding:0;display:grid;place-items:center;border-radius:50%}
 .icon-qr{width:38px;height:38px;margin-inline-end:6px;padding:0;display:grid;place-items:center;place-content:center;border:0;background:none;border-radius:10px;color:var(--ink)}
 .icon-qr:hover{background:color-mix(in oklab,var(--ink) 6%,transparent)}
@@ -791,7 +813,7 @@ body.rv-running .icon-qr{visibility:hidden}
 .inboxview .step-add{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px 10px}
 .inboxview .inbox-box{flex:1;min-height:0;max-height:none;box-shadow:none;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:2px 2px 12px}
 .sheet-scrim{position:fixed;inset:0;z-index:24;background:color-mix(in oklab,var(--ink) 38%,transparent)}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:25;margin:0 auto;max-width:560px;background:var(--surface);color:var(--ink);border-radius:24px 24px 0 0;padding:0 16px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -12px 40px -12px rgba(0,0,0,.45);transition:transform .15s}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:25;margin:0 auto;max-width:560px;background:var(--raised); /* three layers: page, card, what floats above (the brother-in-law) */color:var(--ink);border-radius:24px 24px 0 0;padding:0 16px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -12px 40px -12px rgba(0,0,0,.45);transition:transform .15s}
 .sheet-handle{display:grid;place-items:center;height:26px;cursor:grab;touch-action:none}
 .sheet-handle span{width:40px;height:4px;border-radius:2px;background:var(--line)}
 .qa-note{margin:0;height:0;overflow:visible;position:relative;text-align:center;font-size:13px;color:var(--accent);font-weight:600;opacity:0;transition:opacity .15s}
@@ -904,7 +926,7 @@ a.tri-opt,a.due{text-decoration:none}
 .pop-redraw:hover{background:var(--bg)}
 .pop-redraw svg{width:20px;height:20px;fill:var(--a1)}
 .pop-scrim{position:fixed;inset:0;z-index:30;background:transparent}
-.pop{position:fixed;z-index:31;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 40px -12px rgba(0,0,0,.4);padding:6px;overflow:auto;min-width:0;max-width:calc(100vw - 16px)}
+.pop{position:fixed;z-index:31;background:var(--raised); /* three layers: page, card, what floats above (the brother-in-law) */color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 40px -12px rgba(0,0,0,.4);padding:6px;overflow:auto;min-width:0;max-width:calc(100vw - 16px)}
 .pop-row{display:flex;gap:4px;align-items:center;justify-content:center}
 .pop-ic{width:48px;height:44px;display:grid;place-items:center;border:0;background:none;border-radius:12px;color:var(--ink);cursor:pointer}
 .sure{color:var(--i-red)!important;border-color:var(--i-red)!important}
@@ -1528,6 +1550,8 @@ body.desk2 .inboxview{max-width:var(--dk-w);margin:0}
 .dk-pd{border:0;background:none;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;padding:0;border-bottom:1px dotted var(--line)}
 .dk-pd.over{color:#b3261e}
 .ks-wrap{display:flex;flex-direction:column;gap:4px}
+/* a phone: no field under 16px – Safari zooms into smaller ones (the brother-in-law's review) */
+@media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{font-size:16px!important}}
 /* the lists wing */
 .listsview{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;max-width:640px;width:100%;margin:0 auto;padding-bottom:12px}
 body.desk2 .listsview{max-width:var(--dk-w);margin:0}
@@ -1716,7 +1740,7 @@ body.desk2 .nf-btn{display:none}
       <button class="btn icon-add" id="addBtn" type="button" aria-label="הוספה מהירה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
   </header>
-  <main id="view" class="tiles"><div class="loading">טוען…</div></main>
+  <main id="view" class="tiles"><div class="loading" role="status" aria-label="טוען"><span class="sk-spin" aria-hidden="true"></span><span class="sk"><i></i><i></i><i></i></span></div></main>
   <nav class="tabs" id="tabs" aria-label="תצוגות">
     <button type="button" data-t="now" aria-selected="true">עכשיו</button>
     <button type="button" data-t="next" aria-selected="false">הפעולות הבאות</button>
@@ -2161,8 +2185,18 @@ function gridShape(n){
 /* ---------- Render ---------- */
 /* the bucket's tab on the phone counts what waits in it (Yoav, 7 Dec 2026) */
 function inboxTabCount(){ const b=$("#inboxBtn"); if (!b) return; const n=inboxItems().length, t="דלי"+(n?" "+n:""); if (b.dataset.n===String(n)) return; b.dataset.n=String(n);
-  b.replaceChildren(document.createTextNode("דלי")); if (n){ const c=document.createElement("span"); c.className="tab-n"; c.textContent=n>99?"99+":String(n); b.append(c); } b.setAttribute("aria-label",t); }
+  tabFill(b, n); b.setAttribute("aria-label",t); }
+/* loading failed (the brother-in-law's review): say so, and offer to try again – not an empty app */
+let loadErr=false;
+function paintLoadErr(){
+  const v=$("#view"); if (!v) return; v.className="load-errview"; v.removeAttribute("style");
+  const w=document.createElement("div"); w.className="load-err";
+  w.append(emptyState("undo", "לא הצלחתי לטעון את הנתונים", "ייתכן שהחיבור נפל. הנתונים עצמם שמורים."));
+  const b=document.createElement("button"); b.type="button"; b.className="btn"; b.textContent="לנסות שוב"; b.addEventListener("click", ()=>location.reload()); w.append(b);
+  v.replaceChildren(w);
+}
 function render(){
+  if (loadErr && !projLoaded){ paintLoadErr(); return; }
   if (rvScreen && !rvOn) rvScreen=null;
   if (rvScreen) tab="rv";
   if (mode === "starting") return;
@@ -2517,7 +2551,7 @@ function renderArea(view, a, list){
 
 
   const listEl=document.createElement("div"); listEl.className="projlist";
-  if (!list.length && !openActions(areaKey(a.id)).length){ const e=document.createElement("p"); e.className="emptyarea"; e.textContent="עוד אין כאן פרויקטים"; listEl.append(e); }
+  if (!list.length && !openActions(areaKey(a.id)).length){ const e=emptyState("grid", "עוד אין כאן פרויקטים", ""); e.style.gridColumn="1/-1"; listEl.append(e); }
   if (isDesk() && !rvOn && list.length){   // the computer: a column for each kind
     const cols=document.createElement("div"); cols.className="area-cols"; const kk=p=>["routine","list"].includes(kindOf(p)) ? kindOf(p) : "project";
     for (const [k,l] of [["project","פרויקטים"],["routine","שוטף"],["list","רשימות"]]){ const ps=list.filter(p=>kk(p)===k); if (!ps.length) continue;
@@ -2651,7 +2685,7 @@ function renderNext(view, areas, rows){
     const pl=placeNow();
     if (pl!=="all" && !nextPlaceOff){ areas=[...areas].sort((x,y)=>placeRank(pl,x.id)-placeRank(pl,y.id)); }
   }
-  if (!rows.length){ const e=document.createElement("p"); e.className="emptyarea"; e.textContent = !rvOn && nfActive() ? "אין פעולות הבאות שמתאימות לסינון" : "אין פעולות הבאות"; frag.append(e); }
+  if (!rows.length) frag.append(!rvOn && nfActive() ? emptyState("filter", "אין פעולות שמתאימות לסינון", "אפשר לנקות את הסינון למעלה.") : emptyState("checks", "אין פעולות הבאות", "כשממיינים את הדלי, הפעולות מגיעות לכאן."));
   const rank=new Map(rvOn ? [] : nextOrder.map((id,i)=>[id,i]));
   const byDue=(x,y)=>{ const a=minDue(x.a)||"9999", b=minDue(y.a)||"9999"; return a<b?-1:a>b?1:0; };
   for (const area of areas){
@@ -3358,7 +3392,7 @@ function renderNow(view, areas, rows){
       const acts=document.createElement("div"); acts.className="now-acts";
       const go=document.createElement("button"); go.type="button"; go.className="btn now-done"; go.textContent="לעשות את זה";
       go.addEventListener("click", ()=>{ const cur=focusNow(); saveFocus({main:sg.id, later:cur.later.filter(x=>x!==sg.id)}); });
-      const sw=document.createElement("button"); sw.type="button"; sw.className="ghost now-swap"; sw.textContent="משהו אחר"; sw.addEventListener("click", ()=>openPick("main"));
+      const sw=document.createElement("button"); sw.type="button"; sw.className="ghost now-swap"; sw.textContent="החלפה"; sw.addEventListener("click", ()=>openPick("main"));
       acts.append(go, sw); card.append(cap, t, acts);
     } else if (!lastRows.length && !focusNow().later.length){   // nothing at all to do: a calm empty state, not a button to nowhere
       card.append(emptyState(doneToday() ? "check" : "focus", doneToday() ? "סיימת הכל להיום" : "עדיין אין פעולות", doneToday() ? "מה שנשאר מופיע כשיגיע הזמן שלו." : "מה שכותבים בפלוס נכנס לדלי, וממנו – לכאן."));
@@ -3368,6 +3402,7 @@ function renderNow(view, areas, rows){
     }
   } else {
     const pl = mom ? {} : placeOf(a); card.style.setProperty("--c", `var(--${mom ? "a1" : (pl.area?.hue||"a8")})`);
+    card.classList.add("front"); if (f.later.length) card.classList.add("stack");   // a front card, with the rest as a small stack behind it
     if (!mom && isFollow(a)) card.classList.add("follow");
     { const art=artFrom(cleanArt(a.art), mom ? "other" : (pl.area?.id||"other"), nowArtBusy.has(aid)); art.classList.add("now-art");
       if (sample) longPress(art, ()=>!nowArtBusy.has(aid), x=>openRedraw(x, art.getBoundingClientRect(), w=>{ nowArtFailed.delete(aid); drawNowArt(aid,{redraw:true, want:w}); }, "now:"+aid,
@@ -3750,7 +3785,8 @@ function svgIcon(name){
 }
 /* opens a window (once) and moves the focus into it, so the keyboard does not stay on the page behind */
 function showDlg(d, focus=true){
-  if (!d.open){ if (sideOk(d)) sideShow(d); else { d.classList.remove("side"); try{ d.showModal(); }catch(e){ d.setAttribute("open",""); } } }
+  if (!d.open){ if (sideOk(d)) sideShow(d); else { d.classList.remove("side"); try{ d.showModal(); }catch(e){ d.setAttribute("open",""); }
+    if (d.id){ backAdd(d.id); if (!d.dataset.bk){ d.dataset.bk="1"; d.addEventListener("close", ()=>backDone(d.id)); } } } }
   if (focus) try{ document.activeElement?.blur(); d.focus({preventScroll:true}); }catch(e){}
 }
 /* A click on a dialog's backdrop closes it. A click that merely lands on the dialog because a popup inside it was
@@ -3767,14 +3803,30 @@ let pop=null;
 const popHost = () => [...document.querySelectorAll("dialog[open]")].pop() || document.body;   // popups must live inside an open modal, or they sit behind it
 /* a small floating menu next to what was pressed: a see-through scrim behind it closes it, so does Escape */
 function openPop(cls, x, rect){
-  closeMenu();
+  closeMenu(true); backAdd("pop");
   const scrim=document.createElement("div"); scrim.className="pop-scrim";
   scrim.addEventListener("pointerdown", e=>{ e.preventDefault(); closeMenu(); }); scrim.addEventListener("contextmenu", e=>e.preventDefault());
   const el=document.createElement("div"); el.className=cls; el.dir="rtl"; el.setAttribute("role","menu");
   const onKey=e=>{ if(e.key==="Escape") closeMenu(); }; document.addEventListener("keydown", onKey);
   popHost().append(scrim, el); pop={el, scrim, x, rect, onKey}; return el;
 }
-function closeMenu(){ if(pop){ pop.scrim.remove(); pop.el.remove(); document.removeEventListener("keydown", pop.onKey); pop=null; } }
+function closeMenu(swap){ if(pop){ pop.scrim.remove(); pop.el.remove(); document.removeEventListener("keydown", pop.onKey); pop=null; if (!swap) backDone("pop"); } }
+/* the keyboard's Enter key says what it does (the brother-in-law): "done" unless the field says otherwise */
+document.addEventListener("focusin", e=>{ const t=e.target; if (t && t.tagName==="INPUT" && !t.enterKeyHint && /^(text|search|)$/.test(t.getAttribute("type")||"")) t.enterKeyHint = "done"; }, true);
+/* "אחורה" closes what is open (the brother-in-law's review): a popup, the quick-add sheet or a window gets a step in the history of its own.
+   Closed by hand, its step goes too; the browser's back closes the top one. Inside a frame the history may be shared – every call is guarded. */
+const backOpen=new Set(); let backSkip=0, backInPop=false;
+function backAdd(k){ if (backOpen.has(k)) return; try{ history.pushState({asiti:k}, ""); backOpen.add(k); }catch(e){} }
+function backDone(k){ if (!backOpen.has(k)) return; backOpen.delete(k); if (backInPop) return; try{ if (history.state && history.state.asiti){ backSkip++; history.back(); } }catch(e){ backSkip=0; } }
+window.addEventListener("popstate", ()=>{
+  if (backSkip){ backSkip--; return; }
+  backInPop=true;
+  try{
+    if (pop && backOpen.has("pop")){ backOpen.delete("pop"); closeMenu(); }
+    else if (sheetOpen && backOpen.has("sheet")){ backOpen.delete("sheet"); closeSheet(); }
+    else { const d=[...document.querySelectorAll("dialog[open]")].reverse().find(x=>backOpen.has(x.id)); if (d){ backOpen.delete(d.id); d.close(); } }
+  } finally { backInPop=false; }
+});
 /* ---------- The on-screen keyboard: everything that opens with a text field keeps clear of it.
    Measured from the visual viewport when the page gets told; inside a frame that never shrinks, a phone gets a guess
    (the keyboard takes ~42% of the height) while a text field has the focus. ---------- */
@@ -5404,8 +5456,8 @@ function buildSheet(){
 /* the bucket of הלוכד (same drawing, the app's green), and the four tiles of the projects map for an item already sorted */
 const BUCKET_SVG=`<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="bkG" x1="8" x2="40" y1="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:color-mix(in oklab,var(--accent) 70%,white)"/><stop offset=".45" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:color-mix(in oklab,var(--accent) 62%,black)"/></linearGradient></defs><ellipse cx="24" cy="45.6" rx="12.5" ry="1.7" style="fill:rgba(0,0,0,.16)"/><path d="M9.5 19Q24-4 38.5 19" style="fill:none;stroke:color-mix(in oklab,var(--accent) 62%,black);stroke-width:2.2;stroke-linecap:round"/><path d="M8 20h32l-3.4 21.5Q36 44 33 44.2Q24 46.2 15 44.2Q12 44 11.4 41.5z" style="fill:url(#bkG)"/><path d="M13 24Q12.6 33 14 40" style="fill:none;stroke:rgba(255,255,255,.28);stroke-width:2.6;stroke-linecap:round"/><ellipse cx="24" cy="20" rx="16" ry="4.3" style="fill:color-mix(in oklab,var(--accent) 38%,white)"/><ellipse cx="24" cy="20.4" rx="13.6" ry="3.1" style="fill:color-mix(in oklab,var(--accent) 38%,black)"/></svg>`;
 const TILES_SVG=`<svg viewBox="0 0 48 48" aria-hidden="true"><ellipse cx="24" cy="45.6" rx="12.5" ry="1.7" style="fill:rgba(0,0,0,.16)"/><rect x="9" y="15" width="14" height="13.5" rx="3.2" style="fill:var(--a1)"/><rect x="25" y="15" width="14" height="13.5" rx="3.2" style="fill:var(--a2)"/><rect x="9" y="30.5" width="14" height="13.5" rx="3.2" style="fill:var(--a3)"/><rect x="25" y="30.5" width="14" height="13.5" rx="3.2" style="fill:var(--a4)"/></svg>`;
-function openSheet(){ if(sheetOpen) return; sheetOpen=true; sheetSort=SORT0(); buildSheet(); sheetScrim.hidden=false; sheetEl.hidden=false; positionSheet(); setTimeout(()=>$("#qaText")?.focus(),40); }
-function closeSheet(updateHash){ if(!sheetOpen) return; sheetOpen=false; sheetScrim.hidden=true; sheetEl.hidden=true; sheetEl.replaceChildren(); sheetEl.style.transform=""; closeMenu(); if(updateHash!==false && location.hash==="#quick-add") location.hash=""; }
+function openSheet(){ if(sheetOpen) return; sheetOpen=true; if (location.hash!=="#quick-add") backAdd("sheet"); sheetSort=SORT0(); buildSheet(); sheetScrim.hidden=false; sheetEl.hidden=false; positionSheet(); setTimeout(()=>$("#qaText")?.focus(),40); }
+function closeSheet(updateHash){ if(!sheetOpen) return; sheetOpen=false; backDone("sheet"); sheetScrim.hidden=true; sheetEl.hidden=true; sheetEl.replaceChildren(); sheetEl.style.transform=""; closeMenu(); if(updateHash!==false && location.hash==="#quick-add") location.hash=""; }
 
 /* ---------- Sorting: one panel, the same in quick add and for a bucket item ----------
    area, what it is, where to (a new project: its first action, or "parked with someone else"), and the dates.
@@ -5735,7 +5787,13 @@ sheetScrim.addEventListener("pointerdown", e=>{ e.preventDefault(); closeSheet()
 document.addEventListener("keydown", e=>{ if(e.key==="Escape" && sheetOpen && !pop) closeSheet(); });
 
 /* inbox window */
-$("#inboxBtn").textContent="דלי";
+/* the bottom bar as a phone's bar (the brother-in-law's review): an icon over a label, equal widths, the current one in colour with a pill behind its icon */
+const TAB_ICO={now:["focus","עכשיו"], next:["checks","הבאות","הפעולות הבאות"], inbox:["tray","דלי"], map:["grid","פרויקטים"], lists:["list","רשימות"]};
+function tabFill(b, n){ const [ic,l,full]=TAB_ICO[b.dataset.t]||[]; if (!ic) return; if (full && b.dataset.t!=="inbox") b.setAttribute("aria-label", full);
+  const i=document.createElement("span"); i.className="tab-ic"; i.append(svgIcon(ic));
+  if (n){ const c=document.createElement("span"); c.className="tab-n"; c.textContent=n>99?"99+":String(n); i.append(c); }
+  b.replaceChildren(i, Object.assign(document.createElement("span"),{className:"tab-l", textContent:l})); }
+for (const b of document.querySelectorAll("#tabs button")) tabFill(b, 0);
 /* Rebuilding a window's content must not throw the reader back to the top: keep the scroll position,
    or stay at the bottom when that is where they were (an item was just added or removed there). */
 function swapKeepingScroll(host, boxSel, nodes, fresh){
@@ -5756,7 +5814,7 @@ function renderInbox(force){
   const box=document.createElement("div"); box.className="inbox-box";
 
   const list=document.createElement("div"); list.className="inbox-list";
-  if (!items.length){ const p=document.createElement("p"); p.className="inbox-empty"; p.textContent="הדלי ריק"; list.append(p); }
+  if (!items.length) list.append(emptyState("tray", "הדלי ריק", "כל מה שנכנס – בפלוס, בלוכד או בהדבקה – מחכה כאן למיון."));
   if (bkSel) bkSel=new Set([...bkSel].filter(i=>items.some(a=>a.id===i)));
   if (items.length>1){ const tl=document.createElement("div"); tl.className="bk-tools";
     const sb=document.createElement("button"); sb.type="button"; sb.className="quiet-link"; sb.textContent=bkSel?"ביטול בחירה":"בחירה של כמה"; sb.addEventListener("click", ()=>{ bkSel=bkSel?null:new Set(); renderInbox(); });
@@ -9526,7 +9584,7 @@ async function boot(){
     gotP=true; projLoaded=true; clearTimeout(timer); statusNote="";
     projects = new Map(snap.docs.map(d=>[d.id, d.data()]));
     mode="ready"; readRoute(); render(); renderDialog(); legacyCleanup();
-  }, err=>{ clearTimeout(timer); console.warn(err); mode="ready"; status("אין גישה לרשימה הזו"); });
+  }, err=>{ clearTimeout(timer); console.warn(err); mode="ready"; loadErr=true; status("אין גישה לרשימה הזו"); render(); });
   col("settings").onSnapshot(snap=>{
     const d=snap.docs.find(x=>x.id==="funnel"); funnelSheet=(d&&d.data().sheetId)||"";
     const t=snap.docs.find(x=>x.id==="todoist"); todoistSeen=new Set(Array.isArray(t&&t.data().seen)?t.data().seen.map(String):[]);
@@ -9888,7 +9946,7 @@ function renderDeskNext(view, areas, rows){
   rows=rows.filter(nfOk).filter(dkQOk);
   const pl=placeNow();
   if (pl!=="all" && !nextPlaceOff) areas=[...areas].sort((x,y)=>placeRank(pl,x.id)-placeRank(pl,y.id));
-  if (!rows.length) frag.append(dkEl("p","dk-empty", nfActive() || dkQ.trim() ? "אין פעולות הבאות שמתאימות" : "אין פעולות הבאות"));
+  if (!rows.length) frag.append(nfActive() || dkQ.trim() ? emptyState("filter", "אין פעולות שמתאימות", "") : emptyState("checks", "אין פעולות הבאות", "כשממיינים את הדלי, הפעולות מגיעות לכאן."));
   const rank=new Map(nextOrder.map((id,i)=>[id,i]));
   const byDue=(x,y)=>{ const a=minDue(x.a)||"9999", b=minDue(y.a)||"9999"; return a<b?-1:a>b?1:0; };
   const ord=(x,y)=>{ const a=rank.get(x.a.id), b=rank.get(y.a.id); if (a!=null || b!=null) return a==null ? 1 : b==null ? -1 : a-b; return byDue(x,y); };
@@ -10160,7 +10218,14 @@ function renderDeskToday(view){
   }
   const fx=dkEl("section","dk-focus");
   const aid=f.main, a=aid ? itemOf(aid) : null;
-  if (!a){
+  const sg = !a && !focus.idle ? nowProposal() : null;
+  if (sg){   // the next one is offered, not an empty screen (Yoav, day 2)
+    const pl=placeOf(sg); fx.style.setProperty("--c",`var(--${pl.area?.hue||"a8"})`); fx.classList.add("dk-offer");
+    fx.append(dkEl("p","now-offer-cap","הבאה בתור"));
+    const t=pfxFill(dkEl("p","dk-offer-t"), pl.name, sg.text, ()=>openProject(pl.pid)); fx.append(t);
+    const r=dkEl("div","dk-offer-r"); const go=dkEl("button","btn","לעשות את זה"); go.addEventListener("click", ()=>{ const cur=focusNow(); saveFocus({main:sg.id, later:cur.later.filter(x=>x!==sg.id)}); });
+    const sw=dkEl("button","quiet-link","החלפה"); sw.addEventListener("click", ()=>openPick("main")); r.append(go, sw); fx.append(r);
+  } else if (!a){
     const b=dkEl("button","dk-pick","מה עושים עכשיו? לבחור פעולה"); b.addEventListener("click", ()=>openPick("main")); fx.append(b);
   } else if (isMoment(aid)) fx.append(dkMomentRow(aid, a, true));
   else {
@@ -10271,7 +10336,7 @@ function renderDeskWaiting(view){
     for (const a of g.list.sort((x,y)=>fd(x)<fd(y)?-1:1)){ const pl=placeOf(a); s.append(dkRow(a, {pname:pl.name, pid:pl.pid, hue:pl.area?.hue})); }
     frag.append(s);
   }
-  if (!its.length) frag.append(dkEl("p","dk-empty","אין כרגע דברים שממתינים למישהו"));
+  if (!its.length) frag.append(emptyState("eye", "אין כרגע דברים שממתינים למישהו", "פריט שמסמנים \"ממתין\" מופיע כאן עד יום הבדיקה."));
   view.replaceChildren(frag);
 }
 
