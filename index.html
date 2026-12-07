@@ -231,12 +231,26 @@ dialog:focus{outline:none}
 .tabs{display:flex;gap:3px;flex:none;align-self:stretch;margin:-6px -16px -18px;padding:0 16px env(safe-area-inset-bottom,0px);border-top:1px solid var(--line);background:color-mix(in oklab,var(--ink) 6%,var(--bg))}
 .tabs button{flex:1;position:relative;border:1px solid transparent;border-top:0;background:none;color:var(--muted);font:inherit;font-size:14px;font-weight:600;padding:9px 6px 10px;border-radius:0 0 12px 12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 .tabs button:hover{color:var(--ink)}
-.tabs button:focus,.tabs button:focus-visible{outline:none}
+.tabs button:focus:not(:focus-visible){outline:none}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:10px}
 .tabs button{-webkit-tap-highlight-color:transparent}
 .tabs button[aria-selected="true"]{background:var(--bg);color:var(--ink);border-color:var(--line);margin-top:-1px;padding-top:10px}
 .tabs button[aria-selected="true"]::before{content:"";position:absolute;top:0;inset-inline:0;height:1px;background:var(--bg)}
 .tabs button[hidden]{display:none}
 .tabs[hidden]{display:none}
+/* the bottom bar as a phone's navigation (UX feedback, 7 Dec 2026): an icon over a label, equal widths, ≥44px to tap; the current one in the accent colour */
+.tabs.nav-ic{gap:0;padding-inline:4px}
+.tabs.nav-ic button{flex:1 1 0;min-width:0;flex-direction:column;gap:2px;font-size:11.5px;padding:7px 0 8px;min-height:52px;border:0;border-radius:0;margin:0}
+.tabs.nav-ic button[aria-selected="true"]{background:none;color:var(--accent);margin-top:0;padding-top:7px}
+.tabs.nav-ic button[aria-selected="true"]::before{content:"";position:absolute;top:0;inset-inline:22%;height:3px;border-radius:0 0 3px 3px;background:var(--accent)}
+.tabs.nav-ic .tab-ic{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tabs.nav-ic button[aria-selected="true"] .tab-ic{stroke-width:2.2}
+.tabs.nav-ic .tab-l{max-width:100%;letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs.nav-ic .tab-n{position:absolute;top:4px;inset-inline-start:calc(50% + 6px);font-size:10.5px;min-width:16px;line-height:16px;padding:0 4px;background:var(--accent);color:var(--accent-ink)}
+@media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),textarea,select{font-size:max(16px,1em)}}   /* no zoom into a field on an iPhone */
+.loading::before{content:"";width:22px;height:22px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite;margin-bottom:8px}
+.loading{grid-auto-flow:row;align-content:center;gap:4px}
+@keyframes spin{to{transform:rotate(360deg)}}
 .nextview{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px;padding-bottom:12px;max-width:760px;width:100%}
 .agroup{display:flex;flex-direction:column;gap:6px}
 .agroup h2{display:flex;align-items:center;gap:8px;margin:16px 2px 2px;font-family:var(--display);font-weight:500;font-size:16px}
@@ -1377,8 +1391,6 @@ body.desk .step.bucket:hover .rm-s,body.desk .step.bucket:hover .bk-ok,body.desk
 .tour-go:hover{border-color:var(--accent)}
 .tour-go svg{width:26px;height:22px;fill:currentColor}
 /* ---------- אגף הרשימות (7 Dec 2026): the fifth tab, and the list mark on a linked action ---------- */
-.tabs button{padding-inline:3px}
-@media (max-width:420px){.tabs button{font-size:13px}}
 .list-chip{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:999px;padding:1px 8px 1px 7px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;line-height:20px;vertical-align:middle}
 .list-chip svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .list-chip:hover{color:var(--ink);border-color:color-mix(in oklab,var(--ink) 25%,var(--line))}
@@ -2165,9 +2177,14 @@ function gridShape(n){
 }
 
 /* ---------- Render ---------- */
+/* the tabs: an icon over a label (UX feedback, 7 Dec 2026) */
+const TAB_IC={now:"focus", next:"checks", inbox:"tray", map:"grid", lists:"list"};
+const tabFace=(k, label)=>{ const ic=svgIcon(TAB_IC[k]); ic.classList.add("tab-ic"); const l=document.createElement("span"); l.className="tab-l"; l.textContent=label; return [ic, l]; };
+function tabIcons(){ const tb=$("#tabs"); if (!tb || tb.classList.contains("nav-ic")) return; tb.classList.add("nav-ic");
+  for (const b of tb.querySelectorAll("button")){ if (b.id==="inboxBtn") continue; const k=b.dataset.t; if (TAB_IC[k]) b.replaceChildren(...tabFace(k, b.textContent.trim())); } }
 /* the bucket's tab on the phone counts what waits in it (Yoav, 7 Dec 2026) */
 function inboxTabCount(){ const b=$("#inboxBtn"); if (!b) return; const n=inboxItems().length, t="דלי"+(n?" "+n:""); if (b.dataset.n===String(n)) return; b.dataset.n=String(n);
-  b.replaceChildren(document.createTextNode("דלי")); if (n){ const c=document.createElement("span"); c.className="tab-n"; c.textContent=n>99?"99+":String(n); b.append(c); } b.setAttribute("aria-label",t); }
+  b.replaceChildren(...tabFace("inbox","דלי")); if (n){ const c=document.createElement("span"); c.className="tab-n"; c.textContent=n>99?"99+":String(n); b.append(c); } b.setAttribute("aria-label",t); }
 function render(){
   if (rvScreen && !rvOn) rvScreen=null;
   if (rvScreen) tab="rv";
@@ -10625,6 +10642,9 @@ function tourOffer(view){
   if (!s.auto && !s.step && !s.seen && loaded && !actions.size){ tourSave({auto:Date.now()}); setTimeout(()=>{ if (!tourOn && !rvOn && !projects.size && !actions.size) openTour(); }, 600); }
 }
 
+tabIcons();
+/* the phone keyboard's Enter key says what it does (UX feedback, 7 Dec 2026): "done" in a one-line field of a form, unless the field says otherwise */
+document.addEventListener("focusin", e=>{ const el=e.target; if (el && el.tagName==="INPUT" && !el.hasAttribute("enterkeyhint") && /^(text|search|)$/.test(el.getAttribute("type")||"")) el.setAttribute("enterkeyhint", el.closest("form") ? "done" : "enter"); });
 boot();
 </script>
 
