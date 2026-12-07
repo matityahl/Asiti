@@ -2899,6 +2899,7 @@ undoBtn.addEventListener("click", async ()=>{
     else if (st.kind==="toProject"){ for (const x of actionsOf(st.id)) await store.deleteAction(x.id); if (projects.has(st.id)) await store.deleteProject(st.id); await store.setAction(st.act.id, st.act.data); }
     else if (st.kind==="part"){ await store.updateProject(st.pid, {parts:st.parts}); for (const i of st.acts) if (actions.get(i)) await store.updateAction(i, {part:st.part}); }
     else if (st.kind==="toIdea"){ if (!projects.has(st.id)) await store.setProject(st.id, st.data); for (const x of st.acts) await store.setAction(x.id, x.data); if (actions.get(st.idea)) await store.deleteAction(st.idea); }
+    else if (st.kind==="shotList"){ for (const i of st.added) if (actions.get(i)) await store.deleteAction(i); await store.setAction(st.shot.id, st.shot.data); if (st.list && projects.has(st.list) && !actionsOf(st.list).length) await store.deleteProject(st.list); }
     else if (st.kind==="focus"){ await saveFocus({main:st.main, later:st.later}); }
     else if (st.kind==="moment" && momentOf(st.id)){ const cur=focusNow(); await saveMoments(moments.map(m=>m.id===st.id ? {...m, subs:st.subs} : m)); await saveFocus({main:st.id, later:[cur.main, ...cur.later].filter(i=>i && i!==st.id)}); }
   }catch(e){ report(e); }
@@ -8150,15 +8151,48 @@ async function readShot(id, blob){
     const lim=await sample.limits?.().catch(()=>null);
     if (lim && !lim.images) return;
     if (!blob){ const r=await fetch(shotUrl(a)); if (!r.ok) return; blob=await r.blob(); }
-    const prompt=`This is a screenshot from a phone, thrown into the inbox of a personal GTD app. Write 2 to 6 words, in Hebrew unless the screenshot's main text is in another language, saying what it is about or what is worth remembering from it (e.g. "מתכון לעוגת תפוזים", "כתובת של המוסך", "הרצאה על באך ביום ה׳"). Reply with the words only, no quotes or punctuation at the end.`;
+    const lists=projectList().filter(p=>kindOf(p)==="list").slice(0,60).map(p=>`${p.id}: ${p.name}`).join("\n");
+    const prompt=`This is a screenshot from a phone, thrown into the inbox of a personal GTD app (Hebrew).
+1. "title": 2 to 6 words, in Hebrew unless the screenshot's main text is in another language, saying what it is about or what is worth remembering from it (e.g. "מתכון לעוגת תפוזים", "כתובת של המוסך", "רשימת פירות מאשתי").
+2. "items": ONLY if the screenshot is mainly a list of separate things to buy, bring or get (a shopping list in a chat message, a list of supplies), each thing as a short Hebrew list item, with its amount if given ("2 קילו תפוחים", "אבוקדו"). Otherwise [].
+3. When there are items, the list they belong in: "list" = one id from the user's lists below, or null when none fits; then "newList" = a short name for a new list (e.g. "קניות").
+The user's lists:
+${lists||"(none)"}
+Reply with JSON only: {"title":"...","items":["..."],"list":"<id>"|null,"newList":"..."|null}`;
     const r=await sample(prompt,{images:[blob], modelTier:"quick", cache:false});
-    const words=String(r&&r.text||"").replace(/["״׳'`*]+/g,"").replace(/\s+/g," ").trim().slice(0,80);
+    const raw=String(r&&r.text||""); let j=null;
+    try{ const m=raw.match(/\{[\s\S]*\}/); j=m ? JSON.parse(m[0]) : null; }catch(e){}
+    const words=String(j ? j.title||"" : raw).replace(/["״׳'`*]+/g,"").replace(/\s+/g," ").trim().slice(0,80);
     const cur=actions.get(id); if (!cur) return;
     const patch={shotRead:true};
     if (words && (!cur.text || cur.text===SHOT_TEXT)) patch.text=words;
     await store.updateAction(id,patch);
+    if (j) await shotToList(id, j);
   }catch(e){ console.warn(e); cqHold(e, "shot", id, "צילום מסך בדלי"); }
   finally{ shotReading.delete(id); }
+}
+/* A screenshot that is a list of things to get (8 Dec 2026, מתיתיה: a WhatsApp message with fruit to buy):
+   each thing goes into the list as its own item, at once, and the screenshot moves into that list as reference material ("חומר עזר").
+   An item already open in the list is not added twice. Undo puts it all back. */
+async function shotToList(id, j){
+  const a=actions.get(id); if (!a || !isInbox(a) || a.done) return;   // sorted meanwhile: that is the answer
+  if (triageDlg.open && tri && tri.id===id) return;   // open in the sort card: left to the hand
+  let items=(Array.isArray(j.items)?j.items:[]).map(x=>String(x||"").replace(/["״`*]+/g,"").replace(/^\s*(?:[-–•·*]+|\d+[.)])\s*/,"").replace(/\s+/g," ").trim().slice(0,140)).filter(Boolean);
+  items=items.filter((x,i)=>items.findIndex(y=>sameText(x,y))===i).slice(0,40);
+  if (items.length<2) return;
+  let dest = j.list && projects.has(j.list) && kindOf(projects.get(j.list))==="list" ? j.list : null, made=false;
+  if (!dest){ const nm=String(j.newList||"").replace(/["״]+/g,"").trim().slice(0,60) || "קניות";
+    dest=projectList().find(p=>kindOf(p)==="list" && sameText(p.name, nm))?.id || null;
+    if (!dest){ dest=await addProject(nm, null, "list"); made=!!dest; } }
+  if (!dest) return;
+  const before={...a}, added=[];
+  for (const t of items){ if (findDup(t, dest)) continue; const nid=await Actions.add(dest, t); await store.updateAction(nid, {fromShot:id, createdAt:Date.now()+added.length}); added.push(nid); }
+  const now=actions.get(id) || a;
+  await store.updateAction(id, {projects:[dest], ord:{[dest]:nextOrd(dest)}, inbox:false, ref:true, teach:null, shotList:{n:added.length, of:items.length}});
+  setUndo({kind:"shotList", shot:{id, data:{...before, text:now.text, shotRead:true}}, added, list:made?dest:null});
+  const nm=projects.get(dest)?.name||"";
+  toast(added.length ? `${added.length} פריטים מהצילום נוספו ל״${nm}״` : `כל הפריטים מהצילום כבר ב״${nm}״`);
+  render();
 }
 const sheetFail = e => {
   const c=e&&e.code;
