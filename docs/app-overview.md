@@ -6,6 +6,11 @@
 
 > **הערת המאגר (6 בדצמבר 2026):** המסמך הזה מתאר את המצב עד 3 בדצמבר, 19:50. מה שנוסף אחר כך – ב־`docs/pending.md` ובמסמכי הסבבים. הפניות לנתיב `claude/…` = מסמכי הפרויקט ב־claude.ai; מה שהועתק למאגר נמצא ב־`docs/` באותו שם. הגרסה החיה של הארטיפקט ביום ההעברה: `1796566471-142c`.
 
+## מה נוסף מאז (מעודכן לסבב שכבה 1)
+- **גרסת המחשב (מעטפת v2):** `desk2()`, `body.desk2`, הסרגל `#deskNav` (`renderDeskNav`), שורות `.dr` (`dkRow`, `dkCard`, `dkWherePicker`), `renderDeskNext`, דף פרויקט `#p:<id>` (`dkPid`, `renderDeskProject`), הדלי (`dkBucketRow`, `dkBucketCard`, `dkAccept`, `dkSaveSort`), מקשים `dkKey`. בזמן סקירה – התצוגה הישנה. פירוט: `docs/round-desk2.md`, התוכנית: `docs/desktop-v2.md`. הקוד בבלוק "The computer, v2" לפני `boot();`, ה־CSS בבלוק "the computer, v2" בסוף הסגנון הראשי.
+- **שם הפרויקט לפני הפעולה:** `pfxFill`; `stepRow(..., {proj})`.
+- **סיור בשיטה:** `TOUR`, `openTour`, `tourGo`, `tourClose`, `tourOffer`, `#tourLayer` (localStorage `gtd-tour`).
+
 ## שמות
 - **"הלוכד"** = אפליקציית האנדרואיד שמותקנת בטלפון ללכידה (Kotlin, `app.funnel`; פעם "החלונית").
 - **"עשיתי"** = הדף (הארטיפקט). הלוכד גם פותח אותו בחלון משלו (`WebActivity`).
