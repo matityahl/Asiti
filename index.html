@@ -3059,6 +3059,7 @@ undoBtn.addEventListener("click", async ()=>{
     if (st.kind==="action"){ if (actions.get(st.id)) await store.updateAction(st.id, {done:false, doneAt:null}); }
     else if (st.kind==="restore"){ if (st.data) await store.setAction(st.id, st.data); }
     else if (st.kind==="many"){ for (const x of st.list) await store.setAction(x.id, x.data); }
+    else if (st.kind==="cl"){ for (const x of st.list){ const nx=actions.get(x.id)?.recurNext; if (nx && nx!==x.data.recurNext && actions.has(nx)) await store.deleteAction(nx); await store.setAction(x.id, x.data); } }
     else if (st.kind==="project"){ if (!projects.has(st.id)) await store.setProject(st.id, st.data); for (const x of st.acts) await store.setAction(x.id, x.data); }
     else if (st.kind==="fields"){ if (actions.get(st.id)) await store.updateAction(st.id, st.data); }
     else if (st.kind==="toProject"){ for (const x of actionsOf(st.id)) await store.deleteAction(x.id); if (projects.has(st.id)) await store.deleteProject(st.id); await store.setAction(st.act.id, st.act.data); }
@@ -7030,6 +7031,75 @@ function teachBucketLater(){
     if (want.length){ await teachMany(want); renderInbox(); } }, 1500);
 }
 
+/* ---------- "טפל לי בדלי" (8 Dec 2026, מתיתיה: "הסקיל מחליט, האפליקציה מבצעת").
+   The skill talks it over with מתיתיה in a Claude conversation (voice too) and he approves there – there only. Then the skill writes
+   one note on each approved item, cl = {ok:true, do, at, say, …}, and touches nothing else. Here every approved note is carried out
+   by the app's own functions: a finished repeat gets its next time, a sort teaches the student, all of it can be undone, and a change
+   in the data's shape does not break the skill. One line says what was done.
+   do: "done" · "delete" · "sort" (a bucket item; the teacher's shape: kind, dest, area, person|newPerson, date{d,t}, recur, show,
+   newProject, tags, text) · "edit" (text, note – added below the note, date{d,t}|null, dest, tags – added, wait: a name). ---------- */
+const CL_DO=["done","delete","sort","edit"];
+let clBusy=false, clAgain=false, clT=null;
+const clSoon = () => { clearTimeout(clT); clT=setTimeout(()=>clRun().catch(e=>console.warn("cl", e)), 900); };
+const clPending = () => [...actions.entries()].filter(([,a])=>a && a.cl && a.cl.ok===true && CL_DO.includes(a.cl.do)).map(([id])=>id);
+async function clRun(){
+  if (userBase || !["ready","local"].includes(mode) || (db && !(actionsReady && projLoaded && settingsReady))) return;   // the owner's own data only, once it has all come
+  if (clBusy){ clAgain=true; return; }
+  const ids=clPending(); if (!ids.length) return;
+  clBusy=true;
+  const n={done:0, delete:0, sort:0, edit:0}, list=[], left=[];
+  try{
+    ids.sort((x,y)=>((actions.get(x).cl.at||0)-(actions.get(y).cl.at||0)));
+    for (const id of ids){
+      const a=actions.get(id); if (!a || !a.cl || a.cl.ok!==true) continue;
+      const c=a.cl, data={...a}; delete data.cl;
+      await store.updateAction(id, {cl:null, noPP:true});   // claimed first: a second open device, or a repeat's next copy, does not see it again
+      let r=null;
+      try{ r=await clDo(id, c); }catch(e){ console.warn("cl", e); }
+      if (r){ n[c.do]++; if (r.undo!==false) list.push({id, data}); }
+      else left.push(c);
+    }
+  } finally { clBusy=false; }
+  const said=[n.done&&"סגרתי "+n.done, n.sort&&"מיינתי "+n.sort, n.edit&&"עדכנתי "+n.edit, n.delete&&"מחקתי "+n.delete].filter(Boolean);
+  if (said.length || left.length){
+    toast("Claude: "+[said.join(", "), left.length===1 ? "אחד לא בוצע – נשאר כמו שהיה" : left.length ? left.length+" לא בוצעו – נשארו כמו שהיו" : ""].filter(Boolean).join(" · "));
+    if (list.length) setUndo({kind:"cl", list});
+  }
+  if (clAgain){ clAgain=false; clSoon(); }
+}
+async function clDo(id, c){
+  const a=actions.get(id); if (!a) return null;
+  if (c.do==="delete"){ await store.deleteAction(id); return {}; }
+  if (c.do==="done"){ if (!a.done) await Actions.complete(id); return {}; }
+  if (a.done) return null;
+  if (c.do==="sort"){
+    if (!a.inbox) return null;
+    const g=teachClean(c); if (!g || !g.kind || g.kind==="event") return null;
+    if (Array.isArray(c.tags)) g.tags=c.tags;
+    const t=String(c.text||"").trim().replace(/\s+/g," ") || a.text;
+    const S={...SORT0(), open:true}; S.dr=sgDr(a); sgApply(S, sgGuess(t)); sgTeachApply(S, g);
+    if (g.newSug && !sgDestOk(S.dest, S.kind) && ["action","follow","item"].includes(S.kind) && !S.person){ S.dest=null; S.newOn=true; S.newName=g.newSug; }
+    if (Array.isArray(c.tags)) S.tags=c.tags.map(x=>String(x).replace(/^#/,"").trim()).filter(Boolean).slice(0,6);
+    if (!sortComplete(S)){ await store.updateAction(id, {teach:{t:a.text, g, at:Date.now()}, noPP:true}); return null; }   // left with the suggestion on its card
+    await sortSave(S, t, id);
+    return S.kind==="project" ? {undo:false} : {};
+  }
+  // edit
+  const t=String(c.text||"").trim().replace(/\s+/g," ");
+  if (t && t!==a.text) await Actions.rename(id, t);
+  if (typeof c.note==="string" && c.note.trim()){ const old=String(actions.get(id)?.note||"").trim(); await store.updateAction(id, {note:(old ? old+"\n" : "")+c.note.trim(), noPP:true}); }
+  if ("date" in c){
+    const cur=actions.get(id);
+    if (c.date && DAY_RE.test(String(c.date.d||""))) await Actions.setDue(id, {due:{d:c.date.d, ...(/^\d\d:\d\d$/.test(String(c.date.t||"")) ? {t:c.date.t} : {})}, recur:cur.recur||null, show:cur.show||null});
+    else if (c.date===null && !cur.recur) await Actions.setDue(id, {due:null});
+  }
+  if (c.dest){ const k=actions.get(id)?.follow ? "follow" : "action"; if (sgDestOk(String(c.dest), k)) await Actions.setProjects(id, [String(c.dest)]); }
+  if (Array.isArray(c.tags) && c.tags.length){ const have=new Set(Array.isArray(actions.get(id)?.tags) ? actions.get(id).tags : []);
+    for (const x of c.tags){ const v=String(x).replace(/^#/,"").trim(); if (v) have.add(v); } await store.updateAction(id, {tags:[...have], noPP:true}); }
+  if (typeof c.wait==="string" && c.wait.trim()) await Actions.setFollow(id, c.wait.trim(), dueOf(actions.get(id))?.d || dayPlus(7));
+  return {};
+}
+
 /* ---------- Splitting what comes into the bucket (7 Dec 2026, מתיתיה: "תפרק את זה אוטומטית לפריטים נפרדים").
    Teacher and student, like the sorting: the student (local) splits at once on joining words ("וגם", "חוץ מזה", ",", "ו"+verb),
    with a learned weight for each join; Claude checks behind it and, if nothing was touched since, replaces its split.
@@ -10172,11 +10242,11 @@ async function boot(){
     const rs=snap.docs.find(x=>x.id==="reviewSkip"); if (rs){ const d=rs.data(); reviewSkip=Array.isArray(d.titles)?d.titles.map(String):[]; }
     applySettingDocs(k=>{ const x=snap.docs.find(d=>d.id===k); return x ? x.data() : null; });
     settingsReady=true;
-    renderInbox(); render(); maybeAutoImport();
+    renderInbox(); render(); maybeAutoImport(); clSoon();
   }, err=>console.warn(err));
   col("actions").onSnapshot(snap=>{
     actions = new ActMap(snap.docs.map(d=>[d.id, d.data()])); actionsReady=true;
-    render(); renderDialog(); legacyCleanup(); maybeAutoImport();
+    render(); renderDialog(); legacyCleanup(); maybeAutoImport(); clSoon();
   }, err=>console.warn(err));
   col("areas").onSnapshot(snap=>{
     storedAreas = snap.empty ? null : snap.docs.map(d=>({id:d.id, ...d.data()}));

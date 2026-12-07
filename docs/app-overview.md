@@ -28,6 +28,14 @@
 - יכולות: `sample` (עם `images:true`), `assets`, `user` (מ־6 בדצמבר – מי הבעלים), `mcp` (Todoist find-tasks – ייבוא אוטומטי בלבד; Google Sheets get_values / batch_clear_values / update_values / update_spreadsheet; Google Calendar list_events, ומ־4 בדצמבר גם create_event).
 - **הלוכד:** הריפו הפרטי **`matityahl/Games`**, ענף **`claude/gtd-project-manager-app-6isx6m`**, תיקייה `funnel/`. כל push ל־`funnel/android` בונה APK ב־Actions (release `funnel-latest`, `asiti.apk`; קישור הורדה: https://github.com/matityahl/Games/releases/download/funnel-latest/asiti.apk – ריפו פרטי, צריך להיות מחובר ל־GitHub). push: `git clone --depth 1 -b <ענף>`, `git -c push.negotiate=true push`. בדיקת בנייה: `gh run list -R matityahl/Games -b <ענף>`, שגיאות: `gh run view <id> --log-failed | grep " e: "`. אין Android SDK בסביבה – הבנייה ב־CI היא הבדיקה.
 
+## "טפל לי בדלי": הסקיל מחליט, האפליקציה מבצעת (8 בדצמבר)
+מתיתיה מנהל את הדלי בשיחה עם Claude החיצוני (הסקיל `handle-bucket`, גם בקול) ומאשר **רק שם**. הסקיל לא משנה שדות: כותב על כל פריט שאושר פתק `cl = {ok:true, at, say, do, …}`. הקוד – בבלוק "טפל לי בדלי", לפני "Splitting what comes into the bucket".
+- **`clRun`** (דרך `clSoon`, 0.9 שנ' אחרי כל תמונת actions/settings): רק לבעלים (`!userBase`), אחרי שכל הנתונים הגיעו. לכל פתק מאושר (`clPending`, לפי `at`): קודם מוחק את `cl` (שמכשיר שני או העותק של חוזרת לא יבצעו שוב), ואז `clDo`.
+- **`clDo`:** `done` → `Actions.complete` (חוזרת → `spawnRecurrence`); `delete` → `store.deleteAction`; `sort` (רק בדלי) → `teachClean(c)` (הצורה של המורה) → `S` כמו `sgFor` + `sgTeachApply`, `newProject` → `S.newOn`, `tags` → `S.tags`, ואז `sortSave` (המיון לומד). מיון לא שלם / `event` → `teach` נשמר על הפריט (ההצעה בכרטיס) והוא נשאר בדלי. `edit` → `text` (`Actions.rename`), `note` (נוסף מתחת), `date` (`Actions.setDue`, בחוזרת רק הזזה), `dest` (`Actions.setProjects`), `tags` (נוספות), `wait` (`Actions.setFollow`).
+- **הודעה אחת:** "Claude: סגרתי N, מיינתי N, עדכנתי N, מחקתי N · אחד לא בוצע…" + כפתור הביטול: `setUndo({kind:"cl", list})` – מחזיר כל פריט למצבו, ומוחק את העותק הבא של חוזרת שנסגרה (מיון לפרויקט חדש – בלי ביטול, כמו ב־`bkAccept`).
+- **הסקיל:** `docs/skills/handle-bucket/SKILL.md` (+ `handle-bucket.zip` להעלאה ב־claude.ai). הוא מקור הנוסח – מתיתיה מעלה אותו ידנית (הסקיל לא מסתנכרן מהמאגר).
+- **[הצעה – לאשר עם מתיתיה]:** `note` נוסף מתחת להערה (לא מחליף); פתק שלא בוצע נמחק (לא נשאר לנסות שוב); הודעה בלי פירוט של `say`.
+
 ## הלוכד (אנדרואיד, Kotlin + Compose, `app.funnel`)
 - `WebActivity`: האפליקציה הראשית (WebView). קיצורים: הוספה, הכתבה, צילום, הגדרות. **מיקום:** הרשאת מיקום רגילה; ב־onResume וכל ~5 דקות – `Place.check`.
 - **שלושה נתיבי הזנה:** הקלדה (`CaptureActivity`, עם "למיין עכשיו": `SortPanel`/`SortState`, הבחירות כ־JSON בעמודת `hint`; ניחוש מ־`Guess.kt` עם טבלת הלמידה, זיכרון `SortMemory` – ראו סבבים 18:25 ו־19:50); הכתבה (`DictateActivity`); צילום מסך (`ShotActivity`/`ShotService` – mediaProjection, שואל בכל צילום; `ShareActivity`).
