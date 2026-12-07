@@ -689,6 +689,7 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .stuck-tag{border:0;background:none;font:inherit;font-size:12px;color:var(--muted);padding:1px 2px;cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
 .st-box{display:flex;flex-direction:column;gap:8px;max-width:340px}
 .st-why{margin:0;font-size:13px;color:var(--muted)}
+.bk-pop{max-width:min(360px,calc(100vw - 32px))}.bk-row{display:flex;gap:10px;align-items:center;padding:4px 0;font-size:14px}.bk-row span{flex:1}.bk-pop .rv-warn{color:var(--danger,#c0392b)}
 .st-chips{display:flex;flex-wrap:wrap;gap:6px}
 .st-chips .dt-chip[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .st-sub{display:flex;flex-direction:column;gap:6px;border-inline-start:2px solid var(--line);padding-inline-start:10px}
@@ -2114,7 +2115,7 @@ const store = {
     if (db) await Promise.all(ch.map(([id,i,sub])=>col("projects").doc(id).update({order:i, sub})));
     else lsSave();
   },
-  async setAction(id,data){ data=dueNorm(data, data); actions.set(id,data); refreshActions(); if (db) await col("actions").doc(id).set(data); else lsSave(); },
+  async setAction(id,data){ data=dueNorm(data, data); actions.set(id,data); refreshActions(); if (db) await col("actions").doc(id).set(data); else lsSave(); tdSoon(data); },
   async updateAction(id,patch){
     const cur=actions.get(id); if(!cur) return; patch=dueNorm(cur, patch);
     // undo of a finished repeating action: the copy that was made for next time goes away
@@ -2132,8 +2133,15 @@ const store = {
     if (patch.done===true) patch={...patch, pp:0, rvx:null};
     actions.set(id,{...cur,...patch}); refreshActions(); if (db) await col("actions").doc(id).set(wholeDoc(cur, patch)); else lsSave();
     if (patch.done===true && !cur.done && recurObj(cur)) await spawnRecurrence(id, cur).catch(e=>console.warn(e));
+    tdSoon(actions.get(id)||cur);
   },
-  async deleteAction(id){ actions.delete(id); refreshActions(); if (db) await col("actions").doc(id).delete(); else lsSave(); },
+  async deleteAction(id){
+    // an item of a list synced with Todoist (8 Dec 2026): deleted here = gone there too, or the next sync brings it back
+    const a=actions.get(id);
+    if (a && a.todoistId && !a.done && !tdSyncDepth && tdSyncedAct(a)){
+      if (!mcpNs) return store.updateAction(id, {done:true, doneAt:Date.now()});   // no Todoist now: done, and the sync closes it there
+      await mcpNs.callTool("Todoist","complete-tasks",{ids:[a.todoistId]},{cache:false}).catch(e=>console.warn(e)); }
+    actions.delete(id); refreshActions(); if (db) await col("actions").doc(id).delete(); else lsSave(); },
   async deleteProject(id){
     await Promise.all(actionsOf(id).map(a=>Actions.removeFrom(a.id,id)));
     if (db) return col("projects").doc(id).delete();
@@ -4166,11 +4174,88 @@ const followParked = a => isFollow(a) && isHidden(a);
 const projWaiting = pid => nextAction(pid) ? null : (openActions(pid).find(followParked) || null);
 const waitingLabel = a => { const f=datesOf(a).find(e=>e.k==="follow"); return waitText(a.waiting)+(f ? " · "+entryLabel(f,a) : ""); };   // "later" (someday) actions never count as the next one
 
+/* ---------- The backup (8 Dec 2026, Matityahu: "גיבוי – תוסיף את זה"). Once a day, on the first load of the day (owner, db only),
+   before the old-shape cleanup writes anything: every project, action, area and setting as they came from the db, as one JSON text,
+   kept in the db itself (collection "backups": a doc per day, the text in parts) – the last BK_KEEP days; a copy of the latest goes to
+   the tab "גיבוי" of the catcher's sheet (off the artifact). Restoring a day: today's state is backed up first, then every collection is
+   put back exactly as it was that day (what was added since goes away). In the bird menu: "גיבוי". ---------- */
+const rawDocs = {projects:new Map(), actions:new Map(), areas:new Map(), settings:new Map()};
+const rawFresh = {};   // a snapshot the store confirmed (not a copy from an earlier visit, nor a collection too large to read whole)
+const rawKeep = (name, snap) => { rawDocs[name] = new Map(snap.docs.map(d=>[d.id, d.data()])); rawFresh[name] = !(snap.metadata && snap.metadata.fromCache); };
+const rawAllFresh = () => ["projects","actions","areas","settings"].every(k=>rawFresh[k]);
+const BK_KEEP=14, BK_PART=60000, BK_TAB="גיבוי";
+let bkIndex=[], bkRan=false, bkBusy=false;   // bkIndex: [{id, d, at, parts, n:{projects, actions}, why?}], newest first – the settings doc "backups"
+const bkIndexSet = v => { bkIndex = Array.isArray(v&&v.list) ? v.list.filter(x=>x && x.id && x.parts>0) : []; };
+async function bkGet(id){ const s=await col("backups").doc(id).get(); const d = s && typeof s.data==="function" ? s.data() : s; return d||null; }
+function bkJson(){ const o=m=>Object.fromEntries(m); return JSON.stringify({v:1, at:Date.now(), projects:o(rawDocs.projects), actions:o(rawDocs.actions), areas:o(rawDocs.areas), settings:o(new Map([...rawDocs.settings].filter(([k])=>k!=="backups")))}); }
+async function bkTake(why){
+  if (!db || userBase || bkBusy || !rawAllFresh()) return null; bkBusy=true;
+  try{
+    const txt=bkJson(), at=Date.now(), d=todayStr(), id=why ? d+"-"+why+"-"+at.toString(36) : d, parts=Math.max(1, Math.ceil(txt.length/BK_PART));
+    for (let i=0;i<parts;i++) await col("backups").doc(id+"~"+i).set({t:txt.slice(i*BK_PART, (i+1)*BK_PART)});
+    const e={id, d, at, parts, n:{projects:rawDocs.projects.size, actions:rawDocs.actions.size}, ...(why?{why}:{})};
+    let list=[e, ...bkIndex.filter(x=>x.id!==id)];
+    const daily=list.filter(x=>!x.why), extra=list.filter(x=>x.why);
+    const old=[...daily.slice(BK_KEEP), ...extra.slice(5)]; list=list.filter(x=>!old.includes(x));
+    await col("settings").doc("backups").set({list}); bkIndex=list;
+    for (const x of old) for (let i=0;i<x.parts;i++) await col("backups").doc(x.id+"~"+i).delete().catch(()=>{});
+    if (!why) bkSheet(txt, d).catch(e=>console.warn(e));
+    return e;
+  }catch(e){ console.warn(e); return null; } finally{ bkBusy=false; }
+}
+/* the copy off the artifact: the latest backup in the catcher's sheet, tab "גיבוי" (A1 = the day, A2… = the text in parts) */
+async function bkSheet(txt, d){
+  if (!mcpNs || !funnelSheet) return;
+  const rows=[[d+" · "+new Date().toTimeString().slice(0,5)]]; for (let i=0;i<txt.length;i+=45000) rows.push([txt.slice(i, i+45000)]);
+  await sheetTab(BK_TAB, async()=>{ await mcpNs.callTool(SHEETS,"batch_clear_values",{spreadsheetId:funnelSheet, ranges:[`${BK_TAB}!A1:A500`]});
+    await mcpNs.callTool(SHEETS,"update_values",{spreadsheetId:funnelSheet, range:`${BK_TAB}!A1:A${rows.length}`, values:rows}); });
+}
+/* once a day: everything loaded, and no backup from today yet */
+async function bkDaily(){
+  if (bkRan || !db || userBase || !projLoaded || !actionsReady || !settingsReady || !rawAllFresh()) return; bkRan=true;
+  if (bkIndex.some(x=>x.d===todayStr() && !x.why)) return;
+  await bkTake("");
+}
+async function bkRead(e){ let txt=""; for (let i=0;i<e.parts;i++){ const p=await bkGet(e.id+"~"+i); if (!p || typeof p.t!=="string") throw new Error("missing part"); txt+=p.t; } return JSON.parse(txt); }
+async function bkRestore(e){
+  const data=await bkRead(e);
+  const before=await bkTake("before-restore"); if (!before) throw new Error("no backup before restoring");
+  for (const name of ["areas","projects","actions","settings"]){
+    const want=data[name]||{}, now=rawDocs[name];
+    for (const id of now.keys()) if (!(id in want) && !(name==="settings" && id==="backups")) await col(name).doc(id).delete();
+    for (const [id,v] of Object.entries(want)) if (JSON.stringify(now.get(id))!==JSON.stringify(v)) await col(name).doc(id).set(v);
+  }
+  return before;
+}
+function bkDownload(txt, d){ try{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([txt],{type:"application/json"})); a.download="asiti-backup-"+d+".json"; document.body.append(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000); return true; }catch(e){ console.warn(e); return false; } }
+const bkWhen = x => { const t=new Date(x.at); return (x.d===todayStr() ? "היום" : fmtDue(x.d,null))+" "+pad2(t.getHours())+":"+pad2(t.getMinutes()); };
+function openBackups(anchor){
+  const b=anchor || document.getElementById("qrBtn"), br=b.getBoundingClientRect(), el=openPop("pop", br.left+br.width/2, br), box=document.createElement("div"); box.className="pop-confirm bk-pop";
+  let sure=null;
+  const paint=()=>{ box.textContent="";
+    const h=document.createElement("p"); h.className="st-why"; h.textContent="גיבוי אוטומטי פעם ביום, נשמרים "+BK_KEEP+" ימים אחרונים."+(funnelSheet ? " עותק של האחרון – בגיליון של הלוכד, בלשונית \""+BK_TAB+"\"." : ""); box.append(h);
+    if (!bkIndex.length){ const p=document.createElement("p"); p.textContent="עוד אין גיבוי."; box.append(p); }
+    for (const x of bkIndex){ const r=document.createElement("div"); r.className="bk-row";
+      const t=document.createElement("span"); t.textContent=bkWhen(x)+(x.why==="before-restore" ? " · לפני שחזור" : x.why==="manual" ? " · ידני" : "")+" · "+(x.n?.actions??"?")+" פריטים"; r.append(t);
+      const go=document.createElement("button"); go.type="button"; go.className="quiet-link"+(sure===x.id?" rv-warn":""); go.textContent = sure===x.id ? "בטוח? מה שנוסף מאז יימחק" : "לשחזר";
+      go.addEventListener("click", async()=>{ if (sure!==x.id){ sure=x.id; paint(); return; } go.disabled=true; go.textContent="משחזר…";
+        try{ const bf=await bkRestore(x); closeMenu(); toast("שוחזר המצב של "+bkWhen(x)+". המצב שהיה לפני כן נשמר כגיבוי ("+bkWhen(bf)+")."); }
+        catch(e){ console.warn(e); go.disabled=false; sure=null; paint(); toast("השחזור לא הצליח. שום דבר לא נמחק לפני שנשמר גיבוי."); } });
+      const dl=document.createElement("button"); dl.type="button"; dl.className="quiet-link"; dl.textContent="קובץ";
+      dl.addEventListener("click", async()=>{ try{ bkDownload(JSON.stringify(await bkRead(x)), x.d); }catch(e){ toast("לא הצלחתי לקרוא את הגיבוי הזה."); } });
+      r.append(go, dl); box.append(r); }
+    const now=document.createElement("button"); now.type="button"; now.className="ghost"; now.textContent="לגבות עכשיו";
+    now.addEventListener("click", async()=>{ now.disabled=true; const e=await bkTake("manual"); toast(e ? "נשמר גיבוי ("+bkWhen(e)+")" : "הגיבוי לא הצליח. נסו שוב בעוד רגע."); paint(); });
+    box.append(now); };
+  paint(); el.append(box); placeMenu();
+}
+
 /* ---------- Old shapes, once at load: a single `project`, leftover fields, and the dates of before 7 Dec 2026 (dates/hide) become today's shape.
    Earlier step-by-step migrations are in claude/archive.md and in git. ---------- */
 let legacyRan=false;
 async function legacyCleanup(){
-  if (legacyRan || !actionsReady) return; legacyRan=true;
+  if (legacyRan || !actionsReady || (db && (!projLoaded || !settingsReady || !rawAllFresh()))) return; legacyRan=true;
+  await bkDaily().catch(e=>console.warn(e));   // the day's backup before anything is rewritten
   for (const [id,a] of [...actions]){
     const patch={};
     if (!Array.isArray(a.projects)){ const pr=a.project?[a.project]:[]; Object.assign(patch, {projects:pr, ord:pr.length?{[pr[0]]:a.order??0}:{}, inbox:!pr.length}); }
@@ -4602,19 +4687,26 @@ async function tdSyncUnit(s, pids, placeFor, keyOf, labelFor, roleOf=()=>"tag", 
     if (!(t && t.recurring && copy)) T.delete(a.todoistId);                                              // a repeat there comes back on the next sync, with its next date
     if (copy && !(t && t.recurring)) for (const o of open) if (o.todoistId===a.todoistId){ o.todoistId=null; o.td=null; await store.updateAction(o.id, {todoistId:null, td:null}); }   // repeats only here: its next time is a new task there
     await store.updateAction(a.id, {todoistId:null, tdWas:a.todoistId}); }
+  const adopt=[];
   for (const a of open){
     if (!a.todoistId) continue;
     const t=T.get(a.todoistId);
+    // a task from elsewhere there (the inbox it was imported from) that never synced with this project: it moves into the project,
+    // it is not taken as done (8 Dec 2026: connecting "קניות" would have closed 7 open items that came from the Todoist inbox)
+    if (!t && !a.td){ adopt.push(a); continue; }
     if (!t){ await store.updateAction(a.id, {done:true, doneAt:stamp}); continue; }                 // done or deleted there
     const td=a.td||{}, tk=keyOf(t), cur=inPids(a), hk=labelFor ? labelFor(cur) : "";
     const tx=syncText(t.content), due=tdDue(t), dk=tdDueKey(due), patch={}, out={};
     let key=tk;
-    if (td.l!==undefined && normTxt(tk)!==normTxt(td.l)){ const to=placeFor(t); if (to && to!==cur) await Actions.setProjects(a.id, [...actionProjects(a).filter(c=>c!==cur), to]); }   // moved there
+    if (td.l!==undefined && normTxt(tk)!==normTxt(td.l)){ const to=placeFor(t); if (to && to!==cur) await Actions.setProjects(a.id, [...new Set([...actionProjects(a).filter(c=>c!==cur), to])]); }   // moved there (an item in two lists: not twice in one)
     else if (labelFor && normTxt(hk)!==normTxt(tk)){ out.labels=[...(t.labels||[]).filter(l=>normTxt(l)!==normTxt(tk)), ...(hk?[hk]:[])]; key=hk; }          // moved here
     let text=a.text;
-    if (td.x!==undefined && tx!==td.x){ patch.text=tx; text=tx; } else if (td.x!==undefined && a.text!==td.x){ out.content=a.text; }
+    if (td.x!==undefined && tx!==td.x){ patch.text=tx; text=tx; } else if (td.x!==undefined ? a.text!==td.x : a.text!==tx){ out.content=a.text; }   // the first time: the name here wins
     let dkey=tdDueKey(dueOf(a));
     if (td.d!==undefined && dk!==td.d){ patch.due=due; dkey=dk; } else if (td.d!==undefined && dkey!==td.d && !a.recur){ out.dueString=dkey||"remove"; }
+    else if (td.d===undefined && dkey!==dk){ if (!dkey){ patch.due=due; dkey=dk; } else if (!a.recur) out.dueString=dkey; }   // the first time: a date here wins; no date here takes the one there
+    // 8 Dec 2026: without these two, the first sync wrote the name/date here as "last synced" while Todoist kept its own,
+    // and the second sync took Todoist's as a change there – a name or a date edited here went back
     // the labels that are tags here: added or taken off there → the same here; "ממתין" there ↔ waiting here
     const o=tdOther(t, tk, roleOf), mine=Array.isArray(a.tags)?a.tags:[], N=x=>normTxt(x);
     let tg=mine;
@@ -4624,12 +4716,18 @@ async function tdSyncUnit(s, pids, placeFor, keyOf, labelFor, roleOf=()=>"tag", 
     if (tg.length!==mine.length || tg.some((x,i)=>x!==mine[i])) patch.tags=tg.slice(0,8);
     if (td.w!==undefined && o.w!==td.w) patch.follow=o.w;
     patch.td={l:key, x:text, d:dkey, g:o.g, w:o.w};
-    await store.updateAction(a.id, patch);
+    if (Object.keys(patch).length>1 || JSON.stringify(patch.td)!==JSON.stringify(a.td)) await store.updateAction(a.id, patch);   // nothing changed: no write
     if (Object.keys(out).length) upd.push({id:a.todoistId, ...out});
   }
   for (const [tid,t] of T){ if (known.has(tid)) continue; const text=syncText(t.content); if (!text) continue;   // new there
     const to=placeFor(t); if (!to) continue; const key=keyOf(t), f=tdFields(t, labelFor ? key : "", roleOf), o=tdOther(t, labelFor ? key : "", roleOf);
     const nid=await Actions.add(to, text); await store.updateAction(nid, {...f, td:{l:key, x:text, d:tdDueKey(f.due), g:o.g, w:o.w}}); }
+  for (const a of adopt){ const lab=labelFor ? labelFor(inPids(a)) : "";
+    const dk0=tdDueKey(dueOf(a));
+    try{ await mcpNs.callTool("Todoist","update-tasks",{tasks:[{id:a.todoistId, projectId:s.id, content:a.text, ...(dk0 && !a.recur?{dueString:dk0}:{}), ...(labelFor?{labels:lab?[lab]:[]}:{})}]},{cache:false});
+      await store.updateAction(a.id, {td:{l:lab, x:a.text, d:tdDueKey(dueOf(a)), g:[], w:false}}); }
+    catch(e){ console.warn(e); a.todoistId=null; await store.updateAction(a.id, {todoistId:null}); }   // gone there: it goes as a new task below
+  }
   const fresh=open.filter(a=>!a.todoistId && !a.tdWas && !a.done);                                       // new here
   for (let i=0;i<fresh.length;i+=100){ const part=fresh.slice(i,i+100);
     const r=syncParse((await mcpNs.callTool("Todoist","add-tasks",{tasks:part.map(a=>{ const lab=labelFor ? labelFor(inPids(a)) : "", dk=tdDueKey(dueOf(a)), tg=Array.isArray(a.tags)?a.tags:[];
@@ -4805,19 +4903,37 @@ async function listSync(lid, opts={}){
   if (opts.auto && Date.now()-Math.max(s.at||0, syncTry.get(lid)||0) < 120000) return;
   syncTry.set(lid, Date.now());
   syncBusy.add(lid); syncNote.delete(lid); rerenderList();
+  tdSyncDepth++;
   try{ const extra = s.kind==="doc" ? await syncDoc(lid, s) : await syncTodoist(lid, s);
     await store.updateProject(lid, {sync:{...(projects.get(lid)?.sync||s), ...extra, at:Date.now()}}); }
   catch(e){ console.warn(e); syncNote.set(lid, syncErr(e, s.kind==="doc" ? "Google Docs" : "Todoist")); }
-  finally{ syncBusy.delete(lid); rerenderList(); }
+  finally{ tdSyncDepth--; syncBusy.delete(lid); rerenderList(); }
 }
+/* Right away, and every few minutes (8 Dec 2026, the shopping list shared with Moriah through Todoist): a change here to an item of a
+   synced list goes there within seconds (not only when the list is opened), and while the app is open the synced lists are fetched
+   every 5 minutes, so what was added there shows up here. tdSyncDepth: the sync's own writes do not start another sync. */
+let tdSyncDepth=0; const tdSoonT=new Map();
+const tdSyncedOf = pid => { const p=projects.get(pid); return !p ? null : p.fsync && folderOf(p) ? {k:"f:"+folderOf(p), go:o=>folderSync(folderOf(p), o)} : p.sync && p.sync.kind==="todoist" ? {k:pid, go:o=>listSync(pid, o)} : null; };
+const tdSyncedAct = a => actionProjects(a).some(pid=>tdSyncedOf(pid));
+function tdSoon(a){
+  if (!a || !mcpNs || tdSyncDepth) return;
+  for (const pid of actionProjects(a)){ const u=tdSyncedOf(pid); if (!u) continue;
+    clearTimeout(tdSoonT.get(u.k)); tdSoonT.set(u.k, setTimeout(()=>{ tdSoonT.delete(u.k); if (syncBusy.has(u.k)) return tdSoon(a); u.go({}); }, 4000)); }
+}
+function tdEvery(){
+  if (!mcpNs || document.hidden) return;
+  const seen=new Set(); for (const pid of projects.keys()){ const u=tdSyncedOf(pid); if (u && !seen.has(u.k)){ seen.add(u.k); const p=projects.get(pid), at=(p.fsync||p.sync||{}).at||0; if (Date.now()-at>4*60000) u.go({}); } }
+}
+setInterval(tdEvery, 5*60000); document.addEventListener("visibilitychange", ()=>{ if (!document.hidden) setTimeout(tdEvery, 3000); });
 /* the folder's sync: busy/try/note under the key "f:<name>" */
 async function folderSync(name, opts={}){
   const s=folderSyncOf(name), k="f:"+name; if (!s || !mcpNs || syncBusy.has(k)) return;
   if (opts.auto && Date.now()-Math.max(s.at||0, syncTry.get(k)||0) < 120000) return;
   syncTry.set(k, Date.now()); syncBusy.add(k); syncNote.delete(k); rerenderList();
+  tdSyncDepth++;
   try{ await syncFolder(name, s); }
   catch(e){ console.warn(e); syncNote.set(k, syncErr(e, "Todoist")); }
-  finally{ syncBusy.delete(k); rerenderList(); }
+  finally{ tdSyncDepth--; syncBusy.delete(k); rerenderList(); }
 }
 /* a folder of lists ↔ a project there: from the folder's menu */
 function folderSyncPick(name, rect, x){
@@ -9242,6 +9358,7 @@ function openBirdPick(anchor){
     // the practical round, again (7 Dec 2026): once the tour was seen
     if ((ts.done || ts.seen || ts.prac) && !rvOn) pick.append(opt("סבב מעשי", "ריקון הראש, מיון בדלי, ועכשיו", ()=>{ closeMenu(); tourMind(); })); }
   if (mcpNs && !rvOn) pick.append(opt("מ־Todoist", "האינבוקס, או פרויקט שיישאר מסונכרן", ()=>{ closeMenu(); tdImport(b.getBoundingClientRect(), br.left+br.width/2); }));
+  if (db && !userBase && !rvOn){ const last=bkIndex.find(x=>!x.why)||bkIndex[0]; pick.append(opt("גיבוי", last ? "אחרון: "+bkWhen(last) : "עוד אין", ()=>{ closeMenu(); openBackups(b); })); }
   if (plan>now){ const p=document.createElement("p"); p.className="st-why"; p.textContent="משוריינת ביומן: "+fmtDue(isoDay(new Date(plan)),null)+" "+pad2(new Date(plan).getHours())+":"+pad2(new Date(plan).getMinutes()); pick.append(p); }
   box.append(pick); el.append(box); placeMenu();
 }
@@ -10246,10 +10363,11 @@ async function boot(){
   const timer=setTimeout(()=>{ if(!gotP){ mode="ready"; readRoute(); status("הנתונים בדרך…"); } }, 10000);
   col("projects").onSnapshot(snap=>{
     gotP=true; projLoaded=true; clearTimeout(timer); statusNote="";
-    projects = new Map(snap.docs.map(d=>[d.id, d.data()]));
+    projects = new Map(snap.docs.map(d=>[d.id, d.data()])); rawKeep("projects", snap);
     mode="ready"; readRoute(); render(); renderDialog(); legacyCleanup();
   }, err=>{ clearTimeout(timer); console.warn(err); mode="ready"; loadErr=true; status("אין גישה לרשימה הזו"); render(); });
   col("settings").onSnapshot(snap=>{
+    rawKeep("settings", snap); { const bk=snap.docs.find(x=>x.id==="backups"); bkIndexSet(bk ? bk.data() : null); }
     const d=snap.docs.find(x=>x.id==="funnel"); funnelSheet=(d&&d.data().sheetId)||"";
     const t=snap.docs.find(x=>x.id==="todoist"); todoistSeen=new Set(Array.isArray(t&&t.data().seen)?t.data().seen.map(String):[]);
     const pc=snap.docs.find(x=>x.id==="places"); if (pc){ const pd=pc.data(); places={links:pd.links||{}, order:pd.order||{}}; }
@@ -10262,15 +10380,15 @@ async function boot(){
     const rs=snap.docs.find(x=>x.id==="reviewSkip"); if (rs){ const d=rs.data(); reviewSkip=Array.isArray(d.titles)?d.titles.map(String):[]; }
     applySettingDocs(k=>{ const x=snap.docs.find(d=>d.id===k); return x ? x.data() : null; });
     settingsReady=true;
-    renderInbox(); render(); maybeAutoImport(); clSoon();
+    renderInbox(); render(); maybeAutoImport(); clSoon(); legacyCleanup();
   }, err=>console.warn(err));
   col("actions").onSnapshot(snap=>{
-    actions = new ActMap(snap.docs.map(d=>[d.id, d.data()])); actionsReady=true;
+    actions = new ActMap(snap.docs.map(d=>[d.id, d.data()])); actionsReady=true; rawKeep("actions", snap);
     render(); renderDialog(); legacyCleanup(); maybeAutoImport(); clSoon();
   }, err=>console.warn(err));
   col("areas").onSnapshot(snap=>{
-    storedAreas = snap.empty ? null : snap.docs.map(d=>({id:d.id, ...d.data()}));
-    readRoute(); render(); renderDialog();
+    storedAreas = snap.empty ? null : snap.docs.map(d=>({id:d.id, ...d.data()})); rawKeep("areas", snap);
+    readRoute(); render(); renderDialog(); legacyCleanup();
   }, err=>console.warn(err));
 }
 
