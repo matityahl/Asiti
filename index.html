@@ -1580,11 +1580,17 @@ body.desk2 .listsview{max-width:var(--dk-w);margin:0}
 .fold-h svg:first-child{color:var(--muted);transform:rotate(90deg);transition:transform .15s}
 .fold-h[aria-expanded="true"] svg:first-child{transform:none}
 .fold-h .fold-n{flex:none}.fold-h .fold-c{color:var(--muted);font-weight:400;font-size:13.5px}
-.fold-b{display:contents}
+.fold-box{border:1.5px solid color-mix(in oklab,var(--ink) 16%,var(--line));border-radius:16px;background:color-mix(in oklab,var(--ink) 3.5%,var(--bg,transparent));padding:2px 8px 8px}
+.fold-box>.fold-h{background:none;border-bottom:1px solid var(--line);border-radius:10px 10px 0 0;margin-bottom:8px}
+.fold-b{display:flex;flex-direction:column;gap:8px}
+.projlist>.fold-box{grid-column:1/-1}
+.projlist>.fold-box>.fold-b{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.dk-out .fold-b{gap:0}
+.dn-ps .fold-box{padding:0 4px 4px;border-radius:10px;border-width:1px;margin:2px 0}
+.dn-ps .fold-box>.fold-h{margin-bottom:2px}
+.dn-ps .fold-b{gap:0}
 .fold-h.dn-f{background:none;font-weight:400;font-size:14px;padding:5px 4px;color:var(--muted)}
 .fold-h.dn-f svg{width:15px;height:15px}
-.dn-ps .fold-b>*{margin-inline-start:14px;width:calc(100% - 14px)}
-.fold-b>*{margin-inline-start:18px;width:calc(100% - 18px);box-sizing:border-box}
 .projlist>.fold-h{grid-column:1/-1}
 .fold-link{display:inline-flex;align-items:center;gap:4px}.fold-link svg,.pop-item svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .sync-seg{display:flex;gap:6px;margin:4px 0 6px}
@@ -4636,8 +4642,9 @@ function foldered(items, scope, row, opts={}){
     h.addEventListener("click", ()=>{ if (held){ held=false; return; } if (open){ folderOpen.delete(key); folderShut.add(key); } else { folderOpen.add(key); folderShut.delete(key); } try{ localStorage.setItem(FOLD_LS, JSON.stringify([...folderOpen])); }catch(e){} render(); });
     longPress(h, ()=>true, x=>{ held=true; folderMenu(scope, f, x, h.getBoundingClientRect()); });
     h.addEventListener("contextmenu", e=>{ e.preventDefault(); folderMenu(scope, f, e.clientX, h.getBoundingClientRect()); });
-    out.push(h);
-    if (open){ const b=document.createElement("div"); b.className="fold-b"; b.append(...mem.map(row)); out.push(b); }
+    if (open){ const b=document.createElement("div"); b.className="fold-b"; b.append(...mem.map(row));   // open: a frame around the folder and what is in it (Matityahu: "לא מספיק ברור מה בתוכה")
+      const box=document.createElement("div"); box.className="fold-box"; box.append(h, b); out.push(box); }
+    else out.push(h);
   }
   return out;
 }
