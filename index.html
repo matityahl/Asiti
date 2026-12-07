@@ -4170,7 +4170,7 @@ const dayPlus = n => { const d=new Date(); d.setDate(d.getDate()+n); return isoD
 const todayStr = () => dayPlus(0);
 const dayDiff = (a,b) => Math.round((Date.parse(a+"T00:00:00Z")-Date.parse(b+"T00:00:00Z"))/86400000);
 const WEEKDAYS = ["יום א׳","יום ב׳","יום ג׳","יום ד׳","יום ה׳","יום ו׳","שבת"];
-// each date with its kind: "דדליין למחר", "מתוכנן ליום ג׳", "מחכה ל-9 בדצמ׳", "מעקב להיום"
+// each date with its kind: "למחר" (a deadline – the only kind on new actions), "מתוכנן ליום ג׳", "מחכה ל-9 בדצמ׳", "מעקב להיום"
 function eventEntry(a){
   if (!a.event) return null;
   const es=datesOf(a).filter(e=>e.k!=="follow");
@@ -4183,8 +4183,8 @@ function entryLabel(e, a){
   const kind = (ev && ev.k===e.k && e.k==="plan") ? "אירוע" : KIND_NAME[e.k];
   if (e.k==="follow") return followWhen(e.d)+time;
   if ((e.k==="plan" && kind!=="אירוע") || (e.k==="deadline" && onDayHide(hideObj(a)))) return (["היום","מחר","אתמול"].includes(core) ? core : (/^\d/.test(core) ? "ב-"+core : "ב"+core))+time;
-  const when = (e.k==="deadline" && core==="היום") ? core : lam(core);
-  return kind+" "+when+time;
+  if (e.k==="deadline") return lam(core)+time;   // 7 Dec 2026 (מתיתיה): one kind of date left – "להיום", "למחר", "ליום ד׳", "ל-14 בדצמ׳"
+  return kind+" "+lam(core)+time;
 }
 const dueLabel = a => datesOf(a).map(e=>entryLabel(e,a)).join(" · ");
 /* A project's own dates: dates:{plan?:{d}, deadline?:{d}} ("מתוכנן" = when I plan to finish, "דדליין" = hard). Not on its actions. */
