@@ -4762,7 +4762,9 @@ async function syncFolder(name, s){
   for (const t of T0.values()) await ensure(keyOf(t));
   const ids=mem().map(p=>p.id);
   await tdSyncUnit(s, ids, t=>byLab.get(normTxt(keyOf(t))), keyOf, pid=>tdLabelOf(projects.get(pid)), role, T0);
-  await fsSet(name, {map:tdMapMerge(folderSyncOf(name)?.map||map, map), at:Date.now()}, s);
+  // every minute now: the time is written only when the mapping changed or once an hour (13 lists × every minute would be a lot of writes)
+  { const cur=folderSyncOf(name), nm=tdMapMerge(cur?.map||map, map);
+    if (JSON.stringify(nm)!==JSON.stringify(cur?.map) || Date.now()-(cur?.at||0)>3600000) await fsSet(name, {map:nm, at:Date.now()}, s); }
   tdMapAskLater(map, stats, "folder", name, m=>fsSet(name, {map:tdMapMerge(folderSyncOf(name)?.map||m, m)}));
 }
 /* the folder's sync settings live on each of its lists */
@@ -4905,7 +4907,7 @@ async function listSync(lid, opts={}){
   if (opts.auto && Date.now()-Math.max(s.at||0, syncTry.get(lid)||0) < 120000) return;
   syncTry.set(lid, Date.now());
   syncBusy.add(lid); syncNote.delete(lid); rerenderList();
-  tdSyncDepth++;
+  tdSyncDepth++; tdLast.set(lid, Date.now());
   try{ const extra = s.kind==="doc" ? await syncDoc(lid, s) : await syncTodoist(lid, s);
     await store.updateProject(lid, {sync:{...(projects.get(lid)?.sync||s), ...extra, at:Date.now()}}); }
   catch(e){ console.warn(e); syncNote.set(lid, syncErr(e, s.kind==="doc" ? "Google Docs" : "Todoist")); }
@@ -4914,7 +4916,7 @@ async function listSync(lid, opts={}){
 /* Right away, and every few minutes (8 Dec 2026, the shopping list shared with Moriah through Todoist): a change here to an item of a
    synced list goes there within seconds (not only when the list is opened), and while the app is open the synced lists are fetched
    every 5 minutes, so what was added there shows up here. tdSyncDepth: the sync's own writes do not start another sync. */
-let tdSyncDepth=0; const tdSoonT=new Map();
+let tdSyncDepth=0; const tdSoonT=new Map(), tdLast=new Map();   // tdLast: when each synced list/folder was last fetched on this device
 const tdSyncedOf = pid => { const p=projects.get(pid); return !p ? null : p.fsync && folderOf(p) ? {k:"f:"+folderOf(p), go:o=>folderSync(folderOf(p), o)} : p.sync && p.sync.kind==="todoist" ? {k:pid, go:o=>listSync(pid, o)} : null; };
 const tdSyncedAct = a => actionProjects(a).some(pid=>tdSyncedOf(pid));
 function tdSoon(a){
@@ -4924,15 +4926,15 @@ function tdSoon(a){
 }
 function tdEvery(){
   if (!mcpNs || document.hidden) return;
-  const seen=new Set(); for (const pid of projects.keys()){ const u=tdSyncedOf(pid); if (u && !seen.has(u.k)){ seen.add(u.k); const p=projects.get(pid), at=(p.fsync||p.sync||{}).at||0; if (Date.now()-at>4*60000) u.go({}); } }
+  const seen=new Set(); for (const pid of projects.keys()){ const u=tdSyncedOf(pid); if (u && !seen.has(u.k)){ seen.add(u.k); if (Date.now()-(tdLast.get(u.k)||0)>50000) u.go({}); } }
 }
-setInterval(tdEvery, 5*60000); document.addEventListener("visibilitychange", ()=>{ if (!document.hidden) setTimeout(tdEvery, 3000); });
+setInterval(tdEvery, 60000);   // every minute (8 Dec 2026, Matityahu: "כל דקה למשל?") document.addEventListener("visibilitychange", ()=>{ if (!document.hidden) setTimeout(tdEvery, 3000); });
 /* the folder's sync: busy/try/note under the key "f:<name>" */
 async function folderSync(name, opts={}){
   const s=folderSyncOf(name), k="f:"+name; if (!s || !mcpNs || syncBusy.has(k)) return;
   if (opts.auto && Date.now()-Math.max(s.at||0, syncTry.get(k)||0) < 120000) return;
   syncTry.set(k, Date.now()); syncBusy.add(k); syncNote.delete(k); rerenderList();
-  tdSyncDepth++;
+  tdSyncDepth++; tdLast.set(k, Date.now());
   try{ await syncFolder(name, s); }
   catch(e){ console.warn(e); syncNote.set(k, syncErr(e, "Todoist")); }
   finally{ tdSyncDepth--; syncBusy.delete(k); rerenderList(); }
