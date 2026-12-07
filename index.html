@@ -4174,8 +4174,11 @@ async function legacyCleanup(){
     for (const k of ["project","order","due","dueType","dueTime","schedWas","later"]) if (a[k]!=null && !(k in patch) && !(k==="due" && typeof a.due==="object")) patch[k]=null;
     if (a.due!=null && typeof a.due!=="object" && !a.dates) patch.dates={[["deadline","follow"].includes(a.dueType)?a.dueType:"deadline"]:{d:a.due, ...(a.dueTime?{t:a.dueTime}:{})}};
     // the old dates: open items at once; a done one only when it has a repeat (its undo brings the date back)
-    if ((a.dates!==undefined || a.hide!==undefined || a.planWas!==undefined || a.dv2!==undefined) && (!a.done || recurObj(a))) Object.assign(patch, oldDates(a, patch.dates!==undefined ? patch.dates : a.dates, a.hide));
+    // != null, not !== undefined: a converted document keeps dates:null / hide:null, and treating that as an old date erased its due on every load (bug, 7 Dec 2026)
+    if ((a.dates!=null || a.hide!=null || a.planWas!=null || a.dv2!=null) && (!a.done || recurObj(a))) Object.assign(patch, oldDates(a, patch.dates!==undefined ? patch.dates : a.dates, a.hide));
     else if (patch.dates) Object.assign(patch, oldDates(a, patch.dates, null));
+    // the repair: an open repeating action never stays without a date – it gets the next time of its rule (the bug above left 12 like that)
+    { const r=recurObj(a); if (r && !a.done && !dueOf(a) && !(patch.due && dueOf(patch))) patch.due={d:recurFirst(r)}; }
     if (Object.keys(patch).length) await store.updateAction(id, {...patch, noPP:true}).catch(e=>console.warn(e));
   }
 }
