@@ -1005,6 +1005,7 @@ a.tri-opt,a.due{text-decoration:none}
 .dup-line .quiet-link{font-size:13px;text-decoration:underline}
 .maybe-dup{font-size:11px;color:var(--a4);border:1px solid currentColor;border-radius:999px;padding:0 6px;margin-inline-start:6px;white-space:nowrap}
 .tag-filter{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.now-bundle{margin:4px 0 0;font-size:13px;color:var(--muted)}.now-bundle .cfg-link{font-size:13px}
 .tag-chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:2px 10px;font:inherit;font-size:13px;cursor:pointer}
 .tag-chip[aria-pressed=true],.tag-chip.on{background:color-mix(in oklab,var(--accent) 14%,var(--surface));color:var(--ink);border-color:color-mix(in oklab,var(--accent) 45%,var(--line))}
 .tag-chip button{border:0;background:none;color:var(--muted);font:inherit;cursor:pointer;padding:0 2px}
@@ -2907,20 +2908,30 @@ const itemOf = id => isMoment(id) ? momentOf(id) : actions.get(id);
 function loadFocusLocal(){
   loadPlacesLocal();
   try{ const m=JSON.parse(localStorage.getItem(MEM_LS)||"null"); if (Array.isArray(m)) memory=m; }catch(e){}
-  try{ const j=JSON.parse(localStorage.getItem(FOCUS_LS)||"null"); if (j) focus={main:j.main||null, later:Array.isArray(j.later)?j.later:[], calAt:Number.isInteger(j.calAt)?j.calAt:0, idle:!!j.idle}; }catch(e){}
+  try{ const j=JSON.parse(localStorage.getItem(FOCUS_LS)||"null"); if (j) focus={main:j.main||null, later:Array.isArray(j.later)?j.later:[], calAt:Number.isInteger(j.calAt)?j.calAt:0, idle:!!j.idle, bundle:typeof j.bundle==="string"?j.bundle:null}; }catch(e){}
   try{ const m=JSON.parse(localStorage.getItem(MOMENTS_LS)||"null"); if (m) momentsLoaded(Array.isArray(m)?m:m.items, Array.isArray(m)?1:m.v); }catch(e){}
 }
 const FOCUS_MAX=60;   // the queue of "עכשיו" (6 Dec 2026: no longer 3 – the quick review fills it for the free time of the day)
+const focusOk=id=>{ if (isMoment(id)) return !!momentOf(id); const a=actions.get(id); return !!a && !a.done && !a.inbox && !isHidden(a) && !datesOf(a).some(e=>e.k==="follow" && e.d>todayStr()); };   // waiting = off "עכשיו" until its day to check (Yoav, 7 Dec 2026)
+
+/* "חבילה" (7 Dec 2026): a tag chosen in "מה עושים עכשיו?" – "עכשיו עושים טלפונים". The actions with that tag come one after another on "עכשיו". */
+const bundleOk = (a, id) => !a.idea && !a.ref && !a.agenda && !a.milestone && focusOk(id);
+function bundleList(tag){ const c=[...actions.entries()].filter(([id,a])=>tagsOf(a).includes(tag) && bundleOk(a,id));
+  c.sort((p,q)=>{ const x=minDue(p[1])||"9999", y=minDue(q[1])||"9999"; return x<y?-1:x>y?1:(p[1].createdAt||0)-(q[1].createdAt||0); }); return c.map(x=>x[0]); }
+const bundleNext = tag => bundleList(tag)[0] || null;
 function focusNow(){
-  const ok=id=>{ if (isMoment(id)) return !!momentOf(id); const a=actions.get(id); return !!a && !a.done && !a.inbox && !isHidden(a) && !datesOf(a).some(e=>e.k==="follow" && e.d>todayStr()); };   // waiting = off "עכשיו" until its day to check (Yoav, 7 Dec 2026)
+  const ok=focusOk;
   let main = ok(focus.main) ? focus.main : null;
+  if (!main && focus.bundle && !focus.idle) main = bundleNext(focus.bundle);
   const later = [...new Set(focus.later.filter(id=>ok(id) && id!==main))].slice(0,FOCUS_MAX);
   if (!main && later.length && !focus.idle) main = later.shift();   // idle: "הסר" emptied the main on purpose
   if (nowPin){ const p=actions.get(nowPin); if (p && !p.done) return {main:nowPin, later:[...new Set([main, ...later].filter(x=>x && x!==nowPin))].slice(0,FOCUS_MAX)}; }
   return {main, later};
 }
 async function saveFocus(f){
+  const focus_bundle = focus.bundle||null;
   focus = {main:f.main||null, later:f.later.slice(0,FOCUS_MAX), calAt:Number.isInteger(f.calAt)?f.calAt:(focus.calAt||0), idle: !f.main && !!f.idle};
+  { const b = f.bundle!==undefined ? f.bundle : focus_bundle; focus.bundle = (focus.idle || !b) ? null : b; }
   if (db) await col("settings").doc("focus").set(focus).catch(report);
   else { try{ localStorage.setItem(FOCUS_LS, JSON.stringify(focus)); }catch(e){} }
   render();
@@ -3126,7 +3137,7 @@ async function choose(mode, id){
   pickDlg.close();
   if (isMoment(id) && momentOf(id)) await saveMoments(moments.map(m=>m.id===id ? {...m, n:(m.n||0)+1, last:Date.now()} : m));
   const cur=focusNow();
-  if (mode==="main"){ const later=cur.later.filter(i=>i!==id); if (cur.main && cur.main!==id) later.unshift(cur.main); await saveFocus({main:id, later}); }
+  if (mode==="main"){ const later=cur.later.filter(i=>i!==id); if (cur.main && cur.main!==id) later.unshift(cur.main); await saveFocus({main:id, later, bundle:null}); }
   else if (id!==cur.main && !cur.later.includes(id)) await saveFocus({main:cur.main, later:[...cur.later, id]});
 }
 function openPick(mode){
@@ -3175,6 +3186,15 @@ function openPick(mode){
     if (lastHead) lastHead.hidden=!!q && !any; };
   sf.addEventListener("input", applyFind);
 
+  if (mode==="main"){ const tags=allTags().filter(t=>bundleNext(t));
+    if (tags.length){ const gb=document.createElement("p"); gb.className="pick-area"; gb.textContent="חבילה"; list.append(gb);
+      const row=document.createElement("div"); row.className="tag-filter pick-bundle";
+      for (const t of tags.slice(0,14)){ const b=document.createElement("button"); b.type="button"; b.className="tag-chip"; b.textContent="#"+t+" · "+bundleList(t).length;
+        b.addEventListener("click", async ()=>{ pickDlg.close(); const cur=focusNow(), first=bundleNext(t); if (!first) return;
+          const later=cur.later.filter(i=>i!==first); if (cur.main && cur.main!==first && !(focus.bundle && tagsOf(actions.get(cur.main)).includes(focus.bundle))) later.unshift(cur.main);
+          await saveFocus({main:first, later, bundle:t}); });
+        row.append(b); }
+      list.append(row); } }
   const sug=suggestions().filter(x=>tagOk(x.r.a)).slice(0,5);
   if (sug.length){
     const gs=document.createElement("p"); gs.className="pick-area"; gs.textContent="הצעות"; list.append(gs);
@@ -3221,6 +3241,7 @@ function renderNow(view, areas, rows){
   const scroll=document.createElement("div"); scroll.className="now-scroll";
   
   detectPlace(false);
+  if (focus.bundle && !bundleNext(focus.bundle)) setTimeout(()=>saveFocus({...focusNow(), bundle:null}), 0);
 
   const card=document.createElement("section"); card.className="now-card";
   const aid = f.main, a = aid ? itemOf(aid) : null, mom = !!aid && isMoment(aid);
@@ -3238,6 +3259,10 @@ function renderNow(view, areas, rows){
       if ((sample || artLib.length) && !a.art && !nowArtBusy.has(aid) && !nowArtFailed.has(aid)) setTimeout(()=>drawNowArt(aid), 0); }
     const body=document.createElement("div"); body.className="now-body";
     const t=pfxFill(document.createElement("p"), mom ? null : pl.name, a.text, mom ? null : ()=>openProject(pl.pid)); t.className="now-title"; if (!mom){ t.classList.add("tap"); t.addEventListener("click", ()=>openActionDetail(aid)); } body.append(t);
+    if (!mom && focus.bundle && tagsOf(a).includes(focus.bundle)){ const n=bundleList(focus.bundle).filter(i=>i!==aid).length;
+      const bl=document.createElement("p"); bl.className="now-bundle"; bl.textContent = "#"+focus.bundle+" · "+(n ? "עוד "+n : "האחרונה");
+      const end=document.createElement("button"); end.type="button"; end.className="cfg-link"; end.textContent="סיום החבילה";
+      end.addEventListener("click", ()=>saveFocus({...focusNow(), bundle:null})); bl.append(" ", end); body.append(bl); }
     if (!mom){
       const info=document.createElement("p"); info.className="now-info";
       const put=(txt,cls)=>{ if (!txt) return; if (info.childNodes.length){ info.append(document.createTextNode(" · ")); } const sp=document.createElement("span"); if (cls) sp.className=cls; sp.textContent=txt; info.append(sp); };
@@ -9372,7 +9397,7 @@ async function boot(){
     const pc=snap.docs.find(x=>x.id==="places"); if (pc){ const pd=pc.data(); places={links:pd.links||{}, order:pd.order||{}}; }
     const me=snap.docs.find(x=>x.id==="memory"); if (me){ const mdd=me.data(); memory=Array.isArray(mdd.texts)?mdd.texts.map(String):[]; refreshMem(); }
     const mo=snap.docs.find(x=>x.id==="moments"); if (mo){ const md=mo.data(); momentsLoaded(md.items, md.v); }
-    const fo=snap.docs.find(x=>x.id==="focus"); if (fo){ const fd=fo.data(); focus={main:fd.main||null, later:Array.isArray(fd.later)?fd.later.map(String):[], calAt:Number.isInteger(fd.calAt)?fd.calAt:0, idle:!!fd.idle}; }
+    const fo=snap.docs.find(x=>x.id==="focus"); if (fo){ const fd=fo.data(); focus={main:fd.main||null, later:Array.isArray(fd.later)?fd.later.map(String):[], calAt:Number.isInteger(fd.calAt)?fd.calAt:0, idle:!!fd.idle, bundle:typeof fd.bundle==="string"?fd.bundle:null}; }
     const rv=snap.docs.find(x=>x.id==="review"); if (rv){ const d=rv.data(); reviewW={...d, lastAt:d.lastAt||0, step:Number.isInteger(d.step)?d.step:null}; }
     const rq=snap.docs.find(x=>x.id==="quickReview"); if (rq){ const d=rq.data(); reviewQ={...d, lastAt:d.lastAt||0, step:Number.isInteger(d.step)?d.step:null}; }
     review = rvMode==="quick" ? reviewQ : reviewW;
