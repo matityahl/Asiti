@@ -34,6 +34,11 @@
 - `Queue`, `Shots`, `Sender`, `SendWorker`, `Lists` (`doGet?what=lists`; kinds: area / project / routine / list / person / **learn** – `Lists.cached` מסנן את learn, `Lists.learn(c)` מחזיר מילה → (מפתח → משקל)), `Place` (רשת בלי GPS, 300 מ').
 - `apps-script/Code.gs` (פרויקט עצמאי "עשיתי", ראו `docs/pending.md`): `Captures` = time | id | text | hint | kind. `Shots`. `Place` = time | place (home/work/way/none). `Lists` = id | kind | name | area | hue (לאדם: area = כינויים; ל־learn: id = מילה, name = מפתח, area = משקל). בגיליון גם `Log` ו־`Learn` – הדף כותב אותן ישירות, לא דרך הסקריפט. אחרי שינוי בסקריפט – לפרסם גרסה חדשה של אותה פריסה.
 
+## מחיקה בסקירות (7 בדצמבר, ערב)
+- `rvDel(a, key)` – כפתור "למחוק" (`rvSure`: לחיצה שנייה "בטוח? למחוק") בשלבי "ממתינים" (`waiting`) ו"להיום" (`dated`), בסוף שורת הכפתורים. מוחק את הפריט לגמרי (`store.deleteAction`, גם כשהוא בכמה פרויקטים), "בטל" מחזיר (`setUndo` restore), והסקירה עוברת לפריט הבא (`rvHandle`).
+- "הפעולות הבאות": הרשימה שמאחורי הסקירה – בטלפון לחיצה פותחת את הכרטיס (שם "למחוק"), במחשב קליק ימני פותח את התפריט (פח). לא נוסף כפתור.
+- רעיונות ופרויקטים – כבר היה "למחוק".
+
 ## תאריכים כמו בטודואיסט (7 בדצמבר, ערב) – **מחליף את כל מה שנכתב למטה על תאריכים**
 מתיתיה: "למחוק את כל החלק הזה ולבנות מחדש על פי המודל של טודואיסט". כל מה שמתואר בהמשך המסמך על "ביום", דדליין/מעקב כסוגי תאריך, "הסתר עד", "מתי זה יופיע במערכת?", `openDateLinear`/`recurBox`, `whenAppear`, `datesV2`, `noPlan`, `hideObj`/`onDay*`/`dayBound`/`dayMissed`, `recurMove`/`regularDates` – **נמחק** (בהיסטוריה של git).
 - **הנתונים (פעולה):** `due:{d:"YYYY-MM-DD", t?:"HH:MM"}` – תאריך אחד לכל פריט; `recur` (כמו קודם: `n,u,wd,nth,dow,last,heb,from,end`); `show: "always" | "date"` – ברשימות כל הזמן או רק מהתאריך. בלי `show` – לפי הסוג (`showDef`): פעולה/פריט ברשימה – תמיד, ממתין – מהתאריך. **ממתין = `follow:true`** (+ `waiting` = אצל מי); התאריך שלו = מתי לבדוק שוב. `event` = השעה משוריינת ביומן (השבב פותח את האירוע). `slot` – כמו קודם (הזזה של פעם אחת בחוזרת).

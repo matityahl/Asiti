@@ -8358,6 +8358,9 @@ document.addEventListener("keydown", e=>{ if (rvOn && e.key==="Escape" && !rvFre
 function rvEl(tag, cls, text){ const e=document.createElement(tag); if (cls) e.className=cls; if (text!==undefined) e.textContent=text; return e; }
 function rvBtn(label, fn, cls="ghost"){ const b=rvEl("button", cls, label); b.type="button"; b.addEventListener("click", fn); return b; }
 // two taps for anything that cannot be undone
+/* deleting an item in a review (7 Dec): out of every list it is in, "בטל" brings it back, and on to the next */
+function rvDel(a, key){ return rvSure("adel:"+a.id, "למחוק", async()=>{ const {id:_i, ...data}=actions.get(a.id)||a; rvWaitMore=null;
+  try{ await store.deleteAction(a.id); setUndo({kind:"restore", id:a.id, data}); toast("נמחק"); }catch(e){ report(e); } rvHandle(key); }); }
 function rvSure(key, label, fn){ const on=rvConfirm===key; const b=rvBtn(on?"בטוח? "+label:label, ()=>{ if (rvConfirm===key){ rvConfirm=null; fn(); } else { rvConfirm=key; renderReview(); } }, "ghost"+(on?" rv-warn":"")); return b; }
 function rvLines(ta){ return ta.value.split("\n").map(s=>s.trim().replace(/\s+/g," ")).filter(Boolean).map(s=>s.slice(0,200)); }
 async function rvToInbox(lines){ for (const t of lines) await Actions.add(null, t); }
@@ -8787,6 +8790,7 @@ function renderReview(){
         rvBtn("צריך להזכיר לו", async()=>{ try{ await store.updateAction(a.id, {...unFollow(), due:{d:todayStr()}}); toast("לביצוע היום"); }catch(e){ report(e); } rvWaitMore=null; rvHandle("w:"+a.id); }),
         rvBtn("בדוק שוב בעוד…", ()=>{ rvWaitMore=more ? null : a.id; renderReview(); }, "ghost"+(more ? " on" : "")));
       if (rvLate(a)) row.append(rvBtn("עכשיו", ()=>rvToNow(a.id, "w:"+a.id)));
+      row.append(rvDel(a, "w:"+a.id));
       body.append(row);
       if (more){
         const r2=rvEl("div","rv-row");
@@ -8844,6 +8848,7 @@ function renderReview(){
         row.append(rvBtn("נכון", ()=>rvHandle(x.key), "btn"), ch,
           rvBtn("בוצע", async()=>{ try{ await Actions.complete(a.id); }catch(e){ report(e); } rvHandle(x.key); }));
         if (rvLate(a)) row.append(rvBtn("עכשיו", ()=>rvToNow(a.id, x.key)));
+        row.append(rvDel(a, x.key));
         if (isStuck(a)){ body.append(row); body.append(stuckBox(a.id, ()=>rvHandle(x.key))); }
       }
       }
