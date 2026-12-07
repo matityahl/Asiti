@@ -1581,6 +1581,9 @@ body.desk2 .listsview{max-width:var(--dk-w);margin:0}
 .fold-h[aria-expanded="true"] svg:first-child{transform:none}
 .fold-h .fold-n{flex:none}.fold-h .fold-c{color:var(--muted);font-weight:400;font-size:13.5px}
 .fold-b{display:contents}
+.fold-h.dn-f{background:none;font-weight:400;font-size:14px;padding:5px 4px;color:var(--muted)}
+.fold-h.dn-f svg{width:15px;height:15px}
+.dn-ps .fold-b>*{margin-inline-start:14px;width:calc(100% - 14px)}
 .fold-b>*{margin-inline-start:18px;width:calc(100% - 18px);box-sizing:border-box}
 .projlist>.fold-h{grid-column:1/-1}
 .fold-link{display:inline-flex;align-items:center;gap:4px}.fold-link svg,.pop-item svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
@@ -4617,20 +4620,20 @@ function listPick(rect, x, onPick){
    while something is in it. It shows where its first member would be, folded; a tap opens it in place (remembered on this device).
    Into a folder: long press on the row (or ⋯/right click) → "לתיקייה", or the "+ לתיקייה" line on the project's / list's page. */
 const FOLD_LS="gtd-folders-open";
-let folderOpen=new Set(); try{ folderOpen=new Set(JSON.parse(localStorage.getItem(FOLD_LS)||"[]")); }catch(e){}
+let folderOpen=new Set(); const folderShut=new Set();   // shut by hand: not opened for the open project try{ folderOpen=new Set(JSON.parse(localStorage.getItem(FOLD_LS)||"[]")); }catch(e){}
 const folderOf = p => (p && typeof p.folder==="string" && p.folder.trim()) || "";
 const folderScope = p => kindOf(p)==="list" ? "lists" : "area:"+(p.area||"");
 const folderMembers = (scope, name) => [...projects.entries()].map(([id,p])=>({id,...p})).filter(p=>folderScope(p)===scope && folderOf(p)===name);
 const foldersIn = scope => [...new Set([...projects.values()].filter(p=>folderScope(p)===scope).map(folderOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"he"));
 /* the rows of a place with its folders folded in: row(p) makes one row (an element or a fragment) */
-function foldered(items, scope, row){
+function foldered(items, scope, row, opts={}){
   const out=[], done=new Set();
   for (const p of items){ const f=folderOf(p); if (!f){ out.push(row(p)); continue; } if (done.has(f)) continue; done.add(f);
-    const mem=items.filter(q=>folderOf(q)===f), key=scope+"/"+f, open=folderOpen.has(key);
-    const h=document.createElement("button"); h.type="button"; h.className="fold-h"; h.setAttribute("aria-expanded", String(open));
+    const mem=items.filter(q=>folderOf(q)===f), key=scope+"/"+f, open=folderOpen.has(key) || (!folderShut.has(key) && !!(opts.openIf && mem.some(opts.openIf)));
+    const h=document.createElement("button"); h.type="button"; h.className="fold-h"+(opts.cls?" "+opts.cls:""); h.setAttribute("aria-expanded", String(open));
     h.append(svgIcon("chev"), svgIcon("folder"), Object.assign(document.createElement("span"),{className:"fold-n", textContent:f}), Object.assign(document.createElement("span"),{className:"fold-c", textContent:String(mem.length)}));
     let held=false;
-    h.addEventListener("click", ()=>{ if (held){ held=false; return; } open ? folderOpen.delete(key) : folderOpen.add(key); try{ localStorage.setItem(FOLD_LS, JSON.stringify([...folderOpen])); }catch(e){} render(); });
+    h.addEventListener("click", ()=>{ if (held){ held=false; return; } if (open){ folderOpen.delete(key); folderShut.add(key); } else { folderOpen.add(key); folderShut.delete(key); } try{ localStorage.setItem(FOLD_LS, JSON.stringify([...folderOpen])); }catch(e){} render(); });
     longPress(h, ()=>true, x=>{ held=true; folderMenu(scope, f, x, h.getBoundingClientRect()); });
     h.addEventListener("contextmenu", e=>{ e.preventDefault(); folderMenu(scope, f, e.clientX, h.getBoundingClientRect()); });
     out.push(h);
@@ -9998,9 +10001,9 @@ function renderDeskNav(byArea){
     const nm=dkEl("button","dn-an"); nm.dataset.drop=areaKey(ar.id); nm.append(dkEl("span","dot"), dkEl("span","dn-t",ar.name)); nm.addEventListener("click", ()=>dkGo(ar.id));
     r.append(tg, nm); top.append(r);
     if (open && list.length){ const l=dkEl("div","dn-ps");
-      for (const p of list){ const b=dkEl("button","dn-p"+(dkPid===p.id?" on":"")+(kindOf(p)!=="project"?" k-"+kindOf(p):"")); b.append(dkEl("span","dn-t",p.name)); b.dataset.drop=p.id;
+      l.append(...foldered(list, "area:"+ar.id, p=>{ const b=dkEl("button","dn-p"+(dkPid===p.id?" on":"")+(kindOf(p)!=="project"?" k-"+kindOf(p):"")); b.append(dkEl("span","dn-t",p.name)); b.dataset.drop=p.id;
         if (kindOf(p)!=="project") b.title=KINDS[kindOf(p)]?.label||"";
-        b.addEventListener("click", ()=>dkGo("p:"+p.id)); l.append(b); }
+        b.addEventListener("click", ()=>dkGo("p:"+p.id)); return b; }, {cls:"dn-f", openIf:p=>p.id===dkPid}));   // folders here too (7 Dec 2026); the open project's folder stays open
       top.append(l); }
   }
   if (people.length){ const ph=dkEl("div","dn-h dn-hp"); const tg=dkEl("button","dn-hb"); tg.setAttribute("aria-expanded",String(dkPeopleOpen)); tg.append(dkEl("span","","אנשים"), svgIcon("chev"));
