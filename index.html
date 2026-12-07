@@ -1966,13 +1966,16 @@ function noPlan(cur, patch){
   }
   return out;
 }
+/* 7 Dec 2026: the db's update merges nested objects key by key, so a key dropped from dates/hide/ord/… stayed in the stored document
+   ("ביום" came back beside the deadline). Updates of a known document are written whole (set) instead. */
+const wholeDoc = (cur, patch) => { const {id:_i, ...rest}={...cur, ...patch}; return rest; };
 const store = {
   async setProject(id, data){
     if (db) return col("projects").doc(id).set(data);
     projects.set(id, data); lsSave(); render();
   },
   async updateProject(id, patch){
-    if (db) return col("projects").doc(id).update(patch);
+    if (db){ const cur=projects.get(id); return cur ? col("projects").doc(id).set(wholeDoc(cur, patch)) : col("projects").doc(id).update(patch); }
     const cur = projects.get(id); if (!cur) return;
     projects.set(id, {...cur, ...patch}); lsSave(); render(); renderDialog();
   },
@@ -1995,7 +1998,7 @@ const store = {
     if ("noPP" in patch){ const {noPP, ...rest}=patch; patch=rest; }
     else if (patch.dates!==undefined && !cur.done){ const o=minDue(cur), n=minDue({...cur, dates:patch.dates}); if (o && n && n>o) patch={...patch, pp:(cur.pp||0)+1}; }
     if (patch.done===true) patch={...patch, pp:0, rvx:null};
-    actions.set(id,{...cur,...patch}); refreshActions(); if (db) await col("actions").doc(id).update(patch); else lsSave();
+    actions.set(id,{...cur,...patch}); refreshActions(); if (db) await col("actions").doc(id).set(wholeDoc(cur, patch)); else lsSave();
     if (patch.done===true && !cur.done && recurObj(cur)) await spawnRecurrence(id, cur).catch(e=>console.warn(e));
   },
   async deleteAction(id){ actions.delete(id); refreshActions(); if (db) await col("actions").doc(id).delete(); else lsSave(); },
