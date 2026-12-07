@@ -1146,6 +1146,9 @@ a.tri-opt,a.due{text-decoration:none}
 .allen-a{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .sg-mk{justify-content:center}
 .sg-mcur{margin:0;text-align:center;font-weight:600;min-height:1.2em}
+.item-audio{display:block;width:100%;max-width:420px;height:36px;margin:2px 0 8px}
+.bk-audio{padding:0 8px}
+.dr-audio{margin:0 12px 8px;width:calc(100% - 24px)}
 .bk-split{font-size:12px;color:var(--muted);padding:0 12px 6px;margin-top:-4px}
 .bk-split .quiet-link{font-size:12px;padding:0}
 .bk-sug{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);margin-top:3px}
@@ -3289,9 +3292,9 @@ function renderNow(view, areas, rows){
     sec.append(form); card.append(sec);
     // finishing: an occasional thing is never "used up": it clears its ticks and lets the next one in
     const acts=document.createElement("div"); acts.className="now-acts";
-    const done=document.createElement("button"); done.type="button"; done.className="btn now-done"; done.textContent=!mom && pendIs(aid) ? "✓ בוצע · ביטול" : "סיימתי";
+    const done=document.createElement("button"); done.type="button"; done.className="btn now-done"; done.textContent=!mom && pendIs(aid) ? "✓ בוצע · ביטול" : "עשיתי";
     if (!mom && pendIs(aid)) card.classList.add("pend");
-    done.addEventListener("click", ()=>{ if (mom){ const cur=focusNow(); setUndo({kind:"moment", id:aid, subs:(a.subs||[]).map(q=>({...q}))}); saveMoments(moments.map(m=>m.id===aid ? {...m, subs:(m.subs||[]).map(q=>({...q,d:false}))} : m)).then(()=>saveFocus({main:null, later:cur.later})); } else { const on=pendDoneTap(aid, card, ()=>Actions.complete(aid).then(()=>{ if (rvPark && rvPark.id===aid){ rvPark.ask=true; nowPin=null; render(); } })); done.textContent = on ? "✓ בוצע · ביטול" : "סיימתי"; } });
+    done.addEventListener("click", ()=>{ if (mom){ const cur=focusNow(); setUndo({kind:"moment", id:aid, subs:(a.subs||[]).map(q=>({...q}))}); saveMoments(moments.map(m=>m.id===aid ? {...m, subs:(m.subs||[]).map(q=>({...q,d:false}))} : m)).then(()=>saveFocus({main:null, later:cur.later})); } else { const on=pendDoneTap(aid, card, ()=>Actions.complete(aid).then(()=>{ if (rvPark && rvPark.id===aid){ rvPark.ask=true; nowPin=null; render(); } })); done.textContent = on ? "✓ בוצע · ביטול" : "עשיתי"; } });
     const sw=document.createElement("button"); sw.type="button"; sw.className="ghost now-swap"; sw.textContent="החלפה"; sw.addEventListener("click", ()=>openPick("main"));
     const rm=document.createElement("button"); rm.type="button"; rm.className="ghost now-swap now-rm"; rm.textContent="הסר"; rm.title="להוריד מהמסך בלי לסמן כבוצע";
     // off the screen, not done and not replaced: it stays in its lists; the screen goes back to "מה עושים עכשיו?"
@@ -5573,6 +5576,7 @@ function renderInbox(force){
     bt.addEventListener("click", ()=>{ if (row.dataset.swiped) return; if (bkSel){ bkSel.has(a.id)?bkSel.delete(a.id):bkSel.add(a.id); renderInbox(); return; } deskTriOff=false; sideFrom=null; openTriage(a.id); });
     const rm=document.createElement("button"); rm.type="button"; rm.className="rm-s"; rm.setAttribute("aria-label","מחיקה"); rm.textContent="×"; rm.addEventListener("click", ()=>bkDelete(a.id));
     row.append(bt, ...deskBk(a), rm); if (!bkSel && !isDesk()) bkSwipe(row, a.id); list.append(row);
+    { const au=!bkSel && audioEl(a, "bk-audio"); if (au) list.append(au); }
     { const sn=!bkSel && splitNote(a); if (sn) list.append(sn); }
   }
   const form=document.createElement("form"); form.className="step-add"; form.autocomplete="off";
@@ -6227,6 +6231,15 @@ function splitLocal(text){
   if (clean.length<2) return {parts:[t], cuts:[], cand};
   return {parts:clean.slice(0,8), cuts, cand};
 }
+/* a shared message or a read recording comes with lines: each line is split by itself */
+function splitLines(text){
+  let ls=String(text||"").split(/\n+/).map(l=>l.trim().replace(/^[-–•*·]+\s*|^\d{1,2}[.)]\s+/,"")).filter(Boolean);   // list marks off
+  if (ls.length>1) ls=ls.filter((l,i)=>!(/:$/.test(l) && i<ls.length-1)) ;   // "תזכורת לשבוע:" – a heading, not an item
+  if (ls.length<2) return splitLocal(ls[0]||"");
+  const out={parts:[], cuts:[], cand:[]};
+  for (const l of ls){ const r=splitLocal(l); out.parts.push(...r.parts); out.cuts.push(...r.cuts); out.cand.push(...r.cand); }
+  out.parts=out.parts.slice(0,15); return out;
+}
 const splitGroup = g => allActions().filter(x=>x.sp && x.sp.g===g);
 /* the group can still be changed: every part in the bucket, unchanged, not open in the sorting */
 function splitFree(g){
@@ -6248,10 +6261,11 @@ function splitLater(){
     for (const id of [...splitMine]){
       const a=actions.get(id); if (!a) continue;   // not in yet: next time
       splitMine.delete(id);
-      if (!isInbox(a) || a.done || a.shot || !a.text || a.sp) continue;
-      const L=splitLocal(a.text);
+      if (!isInbox(a) || a.done || a.shot || !a.text || a.text===AUDIO_TEXT || a.sp) continue;
+      const L=splitLines(a.text);
       try{
         if (L.parts.length>1){ await splitApply(id, a.text, L.parts, "local", {cuts:L.cuts, cand:L.cand}); }
+        else if (L.parts[0]!==a.text && /\n/.test(a.text)){ await store.updateAction(id, {text:L.parts[0], sp:{g:id, o:a.text, n:1, by:"local", t:L.parts[0], cand:L.cand}}); }
         else await store.updateAction(id, {sp:{g:id, o:a.text, n:1, by:"local", t:a.text, cand:L.cand}});
         if (sample && (L.parts.length>1 || L.cand.length || splitWords(a.text).length>=6)) splitClaude(id);
       }catch(e){ console.warn("split", e); }
@@ -6272,7 +6286,7 @@ NOTE: ${orig}
 
 Reply with JSON only: {"items":["..."],"cuts":["..."]} – cuts: for each boundary between consecutive items, the exact words of the note that joined them (like "וגם", ",", "חוץ מזה", "ו" glued to a verb = "ו+"), "" if none.`;
     const r=await sample.json(prompt, {modelTier:"quick", cache:false});
-    let items=(Array.isArray(r&&r.items)?r.items:[]).map(x=>splitClean(String(x||"")).slice(0,200)).filter(Boolean).slice(0,8);
+    let items=(Array.isArray(r&&r.items)?r.items:[]).map(x=>splitClean(String(x||"")).slice(0,300)).filter(Boolean).slice(0,15);
     if (!items.length) return;
     const cuts=(Array.isArray(r&&r.cuts)?r.cuts:[]).map(x=>String(x||"").trim()).filter(Boolean).map(x=>/^ו$/.test(x)?"ו+":x).slice(0,7);
     const cur=actions.get(g); if (!cur || !cur.sp || cur.sp.o!==orig || cur.sp.m) return;   // merged by hand meanwhile: that is the answer
@@ -6282,7 +6296,7 @@ Reply with JSON only: {"items":["..."],"cuts":["..."]} – cuts: for each bounda
     const same = items.length===splitGroup(g).length && items.every((x,i)=>{ const p=splitGroup(g).sort((u,v)=>(u.createdAt||0)-(v.createdAt||0))[i]; return p && p.text===x; });
     if (same){ for (const x of splitGroup(g)) await store.updateAction(x.id, {sp:{...x.sp, c:1}}); return; }
     if (!splitFree(g)){ for (const x of splitGroup(g)) await store.updateAction(x.id, {sp:{...x.sp, c:1}}); return; }   // touched: the student's split stays
-    if (items.length===1) items=[orig];   // one item: the note as it was
+    if (items.length===1) items=[/\n/.test(orig) ? items[0] : orig];   // one item: the note as it was (lines joined by Claude)
     await splitApply(g, orig, items, "claude", {c:1, cuts});
     renderInbox();
   }catch(e){ console.warn("split claude", e); if (cqDown(e)) cqHold(e, "split", g, "פיצול: "+orig); }
@@ -6745,6 +6759,7 @@ function sortCard(card, S, ctx){
 
 function renderSortItem(box, a){
   const S=tri.S, id=tri.id;
+  { const au=audioEl(a, "tri-audio"); if (au) box.append(au); }
   if (a.shot){
     const im=document.createElement("img"); im.className="tri-shot"; im.alt="צילום המסך"; im.src=shotUrl(a);
     im.addEventListener("click", ()=>im.classList.toggle("big"));
@@ -7797,6 +7812,7 @@ function renderActDlg(fresh){
   const x=document.createElement("button"); x.type="button"; x.className="x"; x.setAttribute("aria-label","סגירה"); x.textContent="×"; x.addEventListener("click", ()=>actDlg.close());
   head.append(ti, x); box.append(head);
   if (a.shot){ const im=document.createElement("img"); im.className="tri-shot ad-shot"; im.alt="צילום המסך"; im.src=shotUrl(a); im.addEventListener("click", ()=>im.classList.toggle("big")); box.append(im); }
+  { const au=audioEl(a, "tri-audio"); if (au) box.append(au); }
   const sec=(cap, ...nodes)=>{ const w=document.createElement("div"); w.className="ad-sec"; const c=document.createElement("p"); c.className="ad-cap"; c.textContent=cap; w.append(c, ...nodes); box.append(w); return w; };
 
   // where it lives: a small subtitle under the title (tap = open the project)
@@ -8118,9 +8134,12 @@ async function importFromTodoist(opts={}){
    Rows are imported once (the id is kept on the action) and then cleared from the sheet. */
 let funnelSheet="", importingSheet=false;
 const parseSheetId = v => { const m=String(v||"").match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/); return m ? m[1] : (/^[a-zA-Z0-9_-]{20,}$/.test(String(v||"").trim()) ? String(v).trim() : ""); };
-const SHEETS="Google Sheets", CAP_TAB="Captures", SHOT_TAB="Shots", SHOT_TEXT="צילום מסך";
+const SHEETS="Google Sheets", CAP_TAB="Captures", SHOT_TAB="Shots", SHOT_TEXT="צילום מסך", AUDIO_TEXT="הקלטה";
 const shotUrl = a => a&&a.shot ? "/_blob/"+encodeURIComponent(a.shot) : "";
-function b64Blob(b64){ const bin=atob(b64); const u=new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return new Blob([u],{type:"image/jpeg"}); }
+function b64Blob(b64, type){ const bin=atob(b64); const u=new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return new Blob([u],{type:type||"image/jpeg"}); }
+/* a recording shared from WhatsApp (via הלוכד, 7 Dec 2026): a player wherever the item is shown */
+const audioUrl = a => a&&a.audio ? "/_blob/"+encodeURIComponent(a.audio) : "";
+function audioEl(a, cls){ if (!a || !a.audio) return null; const el=document.createElement("audio"); el.className="item-audio"+(cls?" "+cls:""); el.controls=true; el.preload="none"; el.src=audioUrl(a); el.setAttribute("aria-label","ההקלטה"); el.addEventListener("click", e=>e.stopPropagation()); return el; }
 const shotReading=new Set();
 /* A few words that say what the screenshot is about. Runs after import, and again when the item is opened if it had failed. */
 async function readShot(id, blob){
@@ -8225,7 +8244,7 @@ async function importFromSheet(opts={}){
     // screenshots: their pictures, gathered by id from the Shots tab (read only when there is one)
     const shotParts=new Map(), shotRows=new Map();
     let shotsWait=0;
-    if (rows.some(row=>String(row&&row[4]||"")==="shot")){
+    if (rows.some(row=>["shot","audio"].includes(String(row&&row[4]||"")))){
       const srows=valuesOf(await mcpNs.callTool(SHEETS,"get_values",{spreadsheetId:funnelSheet, range:`${SHOT_TAB}!A2:C4000`},{cache:false}));
       for (const [i,sr] of srows.entries()){
         const sid=String(sr&&sr[0]||""); if (!sid) continue;
@@ -8236,8 +8255,21 @@ async function importFromSheet(opts={}){
     const done=[], shotDone=[], toRead=[];
     for (const [i,row] of rows.entries()){
       const kind=String(row&&row[4]||"text");
-      let text=String((row&&row[2])||"").trim().replace(/\s+/g," ").slice(0,140);
+      let text=String((row&&row[2])||"").split(/\r?\n/).map(l=>l.trim().replace(/\s+/g," ")).filter(Boolean).join("\n").slice(0,2000);   // a shared message keeps its lines: the splitting cuts them into items
       const cid=String((row&&row[1])||("r"+(row&&row[0])+"|"+text));
+      if (kind==="audio"){   // a recording: the sound (from the Shots tab), and its words if הלוכד read them
+        if (!known.has(cid)){
+          const parts=shotParts.get(cid);
+          if (!parts || !assetsNs){ shotsWait++; continue; }
+          const type=/^audio\/[\w.+-]+$|^application\/ogg$/.test(String(row&&row[3]||"")) ? String(row[3]) : "audio/ogg";
+          const up=await assetsNs.upload(b64Blob(parts.sort((x,y)=>x[0]-y[0]).map(x=>x[1]).join(""), type));
+          const id=newActionId(); if (text) splitMine.add(id);
+          await store.setAction(id, {projects:[], ord:{}, inbox:true, text:text||AUDIO_TEXT, done:false, createdAt:Date.now(), captureId:cid, audio:up.id, audioType:type});
+          known.add(cid); added++;
+        }
+        done.push(i+2); shotDone.push(...(shotRows.get(cid)||[]));
+        continue;
+      }
       if (kind==="shot"){
         if (!known.has(cid)){
           const parts=shotParts.get(cid);
@@ -8587,7 +8619,7 @@ function rvGoNow(step, auto){
   if (to!==review.step){ rvInbox={opened:null, pulled:false, pulling:false}; rvResumed=false; }
   review.step=to; review.sub=0; rvConfirm=null; rvCal=null; saveReview(); renderReview();
 }
-/* "עכשיו" for something whose time has passed: the review waits (the bird beside "סיימתי"), and when it is done: back to the same place */
+/* "עכשיו" for something whose time has passed: the review waits (the bird beside "עשיתי"), and when it is done: back to the same place */
 let rvPark=null, nowPin=null;
 const nowHM = () => { const d=new Date(); return pad2(d.getHours())+":"+pad2(d.getMinutes()); };
 function rvLate(a){ const t=todayStr(); return datesOf(a).some(e=>e.d<t || (e.d===t && e.k!=="follow" && e.t && e.t<=nowHM())); }
@@ -9968,6 +10000,7 @@ function dkBucketRow(a, items){
   if (full && !open){ const ok=dkEl("button","dr-ok","✓ אישור"); ok.title="Enter"; ok.addEventListener("click", e=>{ e.stopPropagation(); dkAccept(id); }); hov.append(ok); }
   const rm=dkEl("button","hov-b dr-x","×"); rm.title="מחיקה"; rm.setAttribute("aria-label","מחיקה"); rm.addEventListener("click", e=>{ e.stopPropagation(); dkNextAfter(id); bkDelete(id); }); hov.append(rm);
   line.append(hov); row.append(line);
+  { const au=audioEl(a, "dr-audio"); if (au) row.append(au); }
   // a click opens the sorting (Yoav, 7 Dec 2026: one click did nothing seen); Ctrl/Shift still mark several
   line.addEventListener("click", e=>{ if (e.target.closest("button")) return; if (open) return; if (dkPickClick(e, id)) return; kbRow=id; dkBucketOpen(id); });
   if (dkSel.has(id)) row.classList.add("sel");
@@ -10126,7 +10159,7 @@ let calDay=[], calAllDay=[];
 function dkMomentRow(id, m, isMain){
   const row=dkEl("div","dr dk-mom"+(isMain?" dk-fx":"")); row.dataset.id=id; row.style.setProperty("--c","var(--a1)");
   const line=dkEl("div","dr-line");
-  const chk=dkEl("button","chk dr-chk"); chk.setAttribute("aria-label","סיימתי"); chk.append(checkIcon());
+  const chk=dkEl("button","chk dr-chk"); chk.setAttribute("aria-label","עשיתי"); chk.append(checkIcon());
   chk.addEventListener("click", e=>{ e.stopPropagation(); const cur=focusNow(); setUndo({kind:"moment", id, subs:(m.subs||[]).map(q=>({...q}))});
     saveMoments(moments.map(x=>x.id===id ? {...x, subs:(x.subs||[]).map(q=>({...q,d:false}))} : x)).then(()=>saveFocus(isMain ? {main:null, later:cur.later} : {main:cur.main, later:cur.later.filter(x=>x!==id)})); });
   line.append(chk, dkEl("span","dr-t",m.text), dkEl("span","dr-m","שגרה"));
@@ -10434,7 +10467,7 @@ function pracNow(){   // out of the review, which was only the vehicle: nothing 
 function pracShow(stage){
   const hasActs = allActions().some(a=>!a.done && !isInbox(a) && !a.idea && !a.ref && !a.agenda && !a.milestone && !isHidden(a));
   const T = stage==="go"
-    ? {t:"יוצאים לדרך", say:["הפעולה במסך. כשהיא גמורה – "+(desk2() ? "מסמנים את העיגול שלידה" : "\"סיימתי\"")+", ובוחרים את הבאה.","כל דבר חדש שעולה – לפלוס, והוא מחכה בדלי.","פעם או פעמיים ביום – הסקירה המהירה: מה נכנס לדלי, ומה צריך להיום."], btn:"סיום", fn:pracEnd}
+    ? {t:"יוצאים לדרך", say:["הפעולה במסך. כשהיא גמורה – "+(desk2() ? "מסמנים את העיגול שלידה" : "\"עשיתי\"")+", ובוחרים את הבאה.","כל דבר חדש שעולה – לפלוס, והוא מחכה בדלי.","פעם או פעמיים ביום – הסקירה המהירה: מה נכנס לדלי, ומה צריך להיום."], btn:"סיום", fn:pracEnd}
     : hasActs
     ? {t:"סבב מעשי · 3 מתוך 3: עכשיו", say:["כאן עובדים: בוחרים פעולה אחת, ועובדים רק עליה. כל השאר מחכה ברשימות.","מה עושים עכשיו?"], btn:"לבחור פעולה", fn:pracPick}
     : {t:"סבב מעשי · 3 מתוך 3: עכשיו", say:["כאן בוחרים פעולה אחת ועובדים רק עליה.","מה שמוין עד עכשיו לא כולל פעולה שאפשר לעשות כבר עכשיו. כשתהיה כזאת – היא תחכה כאן לבחירה.","כל דבר חדש שעולה – לפלוס, והוא מחכה בדלי."], btn:"סיום", fn:pracEnd};
