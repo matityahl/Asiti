@@ -1994,6 +1994,13 @@ const store = {
     const cur=actions.get(id); if(!cur) return; patch=noPlan(cur, patch);
     // undo of a finished repeating action: the copy that was made for next time goes away
     if (patch.done===false && cur.done && cur.recurNext){ const nx=cur.recurNext; patch={...patch, recurNext:null}; if (actions.has(nx)) await store.deleteAction(nx); }
+    // a repeat moved by hand moves only this time (7 Dec 2026, מתיתיה): slot = its regular date, which the next time is counted from.
+    // The automatic moves (skip, pause, the next copy) pass noPP and set slot themselves; a new rule clears it
+    if (patch.dates!==undefined && !("noPP" in patch) && !("slot" in patch) && !cur.done){
+      const r=recurObj(cur), same = !("recur" in patch) || JSON.stringify(recurObj(patch.recur))===JSON.stringify(r);
+      if (r && same && r.from!=="done"){ const o=minDue(cur), n=minDue({...cur, dates:patch.dates}), base=cur.slot||o; if (n!==o) patch={...patch, slot: n && base && n!==base ? base : null}; }
+      else if (cur.slot) patch={...patch, slot:null};
+    }
     // putting off (4 Dec 2026): a date that moves later counts; twice = "תקועה". Skips, pauses and the automatic moves pass noPP
     if ("noPP" in patch){ const {noPP, ...rest}=patch; patch=rest; }
     else if (patch.dates!==undefined && !cur.done){ const o=minDue(cur), n=minDue({...cur, dates:patch.dates}); if (o && n && n>o) patch={...patch, pp:(cur.pp||0)+1}; }
@@ -4110,9 +4117,14 @@ function addInterval(iso, r, times=1){
   else { const day=d.getDate(); d.setDate(1); if (r.u==="m") d.setMonth(d.getMonth()+k); else d.setFullYear(d.getFullYear()+k); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth()+1, 0).getDate())); }
   return isoDay(d);
 }
+/* the dates as they would be without a move by hand (slot): what the next time is counted from */
+function regularDates(a){
+  const ds=datesOf(a), m=minDue(a); if (!a.slot || !m || a.slot===m) return ds;
+  const sh=dayDiff(a.slot, m); return ds.map(e=>({...e, d:addInterval(e.d,{n:sh,u:"d"},1)}));
+}
 async function spawnRecurrence(id, cur){
   const r=recurObj(cur); if (!r) return;
-  const today=todayStr(), ds=datesOf(cur);
+  const today=todayStr(), ds=r.from==="done" ? datesOf(cur) : regularDates(cur);
   let dates={};
   if (r.from==="done"){   // "since last time": counted from the day it was actually done, every date keeps its distance from the first
     const first=recurStep(today, r);
@@ -4124,7 +4136,7 @@ async function spawnRecurrence(id, cur){
   if (recurEnded(r, cur, first0)){ toast("זו הייתה הפעם האחרונה – החזרה הסתיימה"); return; }
   let ev=cur.event;
   const nid=newId();
-  const copy={...cur, done:false, doneAt:null, createdAt:Date.now(), dates, event:ev||null, recur:r, recurNext:null, rn:(cur.rn||1)+1, pp:0, rvx:null, stuckOk:null,
+  const copy={...cur, done:false, doneAt:null, createdAt:Date.now(), dates, event:ev||null, recur:r, recurNext:null, slot:null, rn:(cur.rn||1)+1, pp:0, rvx:null, stuckOk:null,
     subs:(Array.isArray(cur.subs)?cur.subs:[]).map(x=>({...x, d:false}))};
   await store.setAction(nid, copy);
   await store.updateAction(id, {recurNext:nid});
@@ -4142,22 +4154,22 @@ function slotPatch(a, d, t){
 /* "לדלג הפעם": the dates move to the next time, without doing it; "להשהות עד": to the first time on or after a day. Neither counts as putting off */
 async function recurSkip(id){
   const a=actions.get(id), r=recurObj(a); if (!a || !r) return;
-  const ds=datesOf(a), t=todayStr(), prev={dates:a.dates||null, rn:a.rn||1, pp:a.pp||0, rvx:a.rvx||null};
+  const ds=regularDates(a), t=todayStr(), prev={dates:a.dates||null, rn:a.rn||1, pp:a.pp||0, rvx:a.rvx||null, slot:a.slot||null};
   const dates = ds.length ? recurMove(ds, r, ds[0].d>t ? ds[0].d : t) : {deadline:{d:recurStep(t, r)}};
   const first=Object.values(dates).map(e=>e.d).sort()[0];
   if (recurEnded(r, a, first)){ toast("זו הייתה הפעם האחרונה – אין עוד פעם לדלג אליה"); return; }
-  await store.updateAction(id, {dates, rn:(a.rn||1)+1, pp:0, rvx:null, noPP:true});
+  await store.updateAction(id, {dates, rn:(a.rn||1)+1, pp:0, rvx:null, slot:null, noPP:true});
   setUndo({kind:"fields", id, data:prev});
   toast("דילגתי. הפעם הבאה: "+new Date(first+"T12:00:00").toLocaleDateString("he-IL",{weekday:"short", day:"numeric", month:"short"}));
 }
 async function recurPause(id, day){
   const a=actions.get(id), r=recurObj(a); if (!a || !r) return;
-  const ds=datesOf(a), prev={dates:a.dates||null, pp:a.pp||0, rvx:a.rvx||null};
+  const ds=regularDates(a), prev={dates:a.dates||null, pp:a.pp||0, rvx:a.rvx||null, slot:a.slot||null};
   const before=addInterval(day,{n:-1,u:"d"},1);
   let dates;
   if (!ds.length || r.from==="done"){ const shift=ds.length ? dayDiff(day, ds[0].d) : 0; dates = ds.length ? Object.fromEntries(ds.map(e=>[e.k,{d:addInterval(e.d,{n:shift,u:"d"},1), ...(e.t?{t:e.t}:{})}])) : {deadline:{d:day}}; }
   else dates = ds[0].d>=day ? a.dates : recurMove(ds, r, before);
-  await store.updateAction(id, {dates, pp:0, rvx:null, noPP:true});
+  await store.updateAction(id, {dates, pp:0, rvx:null, slot: dates===a.dates ? (a.slot||null) : null, noPP:true});
   setUndo({kind:"fields", id, data:prev});
   const first=Object.values(dates).map(e=>e.d).sort()[0];
   toast("מושהית. חוזרת ב־"+new Date(first+"T12:00:00").toLocaleDateString("he-IL",{weekday:"short", day:"numeric", month:"short"}));
