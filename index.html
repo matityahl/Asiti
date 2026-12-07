@@ -3924,6 +3924,11 @@ async function datesV2(){
       await store.updateAction(id, {dates:Object.keys(dates).length?dates:null, planWas:was, hide: dates.deadline && h && !h.d ? h : {d:until}, dv2:true});
       continue;
     }
+    if (r && !a.dates.deadline && !a.dates.follow){   // 7 Dec 2026 (מתיתיה): a repeat on "ביום" is due by its day and shows up all along – once, for all of them
+      const p=a.dates.plan, mv = p.d<t ? recurMove([{k:"plan", d:p.d, t:p.t||null}], r, dayPlus(-1)).plan : {d:p.d, ...(p.t?{t:p.t}:{})};
+      await store.updateAction(id, {dates:{deadline:mv}, ...(a.event==="plan" ? {event:"deadline"} : {}), noPP:true});
+      continue;
+    }
     if (r && dayBound(a) && a.dates.plan.d<t){
       const ds=datesOf(a), plan=ds.find(e=>e.k==="plan"), ord=[plan, ...ds.filter(e=>e!==plan)];
       await store.updateAction(id, {dates:recurMove(ord, r, dayPlus(-1)), noPP:true});
@@ -4033,9 +4038,9 @@ async function spawnRecurrence(id, cur){
   if (r.from==="done"){   // "since last time": counted from the day it was actually done, every date keeps its distance from the first
     const first=recurStep(today, r);
     if (ds.length){ const shift=dayDiff(first, minDue(cur)); for (const e of ds) dates[e.k]={d:addInterval(e.d, {n:shift,u:"d"}, 1), ...(e.t?{t:e.t}:{})}; }
-    else dates.plan={d:first};
+    else dates.deadline={d:first};
   } else if (ds.length) dates=recurMove(ds, r, today);   // every date moves forward, until the first one is in the future
-  else dates.plan={d:recurStep(today, r)};   // no date at all: it comes back one time from now (a hide, if set, counts from the new date)
+  else dates.deadline={d:recurStep(today, r)};   // no date at all: it comes back one time from now (a hide, if set, counts from the new date)
   const first0=Object.values(dates).map(e=>e.d).sort()[0];
   if (recurEnded(r, cur, first0)){ toast("זו הייתה הפעם האחרונה – החזרה הסתיימה"); return; }
   let ev=cur.event;
@@ -5264,6 +5269,7 @@ function applySettingDocs(get){
   const pp=get("people"); people=Array.isArray(pp&&pp.list)?pp.list.filter(x=>x && x.id && x.name):[];
   const no=get("nextOrder"); nextOrder=Array.isArray(no&&no.ids)?no.ids.map(String):[];
   const ln=get("learn"); if (ln) applyLearnDoc(ln);
+  const wl=get("whenLearn"); if (wl) applyWhenLearn(wl);
   const al=get("artlib"); artLib=Array.isArray(al&&al.items)?al.items.filter(x=>x && x.art):[];
   const ft=get("freeTime"); freeSlots=Array.isArray(ft&&ft.slots)?ft.slots.filter(x=>x && x.d && x.e>x.s):[];
   placeFromDoc(get("placeLast"));
@@ -5432,6 +5438,7 @@ function buildSortPanel(panel, S, getText, repaint, opts={}){
 }
 /* saves what the panel says. id: the bucket item being sorted, or null for a new line. Returns the note to show */
 async function sortSave(S, t, id, how){
+  if (S.clean && S.cleanFrom && whenNorm(t)===whenNorm(S.cleanFrom)) t=S.clean;   // the words of the time leave the name (7 Dec 2026)
   const msg=await sortSaveCore(S, t, id);
   try{ if (S.kind!=="event") sgLearnSort(S, t, how); }catch(e){ console.warn("learn", e); }
   return msg;
@@ -5680,10 +5687,10 @@ function whenRecur(s){
   const from = /מאז\s+ש?(?:עשיתי|סיימתי)/.test(t) ? {from:"done"} : {};
   if (/(?:^|\s)(?:ב)?ימי\s+חול|כל\s+יום\s+חול/.test(t)) return {n:1, u:"w", wd:[0,1,2,3,4], ...from};
   if (/(?:^|\s)(?:ב)?סוף\s+כל\s+חודש|כל\s+סוף\s+חודש/.test(t)) return {n:1, u:"m", last:true, ...from};
-  if ((m=/(?:^|\s)כל\s+(?:(\d+)\s+)?(יום|יומיים|ימים|שבוע|שבועיים|שבועות|חודש|חודשיים|חודשים|שנה|שנתיים|שנים)(?=\s)/.exec(t))){
+  if ((m=/(?:^|\s)ב?כל\s+(?:(\d+)\s+)?(יום|יומיים|ימים|שבוע|שבועיים|שבועות|חודש|חודשיים|חודשים|שנה|שנתיים|שנים)(?=\s)/.exec(t))){
     const U={"יום":["d",1],"ימים":["d",1],"יומיים":["d",2],"שבוע":["w",1],"שבועות":["w",1],"שבועיים":["w",2],"חודש":["m",1],"חודשים":["m",1],"חודשיים":["m",2],"שנה":["y",1],"שנים":["y",1],"שנתיים":["y",2]}[m[2]];
     const n=m[1] ? +m[1] : U[1];
-    if (U[0]==="d" && n===1 && /(?:^|\s)כל\s+יום\s+(?:ב|ה)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|[אבגדהוש]'?)(?=\s|,)/.test(t)){} else return {n, u:U[0], ...from};
+    if (U[0]==="d" && n===1 && /(?:^|\s)ב?כל\s+יום\s+(?:ב|ה)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|[אבגדהוש]'?)(?=\s|,)/.test(t)){} else return {n, u:U[0], ...from};
   }
   // "כל שני ורביעי", "כל יום ב' וה'", "בימי א' וג'"
   const dm=/(?:^|\s)(?:כל|בימי|בכל)\s+(?:יום\s+)?((?:(?:ו|,\s*)?(?:ה|ב)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|[אבגדהוש](?:'|(?=\s|,|$)))\s*)+)/.exec(t);
@@ -5703,6 +5710,21 @@ function whenAppear(s, out){
     let i=HE_WD.indexOf(m[1]); if (i<0 && m[1]==="שבת") i=6; if (i<0) i=HE_WD_L.indexOf(m[1][0]);
     if (i>=0){ out.hideDow=i; out.hideBefore=/לפני|קודם|הקודם/.test(m[2]); out.hideAbs=whenDate(t); return; } }
   const d=[t, "עד "+t, t.replace(/^ה-?/,"")].map(whenDate).find(Boolean); if (d) out.hide={d};
+}
+/* the item's words without the words of its time (7 Dec 2026): "הקלטת קריינות כל ד, מופיע מיום א' שלפניו" → "הקלטת קריינות".
+   Only a repeat and "מופיע…" – a plain date ("סוף היום", "מחר") may be part of the name and stays. */
+function whenStrip(text){
+  let t=String(text||"");
+  t=t.replace(/[\s,;–-]*(?:ו|ש)?(?:מופיע|מופיעה|יופיע|תופיע|להופיע)(?:\s+(?:במערכת|ברשימות))?(?:\s+(?:רק|החל))?\s+[^,;]*/g, "");
+  const clauses=t.split(/(?=[,;])/), out=[];
+  for (let c of clauses){
+    const re=/(?:^|\s|,)(?:ו?ב?)(?:כל|בימי|ימי)\s/g; let m, cut=-1;
+    while ((m=re.exec(c))){ const from=m.index + (/[\s,]/.test(m[0][0]) ? 1 : 0); if (whenRecur(c.slice(from).replace(/^[,;\s]+/,""))){ cut=from; break; } }
+    if (cut>=0) c=c.slice(0,cut);
+    out.push(c);
+  }
+  t=out.join("").replace(/[\s,;–-]+$/,"").replace(/\s{2,}/g," ").trim();
+  return t.length>=2 ? t : String(text||"");
 }
 function whenParse(text){
   const src=String(text||"").replace(/[׳`]/g,"'").replace(/־/g,"-").replace(/\s+/g," ").trim(); if (!src) return null;
@@ -5745,14 +5767,14 @@ function whenParse(text){
 /* when the local reading finds nothing: Claude (quick), the same shape back */
 async function whenClaude(text){
   if (!sample) return null;
-  const now=new Date();
+  const now=new Date(), ex=whenExFor(text);
   const prompt=`A personal GTD app (Hebrew). Turn the user's free-text scheduling phrase into dates.
 Today is ${isoDay(now)} (${HE_WD[now.getDay()]}), the time is ${pad2(now.getHours())}:${pad2(now.getMinutes())}. Weeks start on Sunday.
 Phrase: "${String(text).replace(/"/g,"'").slice(0,200)}"
 Kinds: "plan" = do it on that day (ביום), "deadline" = due by (עד), "follow" = check again / waiting until (מעקב/ממתין).
 "hide" = when it shows up in the app ("מופיע במערכת מ…"): a date, or {"n","u"} = so long before each date (a weekday before a weekly date = the days between).
 Reply with JSON only: {"plan":{"d":"YYYY-MM-DD","t":"HH:MM"|null}|null, "deadline":{"d":"YYYY-MM-DD","t":"HH:MM"|null}|null, "follow":{"d":"YYYY-MM-DD"}|null, "waiting":"name"|null, "hide":{"d":"YYYY-MM-DD"}|{"n":N,"u":"d"|"w"|"m"}|null, "recur":{"n":1,"u":"d"|"w"|"m"|"y","wd":[0-6]}|null, "none":true|false}
-Use "none":true if the phrase holds no time at all.`;
+Use "none":true if the phrase holds no time at all.${ex.length ? "\nPhrases this user confirmed before (answers as of today):\n"+ex.join("\n") : ""}`;
   const r=await sample.json(prompt, {modelTier:"quick", cache:false});
   if (!r || r.none) return null;
   const okD = d => typeof d==="string" && /^\d{4}-\d{2}-\d{2}$/.test(d), okT = t => typeof t==="string" && /^\d{2}:\d{2}$/.test(t);
@@ -5763,6 +5785,59 @@ Use "none":true if the phrase holds no time at all.`;
   if (typeof r.waiting==="string") out.waiting=r.waiting.trim().slice(0,60);
   if (!Object.keys(out.dates).length && !out.recur && !out.hide) return null;
   return out;
+}
+/* ---------- "מורה ותלמיד" for the words of a date (7 Dec 2026, מתיתיה): the local reading (the student) at once, Claude (the teacher) behind it;
+   what is learned is only what was saved. The table: phrase → the saved answer, kept relative (days from today – or the day of the week,
+   when the words name one), so "כל ד" or "סוף השבוע" mean the same tomorrow. A phrase with a confirmed answer goes to nobody.
+   Corrections (saved ≠ what was offered) count double and are shown to Claude as examples. ---------- */
+let whenMap=new Map(), whenEx=[], whenT=null;
+const whenNorm = s => String(s||"").replace(/[׳`״"]/g,"'").replace(/־/g,"-").replace(/[.!?]+$/,"").replace(/\s+/g," ").trim();
+const WHEN_DOW_RE=/(?:^|[\s,])(?:יום\s+)?[בהו]?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|[אבגדהוש]')(?=[\s,]|$)/;
+function applyWhenLearn(d){
+  whenMap=new Map((Array.isArray(d&&d.rows)?d.rows:[]).filter(r=>Array.isArray(r) && r[0] && r[1] && typeof r[1]==="object").map(r=>[String(r[0]), {a:r[1], w:+r[2]||1}]));
+  whenEx=Array.isArray(d&&d.ex)?d.ex.filter(x=>x && x.p && x.a).slice(-40):[];
+}
+function whenSave(){ clearTimeout(whenT); whenT=setTimeout(()=>{
+  const rows=[...whenMap.entries()].sort((a,b)=>b[1].w-a[1].w).slice(0,800).map(([p,v])=>[p,v.a,v.w]);
+  saveSetting("whenLearn", {rows, ex:whenEx.slice(-40)}); scheduleListsPush(); }, 1200); }
+/* a state of the date window → the relative answer */
+function whenRel(phrase, dates, rc, hd, waiting){
+  const t=todayStr(), a={}, k=["deadline","plan","follow"].find(x=>dates[x] && dates[x].d);
+  if (rc) a.recur=rc;
+  if (k){ a.k=k; const d=dates[k].d; if (dates[k].t) a.t=dates[k].t;
+    if (!rc || rc.from==="done"){
+      const off=dayDiff(d,t);
+      if (WHEN_DOW_RE.test(" "+whenNorm(phrase)+" ") || /שבוע|סופ"?ש/.test(phrase)){ const dow=new Date(d+"T12:00:00").getDay(), first=(dow-new Date(t+"T12:00:00").getDay()+7)%7; a.dow=dow; a.wk=Math.max(0, Math.round((off-first)/7)); }
+      else a.off=off; } }
+  if (hd) a.hide = hd.d ? {off:dayDiff(hd.d,t)} : {n:hd.n, u:hd.u};
+  if (k==="follow" && waiting && waiting.trim()) a.w=waiting.trim().slice(0,60);
+  return a;
+}
+/* the relative answer → the shape of whenParse */
+function whenFromRel(a){
+  const t=todayStr(), out={dates:{}, recur:a.recur||null, hide:null, waiting:a.w||""};
+  if (a.k){ let d;
+    if (a.recur && a.recur.from!=="done" && a.off===undefined && a.dow===undefined) d=recurFirst(a.recur);
+    else if (a.dow!==undefined) d=dayPlus((a.dow-new Date(t+"T12:00:00").getDay()+7)%7 + 7*(a.wk||0));
+    else d=dayPlus(a.off||0);
+    out.dates[a.k]={d, ...(a.t ? {t:a.t} : {})}; }
+  if (a.hide) out.hide = a.hide.off!==undefined ? {d:dayPlus(a.hide.off)} : {n:a.hide.n, u:a.hide.u};
+  if (!a.hide && a.k!=="follow") out.hideNow=true;   // confirmed with no hide: shows up all along
+  return out;
+}
+const whenLearnGet = phrase => { const v=whenMap.get(whenNorm(phrase)); return v ? whenFromRel(v.a) : null; };
+function whenLearnPut(phrase, ans, corrected){
+  const p=whenNorm(phrase); if (!p || !ans || (!ans.k && !ans.recur && !ans.hide)) return;
+  const cur=whenMap.get(p), same=cur && JSON.stringify(cur.a)===JSON.stringify(ans), add=corrected ? 2 : 1;
+  whenMap.set(p, {a:ans, w: same ? Math.min(50, cur.w+add) : add});
+  if (corrected){ whenEx=whenEx.filter(x=>x.p!==p); whenEx.push({p, a:ans}); whenEx=whenEx.slice(-40); }
+  whenSave();
+}
+/* for Claude: the corrections that share words with the phrase, then the latest – as of today */
+function whenExFor(text, n=8){
+  const W=new Set(whenNorm(text).split(" "));
+  const sc=whenEx.map((e,i)=>({e,i,k:e.p.split(" ").filter(w=>W.has(w)).length})).sort((a,b)=>b.k-a.k||b.i-a.i).slice(0,n);
+  return sc.map(({e})=>{ const r=whenFromRel(e.a); delete r.hideNow; return `"${e.p}" → ${JSON.stringify({...r.dates, recur:r.recur, hide:r.hide})}`; });
 }
 /* the existing project whose name shares the most words with the text */
 function sgProject(text, fits){
@@ -5829,6 +5904,7 @@ function sgGuess(text){
   if (dt && !["idea","ref","done"].includes(g.kind)){ g.date={k: g.kind==="follow" ? "follow" : dt.by ? "deadline" : "plan", d:dt.d}; g.keys.push("date"); }
   // 7 Dec 2026: a repeat and when it shows up, in the item's own words ("כל יום שני, מופיע מיום ה' שלפניו") – the same reading as the date window
   const wp = !["idea","ref","done"].includes(g.kind) ? whenParse(t) : null;
+  if (wp && (wp.recur || wp.hide || wp.hideDow!==undefined)){ const cl=whenStrip(t); if (cl!==t.trim()){ g.clean=cl; g.cleanFrom=t; } }
   if (wp && wp.recur){ g.recur=wp.recur; g.date={k: g.kind==="follow" ? "follow" : "deadline", d:recurFirst(wp.recur)}; if (!g.keys.includes("date")) g.keys.push("date"); }
   if (wp && g.date && g.date.k!=="follow"){
     if (wp.hide) g.hide=wp.hide;
@@ -5845,6 +5921,7 @@ function sgApply(S, g){
   S.person = g.person; S.personNew = !g.person && !!g.personName; S.personName = g.personName||"";
   if (g.date && (g.recur || !S.dr.recur)){ const ds={...S.dr.dates}; delete ds.follow; if (g.date.k!=="follow"){ delete ds.plan; delete ds.deadline; } ds[g.date.k]={d:g.date.d}; S.dr={...S.dr, dates:ds}; S.followAuto=false; }
   if (g.recur) S.dr={...S.dr, recur:g.recur};
+  S.clean=g.clean||""; S.cleanFrom=g.cleanFrom||"";
   if (g.hide) S.dr={...S.dr, hide:g.hide};
   if (S.kind==="follow") sortFollowDate(S, "follow");
   S.src={l:g}; S.shown=sgFieldsOf(S);
@@ -6008,6 +6085,8 @@ const TEACH_RULES=`You sort captured items in a personal GTD app (Hebrew). For e
 - area: the life area id.
 - person: the id of a known person it is with/waiting on (follow or agenda), or newPerson: a name when the person is not known.
 - date: {"k":"plan"|"deadline"|"follow","d":"YYYY-MM-DD"} when the text has a time ("עוד שבועיים" = 14 days from today, "עד ה־15" = deadline). For "follow" use k "follow". Otherwise null.
+- recur: {"n":1,"u":"d"|"w"|"m"|"y","wd":[0-6]} when it repeats ("כל ד'"/"כל רביעי" = every week on Wednesday, wd [3]; Sunday = 0). A repeating item gets date k "deadline" = the next time (today if it is today). Otherwise null.
+- hide: when the text says when it shows up ("מופיע מיום א' שלפניו", "יופיע יומיים לפני"): {"n":N,"u":"d"|"w"|"m"} = so long before the date, or {"d":"YYYY-MM-DD"}. Otherwise null.
 - newProject: a short Hebrew name when no existing project fits and the item clearly belongs to a new one, else "".
 - keys: the few Hebrew words from the item text that decided your answer (exactly as written in the item).
 Use only ids from the lists.`;
@@ -6023,6 +6102,9 @@ function teachClean(r){
   if (r.person && people.some(p=>p.id===String(r.person))){ g.person=String(r.person); g.keys.push("who"); }
   else if (r.newPerson && typeof r.newPerson==="string" && r.newPerson.trim().length<40){ g.personName=personName(r.newPerson); g.keys.push("who"); }
   const dd=r.date; if (dd && ["plan","deadline","follow"].includes(dd.k) && /^\d{4}-\d{2}-\d{2}$/.test(String(dd.d||""))){ g.date={k: g.kind==="follow" ? "follow" : dd.k==="follow" ? "plan" : dd.k, d:dd.d}; g.keys.push("date"); }
+  const rc=r.recur; if (rc && typeof rc==="object" && "dwmy".includes(rc.u) && +rc.n>=1){ g.recur={n:Math.min(365,+rc.n|0), u:rc.u}; if (rc.u==="w" && Array.isArray(rc.wd)){ const wd=[...new Set(rc.wd.map(Number).filter(x=>x>=0&&x<=6))].sort(); if (wd.length) g.recur.wd=wd; }
+    if (!g.date || g.date.k==="plan") g.date={k: g.kind==="follow" ? "follow" : "deadline", d: g.date ? g.date.d : recurFirst(g.recur)}; if (!g.keys.includes("date")) g.keys.push("date"); }
+  const hi=r.hide; if (hi && typeof hi==="object"){ if (/^\d{4}-\d{2}-\d{2}$/.test(String(hi.d||""))) g.hide={d:hi.d}; else if (+hi.n>=0 && +hi.n<400 && "dwm".includes(hi.u)) g.hide={n:+hi.n|0, u:hi.u}; }
   if (typeof r.newProject==="string") g.newSug=r.newProject.trim().slice(0,40);
   if (Array.isArray(r.keys)) g.words=r.keys.map(String).slice(0,8);
   return g;
@@ -6033,7 +6115,7 @@ async function teachMany(items){
   const out=new Map(); if (!sample || !items.length) return out;
   items.forEach(x=>teachBusy.add(x.id));
   try{
-    const prompt=`${TEACH_RULES}\n\n${teachContext(items.map(x=>x.text))}\n\nITEMS:\n${items.map((x,i)=>`${i} | ${x.text.replace(/\n/g," ")}`).join("\n")}\n\nReply with JSON only: {"items":[{"i":0,"kind":"...","dest":"...","area":"...","person":null,"newPerson":"","date":null,"newProject":"","keys":["..."]}]}`;
+    const prompt=`${TEACH_RULES}\n\n${teachContext(items.map(x=>x.text))}\n\nITEMS:\n${items.map((x,i)=>`${i} | ${x.text.replace(/\n/g," ")}`).join("\n")}\n\nReply with JSON only: {"items":[{"i":0,"kind":"...","dest":"...","area":"...","person":null,"newPerson":"","date":null,"recur":null,"hide":null,"newProject":"","keys":["..."]}]}`;
     const r=await sample.json(prompt,{modelTier:"quick", cache:false});
     for (const it of (Array.isArray(r&&r.items)?r.items:[])){ const x=items[+it.i]; if (!x) continue; const g=teachClean(it); if (!g) continue; out.set(x.id,g);
       if (actions.get(x.id)) store.updateAction(x.id,{teach:{t:x.text, g, at:Date.now()}}).catch(e=>console.warn(e)); }
@@ -6181,7 +6263,9 @@ function sgTeachApply(S, c){
     if (!S.dest && S.area && ["action","follow","idea","ref"].includes(S.kind) && !sgAgenda(S)) S.dest=areaKey(S.area);
     if (c.newSug) S.newSug=c.newSug;
   }
-  if (c.date && !man("date") && !S.dr.recur){ const ds={...S.dr.dates}; delete ds.follow; delete ds.plan; delete ds.deadline; ds[S.kind==="follow"?"follow":c.date.k==="follow"?"plan":c.date.k]={d:c.date.d}; S.dr={...S.dr, dates:ds}; S.followAuto=false; got.push("date"); }
+  if (c.recur && !man("date")){ S.dr={...S.dr, recur:c.recur, ...(c.hide ? {hide:c.hide} : {})}; got.push("date"); }
+  else if (c.hide && !man("date") && Object.keys(S.dr.dates||{}).length) S.dr={...S.dr, hide:c.hide};
+  if (c.date && !man("date") && (!S.dr.recur || c.recur)){ const ds={...S.dr.dates}; delete ds.follow; delete ds.plan; delete ds.deadline; ds[S.kind==="follow"?"follow":c.date.k==="follow"?"plan":c.date.k]={d:c.date.d}; S.dr={...S.dr, dates:ds}; S.followAuto=false; got.push("date"); }
   S.auto=new Set([...(S.auto||[]), ...got]);
   S.shown=sgFieldsOf(S); S.src={...(S.src||{}), c};
 }
@@ -6488,7 +6572,7 @@ function renderSortItem(box, a){
     box.append(im);
     if (!a.shotRead) readShot(a.id);
   }
-  const item=document.createElement("input"); item.className="tri-item"; item.id="triText"; item.value=a.text; item.maxLength=140; item.setAttribute("aria-label","טקסט הפריט");
+  const item=document.createElement("input"); item.className="tri-item"; item.id="triText"; item.value = S.clean && S.cleanFrom===a.text ? S.clean : a.text; item.maxLength=140; item.setAttribute("aria-label","טקסט הפריט");
   item.addEventListener("change", ()=>{ const v=item.value.trim().replace(/\s+/g," "); if(!v){ item.value=actions.get(id)?.text||""; return; } Actions.rename(id,v).catch(report);
     if (!S.touched){ sgApply(S, sgGuess(v)); repaint(); if (sample) teachMany([{id, text:v}]).then(m=>{ const g=m.get(id); if (g && tri && tri.S===S && !S.touched){ sgTeachApply(S, g); repaint(); } }); } });   // a new text, a new guess (until something was chosen by hand)
   item.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); item.blur(); } });
@@ -6698,6 +6782,7 @@ function openDateLinear(aid, rect, x, draft){
   const setDay = d => { if (d) st[K]={d, t: st[K] ? st[K].t : ""}; else delete st[K]; };
   const commit=()=>{
     const dates={}; for (const k of ACT_KINDS) if (st[k] && st[k].d) dates[k]={d:st[k].d, ...(k!=="follow" && st[k].t ? {t:st[k].t} : {})};
+    if (freeDone && freeProp && whenNorm(freeV)===whenNorm(freeDone)){ try{ const fin=stateRel(); whenLearnPut(freeDone, fin, JSON.stringify(fin)!==JSON.stringify(freeProp)); }catch(e){ console.warn("whenLearn", e); } }   // only what is saved is learned
     closeMenu(); const ev=evKey && dates[evKey] ? evKey : null, wt=dates.follow ? waiting.trim().slice(0,60) : "";
     const rcv = rcTouched ? rc : (rc || rcLegacy);
     const hv = K!=="follow" && hd && (hd.d || dates.deadline || dates.plan) ? hd : null;
@@ -6740,13 +6825,33 @@ function openDateLinear(aid, rect, x, draft){
     if (r.hideDow!==undefined && K!=="follow"){ align(); const d=cur(); if (d){ hd={n:(D(d).getDay()-r.hideDow+7)%7 || 7, u:"d"}; hdManual=false; n++; } }
     return n;
   };
+  /* the teacher and the student (7 Dec 2026): what was learned – at once, nobody asked; otherwise the local reading at once and Claude behind it.
+     Claude's answer replaces the local one while nothing was touched since; after a touch it is only offered ("להחליף"). */
+  let freeBase=null, freeProp=null, freeAlt=null, freeTouched=false;
+  const snap=()=>({st:JSON.parse(JSON.stringify(st)), rc, hd, hdManual, waiting, timeOn, rcOpen, rcTouched});
+  const restore=s=>{ for (const k of Object.keys(st)) delete st[k]; Object.assign(st, JSON.parse(JSON.stringify(s.st))); ({rc, hd, hdManual, waiting, timeOn, rcOpen, rcTouched}=s); };
+  const datesNow=()=>{ const o={}; for (const k of ACT_KINDS) if (st[k] && st[k].d) o[k]={d:st[k].d, ...(st[k].t?{t:st[k].t}:{})}; return o; };
+  const stateRel=()=>whenRel(freeDone, datesNow(), rc, K!=="follow" && hd && (hd.d || cur()) ? hd : null, waiting);
+  el.addEventListener("click", e=>{ if (freeDone && !e.target.closest(".dt-free")) freeTouched=true; }, true);
   const freeRun=async(v)=>{
     v=v.trim(); if (!v || freeBusy) return;
     if (v===freeDone){ commit(); return; }
-    let r=whenParse(v);
-    if (!r && sample){ freeBusy=true; freeMsg="שואל את Claude…"; paint(); try{ r=await whenClaude(v); }catch(e){ console.warn(e); } freeBusy=false; if (r) r.byClaude=true; }
+    if (freeBase) restore(freeBase); freeBase=snap(); freeAlt=null; freeTouched=false;
+    let r=whenLearnGet(v), src="learn";
+    if (!r){ r=whenParse(v); src="local"; }
+    if (!r && sample){ freeBusy=true; freeMsg="שואל את Claude…"; paint(); try{ r=await whenClaude(v); }catch(e){ console.warn(e); } freeBusy=false; src="claude"; }
     if (!r || !freeApply(r)){ freeMsg="לא הבנתי מתי. אפשר לנסות: מחר, עד יום ה', כל שני, בעוד שבוע"; paint(); return; }
-    freeDone=v; freeMsg=(r.byClaude?"✨ ":"")+"Enter שוב לשמירה"; paint();
+    freeDone=v; freeProp=stateRel(); freeMsg=(src==="claude"?"✨ ":"")+"Enter שוב לשמירה"; paint();
+    if (src==="local" && sample){
+      whenClaude(v).then(r2=>{
+        if (!r2 || freeDone!==v || !el.isConnected) return;
+        const s=snap(); restore(freeBase); freeApply(r2); const rel2=stateRel();
+        if (JSON.stringify(rel2)===JSON.stringify(freeProp)){ restore(s); return; }   // the student was right
+        if (!freeTouched){ freeProp=rel2; freeMsg="✨ Claude דייק · Enter שוב לשמירה"; }
+        else { restore(s); freeAlt=r2; }
+        paint();
+      }).catch(e=>console.warn(e));
+    }
   };
   let focusFree = true;   // on a computer the cursor waits in the line of words
 
@@ -6788,6 +6893,8 @@ function openDateLinear(aid, rect, x, draft){
     ff.addEventListener("submit", e=>{ e.preventDefault(); freeV=fi.value; freeRun(fi.value); });
     ff.append(fi);
     if (freeMsg){ const fm=document.createElement("p"); fm.className="dt-note dt-free-msg"; fm.textContent=freeMsg; ff.append(fm); }
+    if (freeAlt){ const fa=document.createElement("button"); fa.type="button"; fa.className="dt-more dt-alt"; fa.textContent="✨ Claude קרא את זה אחרת – להחליף";
+      fa.addEventListener("click", ()=>{ restore(freeBase); freeApply(freeAlt); freeAlt=null; freeProp=stateRel(); freeTouched=false; freeMsg="✨ Enter שוב לשמירה"; paint(); }); ff.append(fa); }
     box.append(ff);
 
     // one row: a tap on a day saves and closes (with a repeat, it moves the next time)
@@ -7861,6 +7968,7 @@ function listsRows(){
   for (const p of people) rows.push([p.id, "person", p.name, (p.aliases||[]).join(","), ""]);   // for "אצל מי" in הלוכד
   for (const q of placeReqs) rows.push([q.id, "placereq", q.op, q.k, q.n||""]);   // places: add here / rename / delete – הלוכד does them
   for (const [w,k,v] of learnRows().filter(r=>!r[1].startsWith("t:")).slice(0,500)) rows.push([w, "learn", k, String(v), ""]);   // the student's table, for its guess offline
+  for (const [p,v] of [...whenMap.entries()].sort((a,b)=>b[1].w-a[1].w).slice(0,300)) rows.push([p, "when", JSON.stringify(v.a), String(v.w), ""]);   // the words of a date, learned (7 Dec 2026)
   const since=localStamp(new Date(Date.now()-3600000)).slice(0,16).replace(" ","T");
   for (const a of allActions()) if (!a.done && a.remind && a.remind.at && a.remind.at>=since) rows.push([a.id, "remind", (a.text||"").slice(0,140), "@"+a.remind.at, ""]);   // reminders with a time: הלוכד alerts ("@" keeps the sheet from turning it into a date)
   return rows;
@@ -8175,7 +8283,9 @@ function openBirdPick(anchor){
   const opt=(label, sub, fn)=>{ const bt=document.createElement("button"); bt.type="button"; const l=document.createElement("span"); l.textContent=label; const s2=document.createElement("small"); s2.textContent=sub; bt.append(l, s2); bt.addEventListener("click", fn); return bt; };
   pick.append(opt("סקירה מהירה", "בערך "+rvEstimate("quick")+" דק'", ()=>{ closeMenu(); openQuickReview(); }),
     opt(going ? "להמשיך את הסקירה המלאה" : "סקירה מלאה", going ? "שלב "+(rvGroupOf(reviewW.step)+1)+" מתוך "+(()=>{ const was=rvMode; rvUse("weekly"); const n=rvGroups().length; rvUse(was); return n; })() : "בערך "+mins+" דק'", fullGo));
-  { const ts=tourSaved(); pick.append(opt(ts.step ? "להמשיך את הסיור" : "סיור באפליקציה", ts.step ? "תחנה "+(ts.step+1)+" מתוך "+TOUR.length : "איך היא בנויה, ולמה", ()=>{ closeMenu(); openTour(b.getBoundingClientRect()); })); }
+  { const ts=tourSaved(); pick.append(opt(ts.step ? "להמשיך את הסיור" : "סיור באפליקציה", ts.step ? "תחנה "+(ts.step+1)+" מתוך "+TOUR.length : "איך היא בנויה, ולמה", ()=>{ closeMenu(); openTour(b.getBoundingClientRect()); }));
+    // the practical round, again (7 Dec 2026): once the tour was seen
+    if ((ts.done || ts.seen || ts.prac) && !rvOn) pick.append(opt("סבב מעשי", "ריקון הראש, מיון בדלי, ועכשיו", ()=>{ closeMenu(); tourMind(); })); }
   if (plan>now){ const p=document.createElement("p"); p.className="st-why"; p.textContent="משוריינת ביומן: "+fmtDue(isoDay(new Date(plan)),null)+" "+pad2(new Date(plan).getHours())+":"+pad2(new Date(plan).getMinutes()); pick.append(p); }
   box.append(pick); el.append(box); placeMenu();
 }
@@ -9036,17 +9146,14 @@ function freePaintCol(col, day, h0, PH){
 }
 /* the calendar's bubble once its events are gone over: a quiet line to mark the free time, "גם מחר", and what was marked */
 function rvFreeUI(body){
+  /* 7 Dec 2026 (מתיתיה): a step of the station, not a link – drawing is on from the start; marking is not a must ("הלאה" as always) */
   const c=rvCal, sayEl=body.querySelector(".rv-say");
+  if (c.draw===undefined) c.draw=true;
   const fl=freeToday(), mins=freeMins(fl);
-  if (sayEl) sayEl.textContent = c.list.length ? "זה היומן של היום." : (c.err ? c.err : mcpNs ? "אין עוד אירועים היום." : "היומן לא מחובר.");
+  if (sayEl) sayEl.textContent = (c.list.length ? "זה היומן של היום. " : c.err ? c.err+" " : mcpNs ? "אין עוד אירועים היום. " : "")+"מתי אתה פנוי היום?";
   if (fl.length) body.append(rvEl("p","rv-note","סימנת בערך "+hoursHe(mins)+" "+(mins<=90 ? "פנויה" : "פנויות")+" היום."));
-  const row=rvEl("div","rv-row rv-free-row");
   const coarse=matchMedia("(pointer: coarse)").matches;
-  const mk=rvBtn(c.draw ? "✓ סיימתי לסמן" : fl.length ? "לסמן עוד זמן פנוי" : "לסמן מתי אני פנוי?", ()=>{ c.draw=!c.draw; rvWeekPaint(c, null); renderReview(); }, "rv-link");
-  row.append(mk);
-  if (!coarse && !c.draw && !fl.length) row.append(rvEl("span","rv-hint","(או פשוט לגרור על היומן)"));
-  body.append(row);
-  if (c.draw) body.append(rvEl("p","rv-note", coarse ? "גררו באצבע על השעות שבהן אתם פנויים." : "גררו על השעות שבהן אתם פנויים."));
+  body.append(rvEl("p","rv-note", (coarse ? "גררו באצבע על השעות שבהן אתם פנויים" : "גררו על השעות שבהן אתם פנויים")+" – התור ייבנה לפיהן. לא חובה: אפשר פשוט להמשיך."));
   const r2=rvEl("div","rv-row");
   if (c.days>1 && innerWidth<600){ for (const [j,l] of [[0,"היום"],[1,"מחר"]]){ const b=rvBtn(l, ()=>{ c.dayView=j; rvWeekPaint(c, null); renderReview(); }, "ghost"+((c.dayView||0)===j?" on":"")); r2.append(b); } }
   else if (c.days===1) r2.append(rvBtn("לפתוח גם את מחר", ()=>{ rvCalDays=2; const pre=new Set((c.list||[]).map(rvEvKey)); rvCal={k:c.k, list:null, err:"", i:0, pre, draw:c.draw};
