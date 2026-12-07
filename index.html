@@ -2139,9 +2139,10 @@ const store = {
   async deleteAction(id){
     // an item of a list synced with Todoist (8 Dec 2026): deleted here = gone there too, or the next sync brings it back
     const a=actions.get(id);
-    if (a && a.todoistId && !a.done && !tdSyncDepth && tdSyncedAct(a)){
+    const tid = a && !a.done && !tdSyncDepth && (a.ts || (a.todoistId && tdSyncedAct(a) ? a.todoistId : null));   // a.ts: the simple way (from the bucket too)
+    if (tid){
       if (!mcpNs) return store.updateAction(id, {done:true, doneAt:Date.now()});   // no Todoist now: done, and the sync closes it there
-      await mcpNs.callTool("Todoist","complete-tasks",{ids:[a.todoistId]},{cache:false}).catch(e=>console.warn(e)); }
+      await mcpNs.callTool("Todoist","complete-tasks",{ids:[tid]},{cache:false}).catch(e=>console.warn(e)); }
     actions.delete(id); refreshActions(); if (db) await col("actions").doc(id).delete(); else lsSave(); },
   async deleteProject(id){
     await Promise.all(actionsOf(id).map(a=>Actions.removeFrom(a.id,id)));
@@ -4775,6 +4776,40 @@ async function syncFolder(name, s){
     if (JSON.stringify(nm)!==JSON.stringify(cur?.map) || Date.now()-(cur?.at||0)>3600000) await fsSet(name, {map:nm, at:Date.now()}, s); }
   tdMapAskLater(map, stats, "folder", name, m=>fsSet(name, {map:tdMapMerge(folderSyncOf(name)?.map||m, m)}));
 }
+/* The simple way (8 Dec 2026, Matityahu, after the first real run went wrong: "נוותר על כל המנגנון ונעשה אותו יותר פשוט"). Three rules:
+   (1) new in a list of the folder here → a task in the project there, with the label TD_MINE and the list's name as a label;
+   (2) new there (not made here) → into the bucket, to sort; (3) done (or deleted) on one side → done on the other.
+   Nothing else goes across: no names, dates, moves or labels after the item was made. An item's link is a.ts (the task's id
+   there); tsWas once it was closed. Every action with a.ts counts, wherever it is (the bucket included). s.mode = "simple". */
+const TD_MINE="ממתיתיה";
+const tdSimple = s => !!(s && s.mode==="simple");
+async function syncSimple(name, s){
+  const T=await tdTasks(s.id), stamp=Date.now(), mem=folderMembers("lists", name), ids=mem.map(p=>p.id);
+  const all=[...actions.entries()].map(([id,a])=>({id, ...a}));
+  // the first time: an item already linked to a task of this project keeps it (also one sorted into a project, like "לקנות נעלים ליערי")
+  for (const a of all) if (!a.ts && !a.tsWas && a.todoistId && T.has(String(a.todoistId))){ a.ts=String(a.todoistId); await store.updateAction(a.id, {ts:a.ts}); }
+  const linked=all.filter(a=>a.ts);
+  const known=new Set(all.flatMap(a=>[a.ts, a.tsWas, a.todoistId, a.tdWas]).filter(Boolean).map(String));
+  // (3) done here → completed there
+  const close=linked.filter(a=>a.done && T.has(a.ts));
+  for (let i=0;i<close.length;i+=50) await mcpNs.callTool("Todoist","complete-tasks",{ids:close.slice(i,i+50).map(a=>a.ts)},{cache:false});
+  for (const a of linked.filter(a=>a.done)){ T.delete(a.ts); await store.updateAction(a.id, {ts:null, tsWas:a.ts}); }
+  // (3) done or deleted there → done here. Nothing there at all while items are linked: taken as a bad answer, nothing is closed
+  if (T.size || !linked.some(a=>!a.done)) for (const a of linked) if (!a.done && !T.has(a.ts)) await store.updateAction(a.id, {done:true, doneAt:stamp, ts:null, tsWas:a.ts});
+  // (2) new there → the bucket (a task with TD_MINE was made here: not brought back)
+  for (const [tid,t] of T){ if (known.has(tid)) continue; const text=syncText(t.content); if (!text) continue;
+    if ((t.labels||[]).some(l=>normTxt(l)===normTxt(TD_MINE))) continue;
+    await store.setAction(newActionId(), {projects:[], ord:{}, inbox:true, text, done:false, createdAt:stamp, ts:tid, ...(t.description?{note:String(t.description).slice(0,2000)}:{})}); known.add(tid); }
+  // (1) new here → there, with TD_MINE and the names of its lists
+  const fresh=[...new Set(ids.flatMap(p=>openActions(p).map(a=>a.id)))].map(id=>({id, ...actions.get(id)})).filter(a=>!a.ts && !a.tsWas && !a.done);
+  for (let i=0;i<fresh.length;i+=50){ const part=fresh.slice(i,i+50);
+    const labs=a=>[TD_MINE, ...actionProjects(a).filter(c=>ids.includes(c)).map(c=>projects.get(c)?.name).filter(Boolean)];
+    const r=syncParse((await mcpNs.callTool("Todoist","add-tasks",{tasks:part.map(a=>({content:a.text, projectId:s.id, labels:[...new Set(labs(a))]}))},{cache:false})).payload);
+    const made=(Array.isArray(r&&r.tasks)?r.tasks:Array.isArray(r)?r:[]).filter(t=>t&&t.id);
+    for (const a of part){ const k=made.findIndex(t=>syncText(t.content)===syncText(a.text)); if (k<0) continue;
+      await store.updateAction(a.id, {ts:String(made[k].id)}); made.splice(k,1); } }
+  const cur=folderSyncOf(name); if (Date.now()-(cur?.at||0)>3600000) await fsSet(name, {at:Date.now()}, s);
+}
 /* the folder's sync settings live on each of its lists */
 async function fsSet(name, patch, base){ for (const p of folderMembers("lists", name)) await store.updateProject(p.id, {fsync:{...(p.fsync||base||{}), ...patch}}); }
 const folderSyncOf = name => folderMembers("lists", name).map(p=>p.fsync).find(Boolean) || null;
@@ -4927,8 +4962,10 @@ async function listSync(lid, opts={}){
 let tdSyncDepth=0; const tdSoonT=new Map(), tdLast=new Map();   // tdLast: when each synced list/folder was last fetched on this device
 const tdSyncedOf = pid => { const p=projects.get(pid); return !p ? null : p.fsync && folderOf(p) ? {k:"f:"+folderOf(p), go:o=>folderSync(folderOf(p), o)} : p.sync && p.sync.kind==="todoist" ? {k:pid, go:o=>listSync(pid, o)} : null; };
 const tdSyncedAct = a => actionProjects(a).some(pid=>tdSyncedOf(pid));
+const tdSimpleFolder = () => { for (const p of projects.values()) if (p.fsync && tdSimple(p.fsync) && folderOf(p)) return folderOf(p); return null; };   // the folder synced the simple way (one)
 function tdSoon(a){
   if (!a || !mcpNs || tdSyncDepth) return;
+  if (a.ts){ const f=tdSimpleFolder(); if (f){ const k="f:"+f; clearTimeout(tdSoonT.get(k)); tdSoonT.set(k, setTimeout(()=>{ tdSoonT.delete(k); if (syncBusy.has(k)) return tdSoon(a); folderSync(f, {}); }, 4000)); } }   // an item from there in the bucket, too
   for (const pid of actionProjects(a)){ const u=tdSyncedOf(pid); if (!u) continue;
     clearTimeout(tdSoonT.get(u.k)); tdSoonT.set(u.k, setTimeout(()=>{ tdSoonT.delete(u.k); if (syncBusy.has(u.k)) return tdSoon(a); u.go({}); }, 4000)); }
 }
@@ -4943,16 +4980,16 @@ async function folderSync(name, opts={}){
   if (opts.auto && Date.now()-Math.max(s.at||0, syncTry.get(k)||0) < 120000) return;
   syncTry.set(k, Date.now()); syncBusy.add(k); syncNote.delete(k); rerenderList();
   tdSyncDepth++; tdLast.set(k, Date.now());
-  try{ await syncFolder(name, s); }
+  try{ await (tdSimple(s) ? syncSimple(name, s) : syncFolder(name, s)); }
   catch(e){ console.warn(e); syncNote.set(k, syncErr(e, "Todoist")); }
   finally{ tdSyncDepth--; syncBusy.delete(k); rerenderList(); }
 }
 /* a folder of lists ↔ a project there: from the folder's menu */
 function folderSyncPick(name, rect, x){
-  tdProjectPick(rect, x, "סנכרון התיקייה עם פרויקט ב־Todoist", "כל תווית שם תהיה רשימה בתיקייה.", async(id, pname)=>{
-    const s={kind:"todoist", id, name:pname, at:0};
-    tdMapThen("folder", s, name, rect, x, new Set(folderMembers("lists", name).map(p=>normTxt(tdLabelOf(p)))), async map=>{
-      try{ for (const p of folderMembers("lists", name)) await store.updateProject(p.id, {fsync:{...s, map}, sync:null}); await folderSync(name); toast("התיקייה מסונכרנת עם "+pname); }catch(e){ report(e); } }); });
+  // the simple way (8 Dec 2026): what is added here goes there with the label "ממתיתיה" and the list's name; what is added there comes to the bucket
+  tdProjectPick(rect, x, "סנכרון התיקייה עם פרויקט ב־Todoist", "מה שנוסף כאן יגיע לשם עם התווית \""+TD_MINE+"\" ושם הרשימה; מה שנוסף שם – לדלי.", async(id, pname)=>{
+    const s={kind:"todoist", id, name:pname, at:0, mode:"simple"};
+    try{ for (const p of folderMembers("lists", name)) await store.updateProject(p.id, {fsync:{...s}, sync:null}); await folderSync(name); toast("התיקייה מסונכרנת עם "+pname); }catch(e){ report(e); } });
 }
 /* from Todoist (8 Dec 2026, Noa's day 1: "אין דרך להביא את טודואיסט"): the inbox into the bucket, or a project as a project, a routine,
    a list, or a folder of lists by its labels – linked, so it stays in sync both ways */
@@ -5034,9 +5071,9 @@ function listSyncRow(lid){
   const w=document.createElement("p"); w.className="lw-links ls-sync";
   const fn=p.fsync && folderOf(p);
   if (fn){ const fs=folderSyncOf(fn)||p.fsync, k="f:"+fn, busy=syncBusy.has(k), t=fs.at ? new Date(fs.at) : null, lab=tdLabelOf(p);
-    w.append(document.createTextNode("⇄ Todoist: "+fs.name+(lab ? " · תווית "+lab : " · בלי תווית")+" · "+(busy ? "מסנכרן…" : t ? "עודכן "+pad2(t.getHours())+":"+pad2(t.getMinutes()) : "")));
+    w.append(document.createTextNode("⇄ Todoist: "+fs.name+(tdSimple(fs) ? "" : lab ? " · תווית "+lab : " · בלי תווית")+" · "+(busy ? "מסנכרן…" : t ? "עודכן "+pad2(t.getHours())+":"+pad2(t.getMinutes()) : "")));
     const r=document.createElement("button"); r.type="button"; r.className="cfg-link"; r.textContent="לסנכרן עכשיו"; r.disabled=busy; r.addEventListener("click", ()=>folderSync(fn));
-    w.append(" ", r, " ", tdMapLink({folder:fn}, fs)); const out=[w, ...tdMapNew({folder:fn}, fs)]; if (syncNote.has(k)){ const n=document.createElement("p"); n.className="dt-note"; n.textContent=syncNote.get(k); out.push(n); }
+    if (tdSimple(fs)) w.append(" ", r); else w.append(" ", r, " ", tdMapLink({folder:fn}, fs)); const out=[w, ...(tdSimple(fs) ? [] : tdMapNew({folder:fn}, fs))]; if (syncNote.has(k)){ const n=document.createElement("p"); n.className="dt-note"; n.textContent=syncNote.get(k); out.push(n); }
     if (!busy) setTimeout(()=>folderSync(fn, {auto:true}), 0); return out; }
   const s=p.sync;
   if (!s){ const b=document.createElement("button"); b.type="button"; b.className="quiet-link"; b.textContent="+ סנכרון עם Todoist או מסמך בדרייב";
