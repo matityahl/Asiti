@@ -671,6 +671,8 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .qa-top{display:flex;align-items:center;gap:8px}.qa-top .qa-text{flex:1;min-width:0}
 .rvb .st-box{max-width:none}
 .ad-rq{font-size:12px;padding:2px 6px;text-decoration:underline}
+.ad-qrow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-top:-4px}
+.ad-qrow .quiet-link{font-size:12px;padding:2px 4px;color:var(--muted)}
 /* the bird on the computer: which review, and the weekly nudge */
 .bird-pop{display:flex;flex-direction:column;gap:8px;min-width:250px;max-width:320px}
 .bird-nudge{position:relative;border:1px solid color-mix(in oklab,var(--accent) 40%,var(--line));background:color-mix(in oklab,var(--accent) 10%,var(--surface));border-radius:12px;padding:10px 12px 10px 30px;display:flex;flex-direction:column;gap:8px}
@@ -1949,6 +1951,21 @@ function lsLoad(){ try{ const j = JSON.parse(localStorage.getItem(LS)||"null"); 
 function lsSave(){ try{ localStorage.setItem(LS, JSON.stringify({projects:Object.fromEntries(projects), actions:Object.fromEntries(actions), areas:storedAreas})); }catch(e){} }
 const newId = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 
+/* 7 Dec 2026 (מתיתיה: "אין ביום, נפטרנו מזה"): whatever still writes a "ביום" (a guess, a review button, a time in the text) is turned here,
+   on its way to the store, into what it means now: the deadline that day (a one-off: "מופיע רק ביום עצמו"); beside a deadline or a check-back day it just goes */
+function noPlan(cur, patch){
+  const ds=patch.dates; if (!ds || typeof ds!=="object" || !ds.plan) return patch;
+  const {plan:p, ...rest}=ds, out={...patch, dates:rest}, ev=("event" in patch ? patch.event : cur.event)==="plan";
+  if (!p.d) return out;
+  if (!rest.deadline && !rest.follow){
+    rest.deadline={d:p.d, ...(p.t?{t:p.t}:{})}; if (ev) out.event="deadline";
+    const m={...cur, ...patch}; if (!recurObj(m) && !hideObj(m)) out.hide={n:0,u:"d"};
+  } else {
+    const same=rest.deadline && rest.deadline.d===p.d; if (same && p.t && !rest.deadline.t) rest.deadline={...rest.deadline, t:p.t};
+    if (ev) out.event = same ? "deadline" : null;
+  }
+  return out;
+}
 const store = {
   async setProject(id, data){
     if (db) return col("projects").doc(id).set(data);
@@ -1969,9 +1986,9 @@ const store = {
     if (db) await Promise.all(ch.map(([id,i,sub])=>col("projects").doc(id).update({order:i, sub})));
     else lsSave();
   },
-  async setAction(id,data){ actions.set(id,data); refreshActions(); if (db) await col("actions").doc(id).set(data); else lsSave(); },
+  async setAction(id,data){ data=noPlan(data, data); actions.set(id,data); refreshActions(); if (db) await col("actions").doc(id).set(data); else lsSave(); },
   async updateAction(id,patch){
-    const cur=actions.get(id); if(!cur) return;
+    const cur=actions.get(id); if(!cur) return; patch=noPlan(cur, patch);
     // undo of a finished repeating action: the copy that was made for next time goes away
     if (patch.done===false && cur.done && cur.recurNext){ const nx=cur.recurNext; patch={...patch, recurNext:null}; if (actions.has(nx)) await store.deleteAction(nx); }
     // putting off (4 Dec 2026): a date that moves later counts; twice = "תקועה". Skips, pauses and the automatic moves pass noPP
@@ -3982,14 +3999,15 @@ async function datesV2(){
       await store.updateAction(id, {dates:Object.keys(dates).length?dates:null, planWas:was, hide: dates.deadline && h && !h.d ? h : {d:until}, dv2:true});
       continue;
     }
-    if (r && !a.dates.deadline && !a.dates.follow){   // 7 Dec 2026 (מתיתיה): a repeat on "ביום" is due by its day and shows up all along – once, for all of them
-      const p=a.dates.plan, mv = p.d<t ? recurMove([{k:"plan", d:p.d, t:p.t||null}], r, dayPlus(-1)).plan : {d:p.d, ...(p.t?{t:p.t}:{})};
-      await store.updateAction(id, {dates:{deadline:mv}, ...(a.event==="plan" ? {event:"deadline"} : {}), noPP:true});
+    if (!a.dates.deadline && !a.dates.follow){   // 7 Dec 2026 (מתיתיה): "ביום" is gone – it becomes the deadline (a repeat: by its day, showing up all along)
+      const p=a.dates.plan, mv = r && p.d<t ? recurMove([{k:"plan", d:p.d, t:p.t||null}], r, dayPlus(-1)).plan : {d:p.d, ...(p.t?{t:p.t}:{})};
+      await store.updateAction(id, {dates:{deadline:mv}, ...(a.event==="plan" ? {event:"deadline"} : {}), ...(!r && !hideObj(a) ? {hide:{n:0,u:"d"}} : {}), noPP:true});   // a one-off kept to its day: "מופיע רק ביום עצמו"
       continue;
     }
-    if (r && dayBound(a) && a.dates.plan && a.dates.plan.d<t){
-      const ds=datesOf(a), plan=ds.find(e=>e.k==="plan"), ord=[plan, ...ds.filter(e=>e!==plan)];
-      await store.updateAction(id, {dates:recurMove(ord, r, dayPlus(-1)), noPP:true});
+    {   // 7 Dec 2026 (מתיתיה, "אין ביום, נפטרנו מזה"): a "ביום" beside a deadline or a check-back day just goes; a time on the same day moves to the deadline
+      const {plan:p, ...rest}=a.dates, dl=rest.deadline, same=dl && dl.d===p.d;
+      if (same && p.t && !dl.t) rest.deadline={...dl, t:p.t};
+      await store.updateAction(id, {dates:rest, ...(a.event==="plan" ? {event: same ? "deadline" : null} : {}), noPP:true});
     }
   }
 }
@@ -4111,11 +4129,18 @@ async function spawnRecurrence(id, cur){
   toast("תחזור שוב ב־"+new Date(first+"T12:00:00").toLocaleDateString("he-IL",{day:"numeric", month:"short"}));
 }
 
+/* a time booked for an action (7 Dec 2026, no "ביום" any more): with no deadline – the deadline is that day and time (and the chip opens the event);
+   a deadline on the same day gets the time; a deadline on another day stays as it is – the time lives only in the calendar */
+function slotPatch(a, d, t){
+  const ds={...((a&&a.dates)||{})}; delete ds.plan; const dl=ds.deadline;
+  if (dl && dl.d!==d) return {dates:ds, event:null, dv2:true};
+  ds.deadline={d, t}; return {dates:ds, event:"deadline", dv2:true, ...(!dl && !recurObj(a) && !hideObj(a) ? {hide:{n:0,u:"d"}} : {})};
+}
 /* "לדלג הפעם": the dates move to the next time, without doing it; "להשהות עד": to the first time on or after a day. Neither counts as putting off */
 async function recurSkip(id){
   const a=actions.get(id), r=recurObj(a); if (!a || !r) return;
   const ds=datesOf(a), t=todayStr(), prev={dates:a.dates||null, rn:a.rn||1, pp:a.pp||0, rvx:a.rvx||null};
-  const dates = ds.length ? recurMove(ds, r, ds[0].d>t ? ds[0].d : t) : {plan:{d:recurStep(t, r)}};
+  const dates = ds.length ? recurMove(ds, r, ds[0].d>t ? ds[0].d : t) : {deadline:{d:recurStep(t, r)}};
   const first=Object.values(dates).map(e=>e.d).sort()[0];
   if (recurEnded(r, a, first)){ toast("זו הייתה הפעם האחרונה – אין עוד פעם לדלג אליה"); return; }
   await store.updateAction(id, {dates, rn:(a.rn||1)+1, pp:0, rvx:null, noPP:true});
@@ -4127,7 +4152,7 @@ async function recurPause(id, day){
   const ds=datesOf(a), prev={dates:a.dates||null, pp:a.pp||0, rvx:a.rvx||null};
   const before=addInterval(day,{n:-1,u:"d"},1);
   let dates;
-  if (!ds.length || r.from==="done"){ const shift=ds.length ? dayDiff(day, ds[0].d) : 0; dates = ds.length ? Object.fromEntries(ds.map(e=>[e.k,{d:addInterval(e.d,{n:shift,u:"d"},1), ...(e.t?{t:e.t}:{})}])) : {plan:{d:day}}; }
+  if (!ds.length || r.from==="done"){ const shift=ds.length ? dayDiff(day, ds[0].d) : 0; dates = ds.length ? Object.fromEntries(ds.map(e=>[e.k,{d:addInterval(e.d,{n:shift,u:"d"},1), ...(e.t?{t:e.t}:{})}])) : {deadline:{d:day}}; }
   else dates = ds[0].d>=day ? a.dates : recurMove(ds, r, before);
   await store.updateAction(id, {dates, pp:0, rvx:null, noPP:true});
   setUndo({kind:"fields", id, data:prev});
@@ -4176,8 +4201,8 @@ function openProjDates(pid, rect, x, only){
 /* earlier, a new project's deadline from sorting was kept on its first next action: move it onto the project (once) */
 const entryState = e => e.d<todayStr() ? "over" : e.d===todayStr() ? "today" : "";
 // one chip per date; an event's chip opens Google Calendar, the others open the date window
-function dueChips(a, aid){
-  const ev=eventEntry(a), out=[];
+function dueChips(a, aid, card){
+  const ev=eventEntry(a), out=[], r=recurObj(a);
   datesOf(a).forEach((e,i)=>{
     const isEv = !!ev && ev.k===e.k;
     const dc=isEv ? Object.assign(document.createElement("a"), {href:gcalUrl(a,e), target:"_blank", rel:"noopener noreferrer"}) : document.createElement("button");
@@ -4186,7 +4211,11 @@ function dueChips(a, aid){
     dc.title = isEv ? "פתיחה ביומן גוגל" : KIND_NAME[e.k];
     if (isEv) dc.append(svgIcon("calendar"));
     if (e.k==="follow"){ dc.append(svgIcon("eye")); dc.title=waitTitle(a); }
-    dc.append(document.createTextNode(entryLabel(e,a)+(e.k==="follow" ? " · "+waitText(a.waiting) : "")+(i===0 && a.recur?" ↻":"")));
+    // in the card, a repeat is said once, on its first chip: "↻ כל שבוע, עד יום ד׳" (the date only when it is not simply the next time)
+    const rq = card && i===0 && r && e.k!=="follow";
+    const lab = rq ? "↻ "+recurWhen(r, e.k, hideObj(a))+(r.from!=="done" && e.d!==recurFirst(r) ? " · הבאה: "+fmtDue(e.d,null) : "")+(e.t ? " · "+e.t : "")
+      : entryLabel(e,a)+(e.k==="follow" ? " · "+waitText(a.waiting) : "")+(i===0 && a.recur?" ↻":"");
+    dc.append(document.createTextNode(lab));
     if (!isEv) dc.addEventListener("click", ev2=>{ openDatePicker(aid, dc.getBoundingClientRect(), ev2.clientX); });
     out.push(dc);
   });
@@ -4451,7 +4480,7 @@ function stuckBox(id, after){
         r2.append(chip("להעביר לממתין", ()=>{ const w=who.value.trim(); if (!w){ who.focus(); return; } fin(async()=>{ const ds={...(a.dates||{})}; delete ds.plan; ds.follow={d:dayPlus(7)}; await Actions.setDates(id, ds, null, w, a.recur||null, null); await stuckClear(id); }, waitText(w)); }));
         sub.append(inp, who, r2);
       } else if (open==="time"){
-        sub.append(q("לשריין לזה זמן ביומן:"), slotForm(a.text, 30, (d,t,booked)=>fin(async()=>{ const ds={...(a.dates||{}), plan:{d,t}}; await store.updateAction(id, {dates:ds, event:"plan", pp:0, rvx:null, noPP:true, dv2:true}); }, booked ? "נשמר ביומן" : "נפתח היומן של Google")));
+        sub.append(q("לשריין לזה זמן ביומן:"), slotForm(a.text, 30, (d,t,booked)=>fin(async()=>{ await store.updateAction(id, {...slotPatch(actions.get(id)||a, d, t), pp:0, rvx:null, noPP:true}); }, booked ? "נשמר ביומן" : "נפתח היומן של Google")));
       } else if (open==="worth"){
         const r2=document.createElement("div"); r2.className="st-row";
         r2.append(chip("לרעיונות (אולי פעם)", ()=>fin(()=>store.updateAction(id, {idea:true, nx:null, pp:0, rvx:null, noPP:true}), "הועבר לרעיונות")),
@@ -7849,19 +7878,22 @@ function renderActDlg(fresh){
 
   // dates: just the date(s) when there are, and a calendar button to change or add
   const dw=document.createElement("div"); dw.className="ad-dates";
-  const chips=dueChips(a, id); for (const c of chips) dw.append(c);
-  if (a.recur){ const r=document.createElement("span"); r.className="ad-recur"; r.textContent="↻ "+recurLabel(a.recur); dw.append(r);
+  const chips=dueChips(a, id, true); for (const c of chips) dw.append(c);
+  // the second, quiet row: skip / pause a repeat, find a time
+  const qr=document.createElement("div"); qr.className="ad-qrow";
+  if (a.recur){ const said=recurObj(a) && datesOf(a).some(e=>e.k!=="follow");
+    if (!said){ const r=document.createElement("span"); r.className="ad-recur"; r.textContent="↻ "+recurLabel(a.recur); dw.append(r); }
     if (recurObj(a) && !a.done){ const sk=document.createElement("button"); sk.type="button"; sk.className="quiet-link ad-rq"; sk.textContent="לדלג הפעם"; sk.addEventListener("click", ()=>recurSkip(id).catch(report));
       const ps=document.createElement("button"); ps.type="button"; ps.className="quiet-link ad-rq"; ps.textContent="להשהות עד…"; ps.addEventListener("click", e=>{ const rc=ps.getBoundingClientRect(); pickDay(e.clientX||rc.left, rc, "להשהות עד", d=>recurPause(id, d).catch(report)); });
-      dw.append(sk, ps); } }
+      qr.append(sk, ps); } }
   const de=document.createElement("button"); de.type="button"; de.className="ad-cal"; de.title=chips.length?"שינוי תזמון":"תזמון"; de.setAttribute("aria-label",de.title); de.append(svgIcon("calendar"));
   if (!chips.length) de.append(document.createTextNode("תזמון"));
   de.addEventListener("click", e=>openDatePicker(id, de.getBoundingClientRect(), e.clientX)); dw.append(de);
   if (a.remind && a.remind.at && !a.done){ const rb=document.createElement("button"); rb.type="button"; rb.className="ad-remind"; rb.textContent="⏰ "+remindLabel(a.remind.at);
     rb.addEventListener("click", e=>{ dpOpenK="remind"; openDatePicker(id, rb.getBoundingClientRect(), e.clientX); }); dw.append(rb); }
   if (mcpNs && !a.done && !a.idea && !a.ref && !a.milestone){ const fs=document.createElement("button"); fs.type="button"; fs.className="quiet-link ad-slot"; fs.textContent="למצוא לזה שעה";
-    fs.addEventListener("click", e=>openFindSlot(id, fs.getBoundingClientRect(), e.clientX)); dw.append(fs); }
-  box.append(dw);
+    fs.addEventListener("click", e=>openFindSlot(id, fs.getBoundingClientRect(), e.clientX)); qr.append(fs); }
+  box.append(dw); if (qr.children.length) box.append(qr);
   if (!a.idea && !a.ref && !a.milestone) box.append(tagEditor(()=>tagsOf(actions.get(id)), ts=>store.updateAction(id,{tags:ts.length?ts:null}).catch(report), ()=>actions.get(id)?.text||""));
 
   // the saved breakdown
@@ -8031,7 +8063,7 @@ function openFindSlot(id, rect, x){
   const el=openPop("pop", x, rect); let mins=30, list=null, err="", other=false;
   const load=()=>{ list=null; err=""; paint(); freeWindows(mins).then(l=>{ list=l; paint(); }).catch(e=>{ console.warn(e); err="לא הצלחתי לקרוא את היומן."; list=[]; paint(); }); };
   const book=async(d,t)=>{ closeMenu(); const ok=await calBook(a.text, d, t, mins);
-    try{ const cur=actions.get(id); const ds={...((cur&&cur.dates)||{}), plan:{d,t}}; await store.updateAction(id, {dates:ds, event:"plan", dv2:true}); }catch(e){ report(e); }
+    try{ await store.updateAction(id, slotPatch(actions.get(id), d, t)); }catch(e){ report(e); }
     toast(ok ? "נשמר ביומן: "+fmtDue(d,null)+" "+t : "נפתח היומן של Google"); };
   const paint=()=>{
     const box=document.createElement("div"); box.className="pop-confirm fs-box";
@@ -8044,7 +8076,7 @@ function openFindSlot(id, rect, x){
     else { const w=document.createElement("div"); w.className="fs-list";
       for (const s of list){ const c=document.createElement("button"); c.type="button"; c.className="dt-chip"; c.textContent=fmtDue(s.d,null)+" · "+s.t; c.addEventListener("click", ()=>book(s.d, s.t)); w.append(c); }
       box.append(w); }
-    if (other) box.append(slotForm(a.text, mins, (d,t,booked)=>{ closeMenu(); store.updateAction(id, {dates:{...(actions.get(id)?.dates||{}), plan:{d,t}}, event:"plan", dv2:true}).catch(report); toast(booked ? "נשמר ביומן: "+fmtDue(d,null)+" "+t : "נפתח היומן של Google"); }));
+    if (other) box.append(slotForm(a.text, mins, (d,t,booked)=>{ closeMenu(); store.updateAction(id, slotPatch(actions.get(id), d, t)).catch(report); toast(booked ? "נשמר ביומן: "+fmtDue(d,null)+" "+t : "נפתח היומן של Google"); }));
     else { const o=document.createElement("button"); o.type="button"; o.className="quiet-link"; o.textContent="שעה אחרת…"; o.addEventListener("click", ()=>{ other=true; paint(); }); box.append(o); }
     el.replaceChildren(box); placeMenu();
   };
