@@ -1146,6 +1146,8 @@ a.tri-opt,a.due{text-decoration:none}
 .allen-a{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .sg-mk{justify-content:center}
 .sg-mcur{margin:0;text-align:center;font-weight:600;min-height:1.2em}
+.bk-split{font-size:12px;color:var(--muted);padding:0 12px 6px;margin-top:-4px}
+.bk-split .quiet-link{font-size:12px;padding:0}
 .bk-sug{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);margin-top:3px}
 .bk-sug .spark{width:11px;height:11px;fill:var(--accent);flex:none}
 .bucket-text:has(.bk-sug){display:flex;flex-direction:column;align-items:flex-start}
@@ -2076,6 +2078,7 @@ function render(){
   if (rvScreen) tab="rv";
   if (mode === "starting") return;
   try{ scheduleListsPush(); }catch(e){}
+  try{ splitLater(); }catch(e){}
   try{ inboxTabCount(); }catch(e){}
   if (dragState){ pendingRender=true; return; }
   if (route && !areaById(route)) route = "";
@@ -4188,8 +4191,8 @@ const nextOrd = pid => { const l=actionsOf(pid); return l.length ? Math.max(...l
 // An action can belong to several projects/lists (projects:[…], with its own position in each via ord:{id:n}),
 // or sit in the bucket (inbox:true, projects:[]). Completing it completes it everywhere.
 const Actions = {
-  async add(pid, text){
-    const id=newActionId();
+  async add(pid, text, o={}){
+    const id=newActionId(); if (!pid && !o.noSplit) splitMine.add(id);
     await store.setAction(id, pid ? {projects:[pid], ord:{[pid]:nextOrd(pid)}, inbox:false, text, done:false, createdAt:Date.now()}
                                   : {projects:[], ord:{}, inbox:true, text, done:false, createdAt:Date.now()});
     return id;
@@ -5194,7 +5197,8 @@ function buildSheet(){
     const raw=inp.value; inp.value=""; rvThrow(inp, raw.trim(), send, "qa-fly");
     try{
       if (S.open && sortComplete(S)){ const msg=await sortSave(S, t, null); resetSort(); sheetNote(msg); inp.focus(); return; }
-      const nid=await Actions.add(null, t); await draftDates(nid, S.dr);
+      const seeding=S.open && S.kind!=="event" && (S.area || S.kind);   // sorted right away: one item, as typed
+      const nid=await Actions.add(null, t, {noSplit:seeding}); await draftDates(nid, S.dr);
       if (S.open && S.kind!=="event" && (S.area || S.kind)){ const seed={...S}; closeSheet(); openTriage(nid, {seed}); triageDlg.addEventListener("close", ()=>setTimeout(()=>{ if (!sheetOpen && !triageDlg.open && !rvOn) openSheet(); }, 200), {once:true}); return; }   // and back to adding more (Yoav, 7 Dec 2026)   // something is missing: the usual sorting asks for it
       Object.assign(S, SORT0(), {open:S.open}); paintSort(); sheetNote("נוסף לדלי");
     }catch(err){ report(err); inp.value=t; }
@@ -5311,6 +5315,7 @@ function applySettingDocs(get){
   const no=get("nextOrder"); nextOrder=Array.isArray(no&&no.ids)?no.ids.map(String):[];
   const ln=get("learn"); if (ln) applyLearnDoc(ln);
   const wl=get("whenLearn"); if (wl) applyWhenLearn(wl);
+  const sl=get("splitLearn"); if (sl) applySplitLearn(sl);
   const al=get("artlib"); artLib=Array.isArray(al&&al.items)?al.items.filter(x=>x && x.art):[];
   const ft=get("freeTime"); freeSlots=Array.isArray(ft&&ft.slots)?ft.slots.filter(x=>x && x.d && x.e>x.s):[];
   placeFromDoc(get("placeLast"));
@@ -5558,7 +5563,7 @@ function renderInbox(force){
   const d2=desk2() && !bkSel;
   if (d2 && items.length && !items.some(a=>a.id===kbRow)) kbRow=items[0].id;   // the first item is selected: Enter accepts it
   for (const a of items){
-    if (d2){ list.append(dkBucketRow(a, items)); continue; }
+    if (d2){ list.append(dkBucketRow(a, items)); { const sn=splitNote(a); if (sn) list.append(sn); } continue; }
     const row=document.createElement("div"); row.className="step bucket"+(bkSel&&bkSel.has(a.id)?" sel":""); row.dataset.id=a.id;
     const bt=document.createElement("button"); bt.type="button"; bt.className="bucket-text"; bt.textContent=a.text; bt.setAttribute("aria-label","מיון: "+a.text);
     if (a.shot){ const im=document.createElement("img"); im.className="bucket-shot"; im.alt=""; im.src=shotUrl(a); im.loading="lazy"; bt.prepend(im); if (shotReading.has(a.id)) bt.classList.add("reading"); }
@@ -5568,6 +5573,7 @@ function renderInbox(force){
     bt.addEventListener("click", ()=>{ if (row.dataset.swiped) return; if (bkSel){ bkSel.has(a.id)?bkSel.delete(a.id):bkSel.add(a.id); renderInbox(); return; } deskTriOff=false; sideFrom=null; openTriage(a.id); });
     const rm=document.createElement("button"); rm.type="button"; rm.className="rm-s"; rm.setAttribute("aria-label","מחיקה"); rm.textContent="×"; rm.addEventListener("click", ()=>bkDelete(a.id));
     row.append(bt, ...deskBk(a), rm); if (!bkSel && !isDesk()) bkSwipe(row, a.id); list.append(row);
+    { const sn=!bkSel && splitNote(a); if (sn) list.append(sn); }
   }
   const form=document.createElement("form"); form.className="step-add"; form.autocomplete="off";
   const ni=document.createElement("input"); ni.id="inboxNew"; ni.maxLength=140; ni.placeholder="הוסיפו פריט…"; ni.dataset.mem="1"; ni.setAttribute("aria-label","פריט חדש"); ni.value=(keep&&keep.id==="inboxNew")?keep.v:"";
@@ -6175,6 +6181,133 @@ function teachBucketLater(){
     if (want.length){ await teachMany(want); renderInbox(); } }, 1500);
 }
 
+/* ---------- Splitting what comes into the bucket (7 Dec 2026, מתיתיה: "תפרק את זה אוטומטית לפריטים נפרדים").
+   Teacher and student, like the sorting: the student (local) splits at once on joining words ("וגם", "חוץ מזה", ",", "ו"+verb),
+   with a learned weight for each join; Claude checks behind it and, if nothing was touched since, replaces its split.
+   Learned: Claude's cuts (±1), and "לאחד בחזרה" (−2: what מתיתיה says is the answer). Only items added on this device are split. ---------- */
+const splitMine=new Set();   // ids added here (bucket, quick add, paste, הלוכד's import): only these are split, so two devices never split the same one
+let splitJ=new Map(), splitEx=[];   // join → learned weight; recent corrections, for Claude
+const SPLIT_BASE={"וגם":2,"וגם צריך":2.5,"חוץ מזה":2.5,"וחוץ מזה":2.5,"בנוסף":2,"ובנוסף":2,"ועוד דבר":2.5,"דבר נוסף":2.5,"ודבר נוסף":2.5,"דבר שני":2.5,"ודבר שני":2.5,"ואחר כך":2,"ואחרי זה":2,"אחר כך":1.5,"אחרי זה":1.5,"וגם לא לשכוח":2.5,"ולא לשכוח":2.5,",":1.5,"ו+":0.5,".":2,";":2};   // ≥1 cuts; the teacher moves a join by 0.25, "לאחד בחזרה" by 0.5
+function applySplitLearn(d){ splitJ=new Map(Object.entries((d&&d.j)||{}).filter(([k,v])=>k && isFinite(+v)).map(([k,v])=>[k,+v])); splitEx=Array.isArray(d&&d.ex)?d.ex.filter(x=>x && x.t).slice(-12):[]; }
+let splitSaveT=null;
+function splitSave(){ clearTimeout(splitSaveT); splitSaveT=setTimeout(()=>saveSetting("splitLearn", {j:Object.fromEntries(splitJ), ex:splitEx.slice(-12)}), 1500); }
+function splitTeach(join, d){ if (!join) return; const v=Math.max(-3, Math.min(3, (splitJ.get(join)||0)+d)); splitJ.set(join, v); splitSave(); }
+const splitW = j => (SPLIT_BASE[j]||0) + (splitJ.get(j)||0);
+const SPLIT_FILL=/^(?:ו?(?:אני|אנחנו)\s+)?(?:גם\s+)?(?:צריך|צריכה|צריכים|חייב|חייבת|חייבים|רוצה|לא\s+לשכוח|אל\s+תשכח)\s+(?:גם\s+)?(?=ל)/;
+const splitClean = s => String(s||"").replace(/^[\s,.;:–-]+|[\s,.;:…–-]+$/g,"").replace(/\.{2,}$/,"").replace(SPLIT_FILL,"").replace(/^גם\s+/,"").trim();
+const splitVerb = w => /^ל[א-ת]{3,}$/.test(w) || new RegExp("^"+SG_VERB+"$").test(w) || /^(?:צריך|צריכה|לא|חייב|חייבת|לבדוק|לקנות)$/.test(w);
+const splitWords = s => String(s||"").replace(/[,.;…]/g," ").split(/\s+/).filter(Boolean);
+const splitHead = s => splitWords(String(s||"").replace(SPLIT_FILL,"").replace(/^גם\s+/,""))[0] || "";
+/* the student: [parts, cuts] – cuts = the joins it split at; cand = every join it saw (split or not) */
+function splitLocal(text){
+  const t=String(text||"").replace(/\s+/g," ").trim(), cand=[];
+  if (splitWords(t).length<4) return {parts:[t], cuts:[], cand};
+  const joins=Object.keys(SPLIT_BASE).filter(j=>!/^[,.;]$|^ו\+$/.test(j)).concat([...splitJ.keys()].filter(j=>!(j in SPLIT_BASE))).sort((a,b)=>b.length-a.length);
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  // the places where it may be cut: a join word between spaces/commas, a comma, a full stop, "ו" glued to a verb
+  const re=new RegExp(`(?:^|[\\s,])(${joins.map(esc).join("|")})(?=[\\s,]|$)|(,)(?=\\s)|([.;])(?=\\s)|\\s(ו)(?=ל[א-ת]{3,}(?:\\s|$))`,"g");
+  const hits=[]; let m;
+  while ((m=re.exec(t))){ const j=m[1]||m[2]||m[3]||(m[4]?"ו+":""); if (!j) continue;
+    const s=m.index+(m[0].length-(m[1]||m[2]||m[3]||m[4]).length), e=s+(m[1]||m[2]||m[3]||m[4]).length; hits.push({j, s, e}); }
+  const parts=[], cuts=[]; let from=0;
+  for (const h of hits){
+    if (h.s<from) continue;
+    let e=h.e; if (h.j===",") { const nx=t.slice(e).match(/^\s*(וגם|ו?בנוסף|וחוץ מזה|חוץ מזה)\b/); if (nx) continue; }   // ", וגם": the join after it decides
+    const left=t.slice(from, h.s), right=t.slice(e), nextCut=hits.find(x=>x.s>=e), seg=right.slice(0, nextCut ? nextCut.s-e : undefined);
+    const lw=splitWords(left.replace(SPLIT_FILL,"")), rw=splitWords(seg), head=splitHead(seg);
+    if (lw.length<2 || !rw.length) continue;
+    if (h.j==="," && !(splitVerb(splitHead(left)) && splitVerb(head))) continue;   // a comma: two things to do on both sides, not a list ("חלב, ביצים")
+    if (h.j!=="." && h.j!==";" && h.j!=="," && !splitVerb(head) && rw.length<2) continue;   // "חלב וגם ביצים"
+    cand.push(h.j);   // a place where it could be cut: the teacher's answer here teaches
+    if (splitW(h.j)<1) continue;
+    parts.push(left); cuts.push(h.j); from=e;
+  }
+  parts.push(t.slice(from));
+  const clean=parts.map(splitClean).filter(Boolean);
+  if (clean.length<2) return {parts:[t], cuts:[], cand};
+  return {parts:clean.slice(0,8), cuts, cand};
+}
+const splitGroup = g => allActions().filter(x=>x.sp && x.sp.g===g);
+/* the group can still be changed: every part in the bucket, unchanged, not open in the sorting */
+function splitFree(g){
+  const l=splitGroup(g); if (!l.length) return false;
+  return l.every(x=>isInbox(x) && !x.done && x.sp.t===x.text && !(tri && tri.id===x.id && triageDlg.open) && dkOpen!==x.id);
+}
+/* replaces the group by these parts (the first keeps the original's id) */
+async function splitApply(g, orig, parts, by, extra={}){
+  const a=actions.get(g); if (!a) return;
+  for (const x of splitGroup(g)) if (x.id!==g) await store.deleteAction(x.id);
+  const n=parts.length, sp=p=>({g, o:orig, n, by, t:p, ...extra});
+  await store.updateAction(g, {text:parts[0], sp:sp(parts[0]), teach:null});
+  for (let i=1;i<n;i++){ const id=newActionId(); await store.setAction(id, {projects:[], ord:{}, inbox:true, text:parts[i], done:false, createdAt:(a.createdAt||Date.now())+i, sp:sp(parts[i])}); }
+}
+let splitT=null; const splitBusy=new Set();
+function splitLater(){
+  if (!splitMine.size) return; clearTimeout(splitT);
+  splitT=setTimeout(async()=>{
+    for (const id of [...splitMine]){
+      const a=actions.get(id); if (!a) continue;   // not in yet: next time
+      splitMine.delete(id);
+      if (!isInbox(a) || a.done || a.shot || !a.text || a.sp) continue;
+      const L=splitLocal(a.text);
+      try{
+        if (L.parts.length>1){ await splitApply(id, a.text, L.parts, "local", {cuts:L.cuts, cand:L.cand}); }
+        else await store.updateAction(id, {sp:{g:id, o:a.text, n:1, by:"local", t:a.text, cand:L.cand}});
+        if (sample && (L.parts.length>1 || L.cand.length || splitWords(a.text).length>=6)) splitClaude(id);
+      }catch(e){ console.warn("split", e); }
+    }
+  }, 250);
+}
+/* the teacher: Claude splits too; its cuts teach the student; if nothing was touched, its split replaces the student's */
+async function splitClaude(g){
+  const a=actions.get(g); if (!sample || !a || !a.sp || a.sp.m || a.sp.c || splitBusy.has(g)) return;
+  const orig=a.sp.o; splitBusy.add(g);
+  try{
+    const ex=splitEx.slice(-8).map(x=>`"${x.t}" → ${JSON.stringify(x.items)}`).join("\n");
+    const prompt=`A Hebrew note just went into a GTD inbox ("דלי"), often dictated by voice. If it holds several separate things to do or remember, split it into separate items; otherwise it is one item.
+Things that belong together stay one item: a trip to the shop with what to buy there, a call with its topics, steps of the same errand.
+Keep the user's own words. Only drop filler at the start of an item ("אני צריך", "וגם", "גם") and trailing punctuation. Do not add, explain or translate.
+${ex ? "Corrections the user made before (follow them):\n"+ex+"\n" : ""}
+NOTE: ${orig}
+
+Reply with JSON only: {"items":["..."],"cuts":["..."]} – cuts: for each boundary between consecutive items, the exact words of the note that joined them (like "וגם", ",", "חוץ מזה", "ו" glued to a verb = "ו+"), "" if none.`;
+    const r=await sample.json(prompt, {modelTier:"quick", cache:false});
+    let items=(Array.isArray(r&&r.items)?r.items:[]).map(x=>splitClean(String(x||"")).slice(0,200)).filter(Boolean).slice(0,8);
+    if (!items.length) return;
+    const cuts=(Array.isArray(r&&r.cuts)?r.cuts:[]).map(x=>String(x||"").trim()).filter(Boolean).map(x=>/^ו$/.test(x)?"ו+":x).slice(0,7);
+    const cur=actions.get(g); if (!cur || !cur.sp || cur.sp.o!==orig || cur.sp.m) return;   // merged by hand meanwhile: that is the answer
+    const was=cur.sp.cuts||[], seen=cur.sp.cand||[];
+    for (const c of new Set(cuts)) if (c.length<=20) splitTeach(c, 0.25);   // the teacher cut here
+    for (const c of new Set([...was, ...seen])) if (!cuts.includes(c)) splitTeach(c, -0.25);   // the student cut (or could have) where the teacher did not
+    const same = items.length===splitGroup(g).length && items.every((x,i)=>{ const p=splitGroup(g).sort((u,v)=>(u.createdAt||0)-(v.createdAt||0))[i]; return p && p.text===x; });
+    if (same){ for (const x of splitGroup(g)) await store.updateAction(x.id, {sp:{...x.sp, c:1}}); return; }
+    if (!splitFree(g)){ for (const x of splitGroup(g)) await store.updateAction(x.id, {sp:{...x.sp, c:1}}); return; }   // touched: the student's split stays
+    if (items.length===1) items=[orig];   // one item: the note as it was
+    await splitApply(g, orig, items, "claude", {c:1, cuts});
+    renderInbox();
+  }catch(e){ console.warn("split claude", e); if (cqDown(e)) cqHold(e, "split", g, "פיצול: "+orig); }
+  finally{ splitBusy.delete(g); }
+}
+/* "לאחד בחזרה": the note as it was, one item; the joins it was cut at lose weight */
+async function splitMerge(g){
+  const a=actions.get(g); if (!a || !a.sp) return; const orig=a.sp.o, cuts=a.sp.cuts||[];
+  for (const c of new Set(cuts)) splitTeach(c, -0.5);
+  splitEx.push({t:orig, items:[orig]}); splitEx=splitEx.slice(-12); splitSave();
+  for (const x of splitGroup(g)) if (x.id!==g) await store.deleteAction(x.id);
+  await store.updateAction(g, {text:orig, sp:{g, o:orig, n:1, by:a.sp.by, t:orig, m:1}, teach:null});
+  toast("אוחד בחזרה לפריט אחד");
+}
+/* the quiet line under the first part, while all the parts wait in the bucket */
+function splitNote(a){
+  const sp=a && a.sp; if (!sp || sp.g!==a.id || sp.m || (sp.n||1)<2) return null;
+  const l=splitGroup(a.id); if (l.length<2 || !l.every(x=>isInbox(x) && !x.done)) return null;
+  const el=document.createElement("div"); el.className="bk-split";
+  const tx=document.createElement("span"); tx.textContent=(sp.by==="claude"?"✨ ":"")+"פוצל ל־"+l.length; tx.title=sp.o;
+  const b=document.createElement("button"); b.type="button"; b.className="quiet-link"; b.textContent="לאחד בחזרה"; b.title=sp.o;
+  b.addEventListener("click", e=>{ e.stopPropagation(); splitMerge(a.id).catch(report); });
+  el.append(tx, document.createTextNode(" · "), b); return el;
+}
+
 /* ---------- When Claude is not available (limit, load, no network): the request waits and is tried again every hour.
    Only what is still needed: an item sorted by hand, a picture no longer shown, a closed brainstorm – leave the list untried.
    Kept on this device; tried while the page is open (on opening, at once when an hour has passed). ---------- */
@@ -6208,6 +6341,7 @@ const CQ={
     run:r=>drawAreaArt(r.id, r.o||{}) },
   break:{ ok:r=>{ const a=itemOf(r.id); return !!a && !a.done && !breaking.has(r.id); }, run:r=>breakDown(r.id) },
   bs:{ ok:r=>!!ppBs && ppBs.tok===r.id && ppBs.phase==="sort" && !ppBs.busy, run:()=>ppBsClaude() },
+  split:{ ok:r=>{ const a=actions.get(r.id); return !!a && !!a.sp && !a.sp.m && !a.sp.c && splitFree(r.id); }, run:r=>splitClaude(r.id) },
   shot:{ ok:r=>{ const a=actions.get(r.id); return !!a && !!a.shot && !a.shotRead && isInbox(a) && !shotReading.has(r.id); }, run:r=>readShot(r.id) },
 };
 const cqOk = r => { try{ return !!CQ[r.k] && CQ[r.k].ok(r); }catch(e){ return false; } };
@@ -8025,7 +8159,7 @@ async function addFromHint(raw, base){
   const ds={}; for (const kk of ["plan","deadline","follow"]) if (h && h.dates && /^\d{4}-\d\d-\d\d$/.test(String(h.dates[kk]||""))) ds[kk]={d:h.dates[kk]};
   if (k==="follow" && !ds.follow) ds.follow={d:dayPlus(7)};   // "מעקב" with no date: a week on
   const wt = ds.follow ? String(h.waiting||"").trim().slice(0,60) : "";
-  const inbox = async()=>{ const id=newActionId(); await store.setAction(id, base); if (Object.keys(ds).length) await Actions.setDates(id, ds, null, wt); };
+  const inbox = async()=>{ const id=newActionId(); if (!h) splitMine.add(id); await store.setAction(id, base); if (Object.keys(ds).length) await Actions.setDates(id, ds, null, wt); };
   if (k==="done" && !area){ await store.setAction(newActionId(), {...base, projects:[], ord:{}, inbox:false, done:true, doneAt:Date.now()}); return; }   // "עשיתי" from הלוכד needs no area
   if (!area || !k) return inbox();
   const text=base.text, extra={captureId:base.captureId, createdAt:base.createdAt};
