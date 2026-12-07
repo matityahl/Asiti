@@ -44,7 +44,7 @@
 - `Queue`, `Shots`, `Sender`, `SendWorker`, `Lists` (`doGet?what=lists`; kinds: area / project / routine / list / person / **learn** – `Lists.cached` מסנן את learn, `Lists.learn(c)` מחזיר מילה → (מפתח → משקל)), `Place` (רשת בלי GPS, 300 מ').
 - `apps-script/Code.gs` (פרויקט עצמאי "עשיתי", ראו `docs/pending.md`): `Captures` = time | id | text | hint | kind. `Shots`. `Place` = time | place (home/work/way/none). `Lists` = id | kind | name | area | hue (לאדם: area = כינויים; ל־learn: id = מילה, name = מפתח, area = משקל). בגיליון גם `Log` ו־`Learn` – הדף כותב אותן ישירות, לא דרך הסקריפט. אחרי שינוי בסקריפט – לפרסם גרסה חדשה של אותה פריסה.
 
-## גיבוי, וסנכרון הקניות עם מוריה (8 בדצמבר, ערב)
+## גיבוי, וסנכרון הקניות עם מוריה (8 בדצמבר, ערב; פורסם – גרסה `1796676969-ed6e`)
 מתיתיה: "ציון אמינות… כמה אני יכול לרוץ איתה בראש שקט?" → "גיבוי – תוסיף את זה", "לחבר את הקניות – אתה יכול לבדוק שזה עובד טוב?".
 
 ### הגיבוי (הבלוק "The backup", לפני `legacyCleanup`)
