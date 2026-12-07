@@ -777,6 +777,7 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .icon-btn{position:relative;width:38px;height:38px;padding:0;display:grid;place-items:center;border-radius:50%}
 .icon-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tabs button[data-t=inbox]{gap:6px}
+.tab-n{font-size:11.5px;font-weight:700;min-width:18px;padding:0 5px;border-radius:9px;background:var(--surface);color:var(--muted);line-height:18px;text-align:center}
 .icon-add{width:38px;height:38px;padding:0;display:grid;place-items:center;border-radius:50%}
 .icon-qr{width:38px;height:38px;margin-inline-end:6px;padding:0;display:grid;place-items:center;place-content:center;border:0;background:none;border-radius:10px;color:var(--ink)}
 .icon-qr:hover{background:color-mix(in oklab,var(--ink) 6%,transparent)}
@@ -958,6 +959,8 @@ a.tri-opt,a.due{text-decoration:none}
 .dt-ghost{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .dt-note{margin:0;font-size:12px;color:var(--muted)}
 .pop-confirm .dt-note{font-size:12.5px;font-weight:400;text-align:start}
+.dt-body{display:contents}
+.dt-free-box:empty{display:none}
 .dt-res{margin:0 2px 8px;font-size:15px;font-weight:600;line-height:1.45;text-align:start}
 .dt-main{gap:6px;margin-bottom:8px}.dt-main .dt-chip{padding:6px 12px;font-size:14px}.dt-main .dt-every{border-style:dashed}.dt-main .dt-every[aria-pressed=true]{border-style:solid}
 .dt-lin .pop-confirm{gap:8px}
@@ -1116,6 +1119,7 @@ a.tri-opt,a.due{text-decoration:none}
 .sg-edit{border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
 .sg-edit .qs-chips{justify-content:center}
 .sg-pick{display:flex;flex-direction:column;gap:6px}
+.tri-prac{margin:0 0 6px;font-size:13px;color:var(--muted);text-align:center;line-height:1.5}
 .sg-plist{display:flex;flex-direction:column;gap:1px;max-height:240px;overflow:auto}
 .sg-prow{display:flex;align-items:center;gap:8px;border:0;background:none;font:inherit;font-size:15px;color:var(--ink);text-align:start;padding:9px 8px;border-radius:10px;cursor:pointer}
 .sg-prow:hover,.sg-prow.on{background:var(--surface)}
@@ -1123,6 +1127,7 @@ a.tri-opt,a.due{text-decoration:none}
 .sg-prow .sub{color:var(--muted);font-size:12px;margin-inline-start:auto}
 .sg-prow.new{color:var(--accent);font-weight:600}
 .sg-who{display:flex;gap:6px}.sg-who .qs-in{flex:1}
+.dr-sg .sg-who .btn{display:none}   /* the bucket on the computer: Enter takes the name; one "אישור" – the item's (Yoav, 7 Dec 2026) */
 .sg-offer{align-self:center;display:inline-flex;align-items:center;gap:6px;border:1px dashed var(--accent);background:none;color:var(--accent);border-radius:999px;padding:6px 13px;font:inherit;font-size:14px;cursor:pointer}
 .sg-offer .spark{width:12px;height:12px;fill:var(--accent)}
 .sg-ok{padding:13px 16px;border-radius:14px;font-size:17px;font-weight:600}
@@ -1503,6 +1508,8 @@ body.desk2 .toast{left:calc(50% - var(--dn-w)/2)}
 .dr-sg .sg-ok{align-self:flex-start;padding:5px 16px;font-size:14px;border-radius:8px}
 .dr-sg .sg-sent{justify-content:flex-start;gap:4px;font-size:14.5px}
 .dr-sg .sg-pill,.dr-sg .sg-date{border:0;border-bottom:1px dotted var(--muted);border-radius:0;background:none;padding:1px 2px;font-size:14.5px;font-weight:600;color:var(--ink);max-width:none}
+.dr-sg .sg-pill>.spark{order:2}   /* "בבית ומשפחה ✨", not "ב ✨בית ומשפחה" (Yoav, 7 Dec 2026) */
+.dr-sg .sg-seg{gap:0}
 .dr-sg .sg-pill.need{color:var(--muted);font-weight:400;border-bottom:1px dashed var(--accent)}
 .dr-sg .sg-pill.open{border-bottom:2px solid var(--accent)}
 .dr-sg .sg-pill.auto{border-bottom-style:dotted;border-bottom-color:var(--accent)}
@@ -2060,11 +2067,15 @@ function gridShape(n){
 }
 
 /* ---------- Render ---------- */
+/* the bucket's tab on the phone counts what waits in it (Yoav, 7 Dec 2026) */
+function inboxTabCount(){ const b=$("#inboxBtn"); if (!b) return; const n=inboxItems().length, t="דלי"+(n?" "+n:""); if (b.dataset.n===String(n)) return; b.dataset.n=String(n);
+  b.replaceChildren(document.createTextNode("דלי")); if (n){ const c=document.createElement("span"); c.className="tab-n"; c.textContent=n>99?"99+":String(n); b.append(c); } b.setAttribute("aria-label",t); }
 function render(){
   if (rvScreen && !rvOn) rvScreen=null;
   if (rvScreen) tab="rv";
   if (mode === "starting") return;
   try{ scheduleListsPush(); }catch(e){}
+  try{ inboxTabCount(); }catch(e){}
   if (dragState){ pendingRender=true; return; }
   if (route && !areaById(route)) route = "";
   const view = $("#view");
@@ -2455,6 +2466,7 @@ function renderArea(view, a, list){
 function showsByDate(a){
   const t=todayStr(), ds=datesOf(a);
   if (isHidden(a)) return false;
+  if (onDayOf(a) && !recurObj(a)) return dayOf(a)===t;
   if (ds.some(e=>e.k==="deadline")) return true;
   if (ds.some(e=>e.k==="plan")) return dayOf(a)===t;
   return ds.some(e=>e.k==="follow" && e.d<=t);
@@ -2900,7 +2912,7 @@ function loadFocusLocal(){
 }
 const FOCUS_MAX=60;   // the queue of "עכשיו" (6 Dec 2026: no longer 3 – the quick review fills it for the free time of the day)
 function focusNow(){
-  const ok=id=>{ if (isMoment(id)) return !!momentOf(id); const a=actions.get(id); return !!a && !a.done && !a.inbox && !isHidden(a); };
+  const ok=id=>{ if (isMoment(id)) return !!momentOf(id); const a=actions.get(id); return !!a && !a.done && !a.inbox && !isHidden(a) && !datesOf(a).some(e=>e.k==="follow" && e.d>todayStr()); };   // waiting = off "עכשיו" until its day to check (Yoav, 7 Dec 2026)
   let main = ok(focus.main) ? focus.main : null;
   const later = [...new Set(focus.later.filter(id=>ok(id) && id!==main))].slice(0,FOCUS_MAX);
   if (!main && later.length && !focus.idle) main = later.shift();   // idle: "הסר" emptied the main on purpose
@@ -3647,7 +3659,7 @@ function placeMenu(){
 }
 function menuShow(build){ pop.el.replaceChildren(build()); placeMenu(); }
 
-function openMenu(id, x, rect){
+function openMenu(id, x, rect, start){
   const p=projects.get(id); if(!p) return;
   openPop("pop", x, rect);
 
@@ -3679,7 +3691,7 @@ function openMenu(id, x, rect){
     });
     box.append(add); return box;
   };
-  menuShow(root);
+  menuShow(start==="move" ? moveView : root);
 }
 
 /* deleting asks once, in place: the first tap turns the button into "בטוח? …" (red) for four seconds, the second one does it */
@@ -3856,6 +3868,9 @@ const minDue = a => datesOf(a).map(e=>e.d).sort()[0] || null;
 const ACT_KINDS=["deadline","plan","follow"];
 // hide: {d:"YYYY-MM-DD"} = a day of its own (no deadline needed), or {n,u} = counted back from the deadline (kept for repeating items)
 const hideObj = a => { const h=a && a.hide; return h && typeof h==="object" && ((typeof h.d==="string" && /^\d{4}-\d\d-\d\d$/.test(h.d)) || (h.n>=0 && "dwm".includes(h.u))) ? h : null; };
+/* a deadline that shows up only on its day is a day to do it: "ביום ג׳" everywhere (Yoav, 7 Dec 2026) */
+const onDayHide = h => !!(h && !h.d && h.n===0);
+const onDayOf = a => { const h=hideObj(a); return onDayHide(h) && !!(a.dates && a.dates.deadline && a.dates.deadline.d) && !(a.dates.follow && a.dates.follow.d); };
 const hideDay = (d, h) => h.n===0 ? d : addInterval(d, {n:-h.n, u:h.u}, 1);
 function hideUntil(a){ const h=hideObj(a); if (!h) return null; if (h.d) return h.d;
   const dl=datesOf(a).find(e=>e.k==="deadline")?.d || datesOf(a).find(e=>e.k==="plan")?.d; return dl ? hideDay(dl, h) : null; }
@@ -3864,9 +3879,10 @@ const shownActions = pid => openActions(pid).filter(a=>!isHidden(a));
 const hiddenActions = pid => openActions(pid).filter(isHidden);
 // not for now: "later", hidden, or a follow-up date whose day has not come yet
 // a "ביום" item without a deadline is for its own day only
-const dayBound = a => { const ds=datesOf(a); return ds.some(e=>e.k==="plan") && !ds.some(e=>e.k==="deadline"); };
-const dayOf = a => datesOf(a).find(e=>e.k==="plan")?.d || null;
-const offDay = a => dayBound(a) && dayOf(a)!==todayStr();
+// 7 Dec 2026 (Yoav): a deadline that shows up only on its day counts the same – a day to do it; when the day passed it is asked about, not "late"
+const dayBound = a => { const ds=datesOf(a); return (ds.some(e=>e.k==="plan") && !ds.some(e=>e.k==="deadline")) || onDayOf(a); };
+const dayOf = a => datesOf(a).find(e=>e.k==="plan")?.d || (onDayOf(a) ? a.dates.deadline.d : null);
+const offDay = a => dayBound(a) && dayOf(a)!==todayStr() && !(onDayOf(a) && recurObj(a));
 const dayMissed = a => dayBound(a) && !recurObj(a) && dayOf(a)<todayStr();   // a one-off whose day passed: the quick review asks
 const parked = a => isHidden(a) || offDay(a) || datesOf(a).some(e=>e.k==="follow" && e.d>todayStr());
 /* "הפעולות הבאות" of a project: the actions flagged nx:true that can be done now. None flagged: the first one that was not moved to "בהמשך" (nx:false) stands in,
@@ -3929,7 +3945,7 @@ async function datesV2(){
       await store.updateAction(id, {dates:{deadline:mv}, ...(a.event==="plan" ? {event:"deadline"} : {}), noPP:true});
       continue;
     }
-    if (r && dayBound(a) && a.dates.plan.d<t){
+    if (r && dayBound(a) && a.dates.plan && a.dates.plan.d<t){
       const ds=datesOf(a), plan=ds.find(e=>e.k==="plan"), ord=[plan, ...ds.filter(e=>e!==plan)];
       await store.updateAction(id, {dates:recurMove(ord, r, dayPlus(-1)), noPP:true});
     }
@@ -3946,7 +3962,7 @@ const WD_SHORT=["א'","ב'","ג'","ד'","ה'","ו'","ש'"], NTH_NAME={1:"הרא�
 const recurFancy = r => !!(r && ((Array.isArray(r.wd) && r.wd.length) || r.nth || r.last || r.heb));
 /* the first time a repeat falls on, from today (today itself if it fits) */
 /* a repeat to finish by its day: "כל שבוע, עד יום ד'" rather than "ביום ד'" */
-function recurWhen(r, k){ const s=recurLabel(r); return k==="deadline" ? s.replace(/, ביום /, ", עד יום ") : s; }
+function recurWhen(r, k, h){ const s=recurLabel(r); return k==="deadline" && !onDayHide(h) ? s.replace(/, ביום /, ", עד יום ") : s; }
 function recurFirst(r){
   const t=todayStr(), D=x=>new Date(x+"T12:00:00");
   const ok = !recurFancy(r) || r.heb || r.from==="done" || (r.u==="w" ? r.wd.includes(D(t).getDay()) : recurStep(addInterval(t,{n:-1,u:"d"},1), r)===t);
@@ -4096,7 +4112,7 @@ function entryLabel(e, a){
   const ev=eventEntry(a);
   const kind = (ev && ev.k===e.k && e.k==="plan") ? "אירוע" : KIND_NAME[e.k];
   if (e.k==="follow") return followWhen(e.d)+time;
-  if (e.k==="plan" && kind!=="אירוע") return (["היום","מחר","אתמול"].includes(core) ? core : (/^\d/.test(core) ? "ב-"+core : "ב"+core))+time;
+  if ((e.k==="plan" && kind!=="אירוע") || (e.k==="deadline" && onDayHide(hideObj(a)))) return (["היום","מחר","אתמול"].includes(core) ? core : (/^\d/.test(core) ? "ב-"+core : "ב"+core))+time;
   const when = (e.k==="deadline" && core==="היום") ? core : lam(core);
   return kind+" "+when+time;
 }
@@ -5154,7 +5170,7 @@ function buildSheet(){
     try{
       if (S.open && sortComplete(S)){ const msg=await sortSave(S, t, null); resetSort(); sheetNote(msg); inp.focus(); return; }
       const nid=await Actions.add(null, t); await draftDates(nid, S.dr);
-      if (S.open && S.kind!=="event" && (S.area || S.kind)){ const seed={...S}; closeSheet(); openTriage(nid, {seed}); return; }   // something is missing: the usual sorting asks for it
+      if (S.open && S.kind!=="event" && (S.area || S.kind)){ const seed={...S}; closeSheet(); openTriage(nid, {seed}); triageDlg.addEventListener("close", ()=>setTimeout(()=>{ if (!sheetOpen && !triageDlg.open && !rvOn) openSheet(); }, 200), {once:true}); return; }   // and back to adding more (Yoav, 7 Dec 2026)   // something is missing: the usual sorting asks for it
       Object.assign(S, SORT0(), {open:S.open}); paintSort(); sheetNote("נוסף לדלי");
     }catch(err){ report(err); inp.value=t; }
     inp.focus();
@@ -5617,6 +5633,8 @@ function renderTriage(){
   const box=document.createElement("div"); box.className="tri-box";
   const x=document.createElement("button"); x.type="button"; x.className="dlg-x"; x.setAttribute("aria-label","סגירה"); x.textContent="×"; x.addEventListener("click", ()=>{ deskTriOff=true; triClose(); });
   if (tri.mode==="sort") renderSortItem(box, a); else renderAssign(box, a);
+  // the practical round: the bird stays with you while sorting (Yoav, 7 Dec 2026) – one line over the card
+  if (tourPrac && tri.mode==="sort"){ const h=document.createElement("p"); h.className="tri-prac"; h.textContent="סבב מעשי · פריט "+Math.min(tourPrac.sorted+1, PRAC_N)+" מתוך "+PRAC_N+": מה זה, ולאן? מה שסומן – ניחוש, אפשר לשנות. ואז \"אישור\"."; box.prepend(h); }
   triageDlg.replaceChildren(box,x);
 }
 /* ---------- A guess for sorting, from the text alone (3 Dec 2026: local and deterministic, no AI).
@@ -5898,7 +5916,7 @@ function sgGuess(text){
   }
   if (!g.area){ const la=learnLead(L.a, id=>!!areaById(id)); if (la) g.area=la; }
   if (!g.area){ const ids=localSuggest(t, triCands("areas")); if (ids[0]) g.area=ids[0].replace(/^area:/,""); }
-  if (!g.area && g.kind!=="agenda" && g.kind!=="done"){ const r=sortRecent()[0]; const ar = r && (isAreaKey(r) ? r.slice(5) : projects.get(r)?.area); if (ar && areaById(ar)) g.area=ar; }   // nothing to go by: the area sorted to last
+  // 7 Dec 2026 (Yoav): nothing to go by = no suggestion; the place sorted to last is not a guess ("כמו הקודם" offers it outright)
   if (!g.dest && g.area && ["action","follow","idea","ref"].includes(g.kind)){ g.dest=areaKey(g.area); if (g.keys.includes("kind")) g.keys.push("dest"); }
   const dt=sgDate(t);
   if (dt && !["idea","ref","done"].includes(g.kind)){ g.date={k: g.kind==="follow" ? "follow" : dt.by ? "deadline" : "plan", d:dt.d}; g.keys.push("date"); }
@@ -5947,17 +5965,17 @@ const heIn = l => /^ה[^\s]/.test(l||"") ? l.slice(1) : l;   // "הבית" → (
 function sgDateText(dr){
   const ds=dr.dates||{}, a={dates:ds, event:dr.ev}, out=[], es=datesOf(a), r=recurObj(dr.recur);
   if (r){   // 7 Dec 2026: a repeat says it once – "↻ כל שבוע, עד יום ד'" – and the date only when it is not simply the next time
-    const e=es[0]; out.push("↻ "+recurWhen(r, e && e.k));
+    const e=es[0]; out.push("↻ "+recurWhen(r, e && e.k, dr.hide));
     if (e && r.from!=="done" && e.d!==recurFirst(r)) out.push("הבאה: "+fmtDue(e.d,null));
     if (e && e.t) out.push(e.t);
   } else {
     for (const e of es){
-      if (e.k==="deadline") out.push("עד "+fmtDue(e.d,null)+(e.t?" · "+e.t:""));
+      if (e.k==="deadline"){ const c=fmtDue(e.d,null); out.push((onDayHide(dr.hide) ? (["היום","מחר","אתמול"].includes(c) ? c : /^\d/.test(c) ? "ב-"+c : "ב"+c) : "עד "+c)+(e.t?" · "+e.t:"")); }
       else out.push(entryLabel(e,a));
     }
     if (dr.recur) out.push("↻ "+recurLabel(dr.recur));
   }
-  const hl=hideLabel(datesOf(a)[0]?.d, dr.hide); if (hl) out.push(hl);
+  const hl=onDayHide(dr.hide) ? "" : hideLabel(datesOf(a)[0]?.d, dr.hide); if (hl) out.push(hl);
   return out.join(" · ");
 }
 function sgParts(S){
@@ -5968,13 +5986,13 @@ function sgParts(S){
   if (sgAgenda(S) || (S.kind==="action" && S.edit==="who")) add("who", who || "עם מי?", {need:!who});
   else {
     if (S.kind==="follow") add("who", who || "למי?", {conn: who ? "ל" : "", need:!who});
-    if (sgNxShow(S)) add("nx", sgNxOn(S) ? "הבאה" : "בהמשך");
     if (sgNeedsDest(S)){
       if (S.newOn) add("dest", (S.kind==="item"?"רשימה חדשה: ":"פרויקט חדש: ")+S.newName, {conn:"ב", need:!S.newName.trim(), hue:S.area ? areaById(S.area)?.hue : null});
       else { const l=sgDestLabel(S.dest) ? [sgDestLabel(S.dest), ...sgAlso(S).map(l=>projects.get(l).name)].join(" + ") : "";
         if (l) add("dest", heIn(l), {conn:"ב", hue:hueOf(S.dest)}); else add("dest", S.kind==="item" ? "לאיזו רשימה?" : "לאן?", {need:true}); }
       if (S.newOn && !S.area) add("area", "באיזה תחום?", {need:true});
     }
+    if (sgNxShow(S)) add("nx", sgNxOn(S) ? "הבאה" : "בהמשך");   // after "לאן": what comes and goes is last, the buttons before it stay put (Yoav, 7 Dec 2026)
     if (S.kind==="project"){ const n=S.area ? areaById(S.area)?.name||"" : ""; add("area", n ? heIn(n) : "באיזה תחום?", {conn:n ? "ב" : "", need:!n, hue:S.area ? areaById(S.area)?.hue : null}); }
   }
   if (!["idea","ref","event","done"].includes(S.kind) && (Object.keys(S.dr.dates||{}).length || S.dr.recur)) add("date", sgDateText(S.dr), {conn:","});
@@ -6453,6 +6471,10 @@ function sgDestPicker(S, done, opts={}){
   const pick=x=>{ S.dest=x.id; S.area=x.area||S.area; S.newOn=false; S.touched=true; S.auto?.delete("dest"); S.edit=null; done(); };
   const draw=()=>{
     const q=inp.value.trim(), c=all(); list.replaceChildren(); let rows;
+    // 7 Dec 2026 (Yoav): a new project/list is the first row, always; with nothing typed it asks for the name
+    if (!opts.noNew){ const b=document.createElement("button"); b.type="button"; b.className="sg-prow new"; b.textContent=(k==="item"?"+ רשימה חדשה":"+ פרויקט חדש")+(q ? ": "+q : "…");
+      b.addEventListener("click", ()=>{ if (!q){ inp.placeholder = k==="item" ? "שם הרשימה החדשה" : "שם הפרויקט החדש"; inp.focus(); return; }
+        S.newOn=true; S.newName=q; S.dest=null; S.touched=true; S.auto?.delete("dest"); S.edit = k==="item" && S.area ? null : "area"; done(); }); list.append(b); }
     if (!q){ const rec=sortRecent().filter(id=>c.some(x=>x.id===id)); const first=[...new Set([S.dest, ...rec].filter(id=>id && c.some(x=>x.id===id)))];
       rows=[...first.map(id=>c.find(x=>x.id===id)), ...c.filter(x=>!first.includes(x.id) && (S.area ? x.area===S.area : true))].slice(0,8); }
     else { const ws=normTxt(q).split(" ").filter(Boolean); rows=c.filter(x=>{ const h=" "+normTxt(x.name+" "+x.sub); return ws.every(w=>h.includes(" "+w) || h.includes(" "+sgStrip(w)) || h.includes(w)); }).slice(0,12); }
@@ -6462,15 +6484,13 @@ function sgDestPicker(S, done, opts={}){
       b.addEventListener("click", ()=>pick(x)); list.append(b); }
     if (!rows.length){ const e=document.createElement("p"); e.className="pop-none"; e.textContent="לא נמצא"; list.append(e); }
     const nn = q;
-    if (nn && !opts.noNew){ const b=document.createElement("button"); b.type="button"; b.className="sg-prow new"; b.textContent=(k==="item"?"+ רשימה חדשה: ":"+ פרויקט חדש: ")+nn;
-      b.addEventListener("click", ()=>{ S.newOn=true; S.newName=nn; S.dest=null; S.touched=true; S.auto?.delete("dest"); S.edit = S.area ? null : "area"; done(); }); list.append(b); }
     if (nn && !opts.noNew && k!=="item" && !areasList().some(a=>normTxt(a.name)===normTxt(nn))){ const b=document.createElement("button"); b.type="button"; b.className="sg-prow new"; b.textContent="+ תחום חדש: "+nn;
       b.addEventListener("click", async()=>{ b.disabled=true; try{ const nid=await newArea(nn); pick({id:areaKey(nid), area:nid}); }catch(e){ b.disabled=false; report(e); } }); list.append(b); }
   };
   inp.addEventListener("input", draw);
-  inp.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); list.querySelector(".sg-prow")?.click(); } });
+  inp.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); (list.querySelector(".sg-prow:not(.new)") || list.querySelector(".sg-prow"))?.click(); } });
   draw(); w.append(inp, list);
-  if (opts.focus !== false) setTimeout(()=>{ if (!matchMedia("(pointer:coarse)").matches) inp.focus(); }, 30);
+  if (opts.focus !== false) setTimeout(()=>{ if (isDesk() && !matchMedia("(pointer:coarse)").matches) inp.focus(); }, 30);   // a phone: no keyboard over the list (Yoav)
   return w;
 }
 /* the questions of GTD's flow, only behind "לא בטוח" */
@@ -6548,7 +6568,7 @@ function sortCard(card, S, ctx){
     const r=document.createElement("div"); r.className="qs-chips";
     for (const pp of people){ const b=document.createElement("button"); b.type="button"; b.className="qs-chip"; b.setAttribute("aria-pressed",String(S.person===pp.id)); b.textContent=pp.name;
       b.addEventListener("click", ()=>{ S.person=pp.id; S.personNew=false; S.personName=""; S.touched=true; S.auto?.delete("who"); S.edit=null; ctx.repaint(); }); r.append(b); }
-    const f=document.createElement("form"); f.className="sg-who"; f.autocomplete="off"; const pi=document.createElement("input"); pi.className="qs-in"; pi.maxLength=40; pi.placeholder=people.length?"או שם חדש":"שם"; pi.value=S.personNew?S.personName:"";
+    const f=document.createElement("form"); f.className="sg-who"; f.autocomplete="off"; const pi=document.createElement("input"); pi.className="qs-in"; pi.maxLength=40; pi.placeholder=(people.length?"או שם חדש":"שם")+(isDesk()?" · Enter":""); pi.value=S.personNew?S.personName:"";
     const ok=document.createElement("button"); ok.type="submit"; ok.className="btn"; ok.textContent="אישור"; f.append(pi, ok);
     f.addEventListener("submit", e=>{ e.preventDefault(); const v=personName(pi.value); if (!v) return; const ex=personByName(v); if (ex){ S.person=ex.id; S.personNew=false; } else { S.person=null; S.personNew=true; S.personName=v; } S.touched=true; S.auto?.delete("who"); S.edit=null; ctx.repaint(); });
     if (people.length) ed.append(r); ed.append(f); card.append(ed);
@@ -6557,7 +6577,7 @@ function sortCard(card, S, ctx){
   // "פרויקט חדש: …?" – offered, never chosen alone
   if (S.newSug && !S.newOn && sgNeedsDest(S) && S.kind!=="item" && !(S.dest && !isAreaKey(S.dest))){
     const o=document.createElement("button"); o.type="button"; o.className="sg-offer"; o.append(sparkMark(), document.createTextNode("פרויקט חדש: "+S.newSug+"?"));
-    o.addEventListener("click", ()=>{ S.newOn=true; S.newName=S.newSug; S.dest=null; S.touched=true; S.auto?.delete("dest"); S.edit = S.area ? null : "area"; ctx.repaint(); });
+    o.addEventListener("click", ()=>{ S.newOn=true; S.newName=S.newSug; S.dest=null; S.touched=true; S.auto?.delete("dest"); S.edit="area"; ctx.repaint(); });
     card.append(o);
   }
   const ok=document.createElement("button"); ok.type="button"; ok.className="btn sg-ok"; ok.textContent = S.kind==="event" ? "✓ ליומן" : "✓ אישור"; ok.disabled=!sortComplete(S);
@@ -6815,7 +6835,7 @@ function openDateLinear(aid, rect, x, draft){
   const freeApply=r=>{
     const ds=r.dates||{}; let n=0;
     const e = ds[K] || ds.deadline || ds.plan || ds.follow;
-    if (e){ st[K]={d:e.d, t:K!=="follow" && e.t ? e.t : ""}; timeOn=!!st[K].t; n++;
+    if (e){ st[K]={d:e.d, t:K!=="follow" && e.t ? e.t : ""}; timeOn=!!st[K].t; if (timeOn) evKey=K; n++;   // an hour said = a meeting: ביומן (Yoav, 7 Dec 2026)
       // "מחר" / "ביום ה'" (a day to do it): the deadline that day, and it shows up only then
       if (K==="deadline" && ds.plan && !ds.deadline && !r.hide && !r.recur){ hd={n:0,u:"d"}; hdManual=false; } }
     if (r.waiting && K==="follow") waiting=r.waiting;
@@ -6828,15 +6848,16 @@ function openDateLinear(aid, rect, x, draft){
   /* the teacher and the student (7 Dec 2026): what was learned – at once, nobody asked; otherwise the local reading at once and Claude behind it.
      Claude's answer replaces the local one while nothing was touched since; after a touch it is only offered ("להחליף"). */
   let freeBase=null, freeProp=null, freeAlt=null, freeTouched=false;
-  const snap=()=>({st:JSON.parse(JSON.stringify(st)), rc, hd, hdManual, waiting, timeOn, rcOpen, rcTouched});
-  const restore=s=>{ for (const k of Object.keys(st)) delete st[k]; Object.assign(st, JSON.parse(JSON.stringify(s.st))); ({rc, hd, hdManual, waiting, timeOn, rcOpen, rcTouched}=s); };
+  const snap=()=>({st:JSON.parse(JSON.stringify(st)), rc, hd, hdManual, waiting, timeOn, rcOpen, rcTouched, evKey});
+  const restore=s=>{ for (const k of Object.keys(st)) delete st[k]; Object.assign(st, JSON.parse(JSON.stringify(s.st))); ({rc, hd, hdManual, waiting, timeOn, rcOpen, rcTouched, evKey}=s); };
   const datesNow=()=>{ const o={}; for (const k of ACT_KINDS) if (st[k] && st[k].d) o[k]={d:st[k].d, ...(st[k].t?{t:st[k].t}:{})}; return o; };
   const stateRel=()=>whenRel(freeDone, datesNow(), rc, K!=="follow" && hd && (hd.d || cur()) ? hd : null, waiting);
   el.addEventListener("click", e=>{ if (freeDone && !e.target.closest(".dt-free")) freeTouched=true; }, true);
   const freeRun=async(v)=>{
     v=v.trim(); if (!v || freeBusy) return;
     if (v===freeDone){ commit(); return; }
-    if (freeBase) restore(freeBase); freeBase=snap(); freeAlt=null; freeTouched=false;
+    { const r0=whenLearnGet(v) || whenParse(v); if (r0){ liveRead(v); if (freeDone===v){ commit(); return; } } }
+    liveBase(); freeAlt=null;
     let r=whenLearnGet(v), src="learn";
     if (!r){ r=whenParse(v); src="local"; }
     if (!r && sample){ freeBusy=true; freeMsg="שואל את Claude…"; paint(); try{ r=await whenClaude(v); }catch(e){ console.warn(e); } freeBusy=false; src="claude"; }
@@ -6854,6 +6875,40 @@ function openDateLinear(aid, rect, x, draft){
     }
   };
   let focusFree = true;   // on a computer the cursor waits in the line of words
+  /* read while typing (Yoav, 7 Dec 2026): the learned or the local reading fills the window as you type; one Enter saves.
+     Claude is asked only after a pause; a phrase only Claude understands still takes a second Enter. */
+  let liveT=0, askT=0, asked="";
+  const liveBase=()=>{ if (!freeBase || freeTouched){ freeBase=snap(); freeTouched=false; } else restore(freeBase); };
+  const liveRead=v=>{
+    v=v.trim();
+    if (!v){ if (freeDone && !freeTouched && freeBase) restore(freeBase); if (freeDone){ freeDone=""; freeProp=null; freeAlt=null; freeMsg=""; paint(); } return; }
+    if (v===freeDone) return;
+    const r=whenLearnGet(v) || whenParse(v); if (!r) return;
+    const s0=snap(), keepBase=freeBase, wasTouched=freeTouched;
+    liveBase(); freeAlt=null;
+    if (!freeApply(r)){ restore(s0); freeBase=keepBase; freeTouched=wasTouched; return; }
+    freeDone=v; freeProp=stateRel(); freeMsg="Enter לשמירה"; paint();
+  };
+  const askLater=v=>{
+    v=v.trim(); if (!v || !sample || v===asked || freeBusy) return; asked=v;
+    if (whenLearnGet(v)) return;
+    if (v===freeDone){   // the student read it: the teacher checks behind it
+      whenClaude(v).then(r2=>{
+        if (!r2 || freeDone!==v || !el.isConnected) return;
+        const s=snap(); restore(freeBase); freeApply(r2); const rel2=stateRel();
+        if (JSON.stringify(rel2)===JSON.stringify(freeProp)){ restore(s); return; }
+        if (!freeTouched){ freeProp=rel2; freeMsg="✨ Claude דייק · Enter לשמירה"; }
+        else { restore(s); freeAlt=r2; }
+        paint();
+      }).catch(e=>console.warn(e));
+    } else {   // nobody read it yet
+      whenClaude(v).then(r2=>{
+        if (!r2 || !el.isConnected || fi.value.trim()!==v || freeDone===v) return;
+        liveBase(); if (!freeApply(r2)) return;
+        freeDone=v; freeProp=stateRel(); freeMsg="✨ Enter לשמירה"; paint();
+      }).catch(e=>console.warn(e));
+    }
+  };
 
   // how it shows up: the old "הסתר עד", relative to the date (and so for every time it repeats)
   const hideRel=[["ביום עצמו",{n:0,u:"d"}],["יום לפני",{n:1,u:"d"}],["שבוע לפני",{n:1,u:"w"}],["חודש לפני",{n:1,u:"m"}]];
@@ -6865,10 +6920,10 @@ function openDateLinear(aid, rect, x, draft){
   };
   // the repeat, with the day it falls on: "כל חודש, ב־15 בחודש", "כל שנה, ב־31 בדצמבר", "כל שבוע, ביום ה'"
   const rcText = d => {
-    let s=recurWhen(rc, K); if (!d || rc.from==="done") return s; const q=D(d);
+    let s=recurWhen(rc, K, hd); if (!d || rc.from==="done") return s; const q=D(d);
     const x = rc.u==="m" && !rc.nth && !rc.last ? "ב־"+q.getDate()+" בחודש"
       : rc.u==="y" ? (rc.heb ? "ב"+hebLabel(d) : "ב־"+q.toLocaleDateString("he-IL",{day:"numeric", month:"long"}))
-      : rc.u==="w" && !(Array.isArray(rc.wd) && rc.wd.length) ? (K==="deadline" ? "עד יום " : "ביום ")+WD_SHORT[q.getDay()] : "";
+      : rc.u==="w" && !(Array.isArray(rc.wd) && rc.wd.length) ? (K==="deadline" && !onDayHide(hd) ? "עד יום " : "ביום ")+WD_SHORT[q.getDay()] : "";
     if (!x) return s;
     const cut=s.search(/ מאז שעשיתי| · /); return cut<0 ? s+", "+x : s.slice(0,cut)+", "+x+s.slice(cut);
   };
@@ -6876,26 +6931,36 @@ function openDateLinear(aid, rect, x, draft){
     const d=cur(), parts=[];
     if (rc){ parts.push(rcText(d)); if (d && rc.from!=="done") parts.push("הפעם הבאה: "+dayWord(d)); }
     else if (rcLegacy) parts.push(rcLegacy);
-    if (d && !rc){ const w=dayWord(d), near=w==="היום"||w==="מחר"; parts.push(K==="deadline" ? "עד "+w : K==="plan" ? (near ? w : "ב"+w) : "לבדוק שוב "+(near ? w : "ב"+w)); }
+    const onDay = K==="deadline" && onDayHide(hd);
+    if (d && !rc){ const w=dayWord(d), near=w==="היום"||w==="מחר"; parts.push(K==="deadline" && !onDay ? "עד "+w : onDay ? (near ? w : "ב"+w) : K==="plan" ? (near ? w : "ב"+w) : "לבדוק שוב "+(near ? w : "ב"+w)); }
     if (d && st[K].t) parts[parts.length-1]+=" ב־"+st[K].t;
     if (K==="follow" && waiting.trim()) parts.push("ממתין ל"+waiting.trim());
-    if (K!=="follow" && hd && (hd.d || d)) parts.push("יופיע "+(hd.n===0 && !hd.d ? "רק ביום עצמו" : hideText()));
+    if (K!=="follow" && hd && (hd.d || d) && !onDay) parts.push("יופיע "+hideText());
     return parts.length ? parts.join(" · ") : "בלי תאריך";
   };
 
-  const paint=()=>{
-    const box=document.createElement("div"); box.className="pop-confirm";
-    const res=document.createElement("p"); res.className="dt-res"; res.textContent=sentence(); box.append(res);
-    const ff=document.createElement("form"); ff.className="dt-free"; ff.autocomplete="off";
-    const fi=document.createElement("input"); fi.className="pop-want dt-free-in"; fi.maxLength=120; fi.value=freeV; fi.setAttribute("aria-label","מתי, במילים");
-    fi.placeholder="מתי? למשל: כל ה', מופיע מיום א' שלפני";
-    fi.addEventListener("input", ()=>{ freeV=fi.value; if (freeMsg && fi.value.trim()!==freeDone){ freeMsg=""; ff.querySelector(".dt-free-msg")?.remove(); } });
-    ff.addEventListener("submit", e=>{ e.preventDefault(); freeV=fi.value; freeRun(fi.value); });
-    ff.append(fi);
-    if (freeMsg){ const fm=document.createElement("p"); fm.className="dt-note dt-free-msg"; fm.textContent=freeMsg; ff.append(fm); }
+  // the top stays put while typing: the sentence, the line of words, its note; only what is under it is drawn again
+  const shell=document.createElement("div"); shell.className="pop-confirm";
+  const res=document.createElement("p"); res.className="dt-res";
+  const ff=document.createElement("form"); ff.className="dt-free"; ff.autocomplete="off";
+  const fi=document.createElement("input"); fi.className="pop-want dt-free-in"; fi.maxLength=120; fi.setAttribute("aria-label","מתי, במילים");
+  fi.placeholder="מתי? למשל: כל ה', מופיע מיום א' שלפני";
+  const fmsg=document.createElement("div"); fmsg.className="dt-free-box";
+  fi.addEventListener("input", ()=>{ freeV=fi.value; if (freeMsg && fi.value.trim()!==freeDone){ freeMsg=""; drawMsg(); }
+    clearTimeout(liveT); clearTimeout(askT); liveT=setTimeout(()=>liveRead(fi.value), 350); askT=setTimeout(()=>askLater(fi.value), 1100); });
+  ff.addEventListener("submit", e=>{ e.preventDefault(); clearTimeout(liveT); clearTimeout(askT); freeV=fi.value; freeRun(fi.value); });
+  ff.append(fi, fmsg);
+  let body=document.createElement("div"); body.className="dt-body";
+  shell.append(res, ff, body);
+  const drawMsg=()=>{
+    fmsg.replaceChildren();
+    if (freeMsg){ const fm=document.createElement("p"); fm.className="dt-note dt-free-msg"; fm.textContent=freeMsg; fmsg.append(fm); }
     if (freeAlt){ const fa=document.createElement("button"); fa.type="button"; fa.className="dt-more dt-alt"; fa.textContent="✨ Claude קרא את זה אחרת – להחליף";
-      fa.addEventListener("click", ()=>{ restore(freeBase); freeApply(freeAlt); freeAlt=null; freeProp=stateRel(); freeTouched=false; freeMsg="✨ Enter שוב לשמירה"; paint(); }); ff.append(fa); }
-    box.append(ff);
+      fa.addEventListener("click", ()=>{ restore(freeBase); freeApply(freeAlt); freeAlt=null; freeProp=stateRel(); freeTouched=false; freeMsg="✨ Enter לשמירה"; paint(); }); fmsg.append(fa); }
+  };
+  const paint=()=>{
+    const box=document.createElement("div"); box.className="dt-body";
+    res.textContent=sentence(); drawMsg();
 
     // one row: a tap on a day saves and closes (with a repeat, it moves the next time)
     const d=cur(), main=document.createElement("div"); main.className="dt-chips dt-main";
@@ -6962,9 +7027,10 @@ function openDateLinear(aid, rect, x, draft){
     const row=document.createElement("div"); row.className="pop-row";
     const save=document.createElement("button"); save.type="button"; save.className="pop-yes ok"; save.textContent="שמירה"; save.addEventListener("click", commit);
     row.append(save); box.append(row);
-    const hadFocus = !!(document.activeElement && document.activeElement.classList.contains("dt-free-in"));
-    el.replaceChildren(box); placeMenu();
-    if (hadFocus || (focusFree && isDesk())){ fi.focus(); fi.setSelectionRange(fi.value.length, fi.value.length); } focusFree=false;
+    body.replaceWith(box); body=box;
+    if (!shell.isConnected) el.replaceChildren(shell);
+    placeMenu();
+    if (focusFree && isDesk()){ fi.focus(); } focusFree=false;
   };
 
   /* "בכל…": שבוע · חודש · שנה. A week opens on its days: a tap on a day is the whole choice.
@@ -8126,7 +8192,9 @@ function rvEstimate(mode){
 // said once per station (and part), before its first item: kept for this run of the review
 let rvIntroSeen=new Set(), rvBarOpen=false, rvFlash=null;
 let rvQGate=false;   // the quick review opens with its opening text; the bucket waits for "להתחיל"
-const reviewDue = () => !reviewW.lastAt || Date.now()-reviewW.lastAt >= 7*86400000;
+// never done: only once the app has been in use a week (Yoav, 7 Dec 2026) – counted from the first thing written in it
+const firstUse = () => { let m=Infinity; for (const a of allActions()) if (a.createdAt && a.createdAt<m) m=a.createdAt; return m; };
+const reviewDue = () => reviewW.lastAt ? Date.now()-reviewW.lastAt >= 7*86400000 : Date.now()-firstUse() >= 7*86400000;
 // the full weekly review is for the computer: a fine pointer and a wide screen
 // the weekly review is for the computer; on the phone it can be tried (the phone version is still being checked)
 const rvPhoneTry = () => { try{ return localStorage.getItem("rv-phone")==="1"; }catch(e){ return false; } };
@@ -8731,11 +8799,12 @@ function renderReview(){
       nextLabel="ל״עכשיו״"; nextFn=pracNow;
     }
     else if (items.length){
-      mini=true;
+      mini=!tourPrac;   // in the practical round: words, not a tiny box over a grey screen
+      if (tourPrac && rvInbox.opened){ say("סבב מעשי · 2 מתוך 3: מיון"); body.append(rvEl("p","tour-p","כרטיס המיון נסגר. אפשר לחזור אליו, או לעבור ל״עכשיו״ – מה שנשאר מחכה בדלי.")); }
       // the sorting was closed and the item is still in the bucket: a tiny choice
       if (rvInbox.opened){
         const row=rvEl("div","rv-row");
-        row.append(rvBtn("למיין", ()=>{ rvInbox.opened=items[0].id; openTriage(items[0].id); }, "btn"), rvBtn("לדלג על הדלי", ()=>tourPrac ? pracNow() : rvGo(review.step+1)));
+        row.append(rvBtn("למיין", ()=>{ rvInbox.opened=items[0].id; openTriage(items[0].id); }, "btn"), rvBtn(tourPrac ? "ל״עכשיו״" : "לדלג על הדלי", ()=>tourPrac ? pracNow() : rvGo(review.step+1)));
         body.append(row);
       }
     } else if (rvInbox.pulling) mini=true;   // still pulling: wait quietly
@@ -8867,7 +8936,8 @@ function renderReview(){
         const a=x.a;
         if (dayMissed(a)){   // a one-off "ביום" whose day passed: not late, just ask again
           body.append(rvEl("p","rv-note",[dueLabel(a), (doneD+1)+"/"+totalD].filter(Boolean).join(" · ")));
-          const setDay = async d=>{ try{ const o={...(a.dates||{})}; if (d) o.plan={...o.plan, d}; else delete o.plan; await store.updateAction(a.id, {dates:Object.keys(o).length?o:null, ...(d?{}:{event:null}), dv2:true}); }catch(e){ report(e); } rvHandle(x.key); };
+          const dk = a.dates && a.dates.plan ? "plan" : "deadline";   // a deadline that shows up only on its day – the same question
+          const setDay = async d=>{ try{ const o={...(a.dates||{})}; if (d) o[dk]={...o[dk], d}; else delete o[dk]; await store.updateAction(a.id, {dates:Object.keys(o).length?o:null, ...(d?{}:{event:null, ...(dk==="deadline"?{hide:null}:{})}), dv2:true}); }catch(e){ report(e); } rvHandle(x.key); };
           const ch=rvBtn("יום אחר…", e=>{ const r=ch.getBoundingClientRect(); openDatePicker(a.id, r, e.clientX || r.left+r.width/2); });
           row.append(rvBtn("היום", ()=>setDay(todayStr()), "btn"), ch, rvBtn("בלי תאריך", ()=>setDay(null)),
             rvBtn("בוצע", async()=>{ try{ await Actions.complete(a.id); }catch(e){ report(e); } rvHandle(x.key); }), rvBtn("עכשיו", ()=>rvToNow(a.id, x.key)));
@@ -9495,7 +9565,7 @@ function renderDeskNav(byArea){
     if (count) b.append(dkEl("span","dn-n",String(count))); if (cur) b.setAttribute("aria-current","page"); b.addEventListener("click", fn); return b; };
   const n=inboxItems().length;
   const other=!!(route || dkPid || dkWho || dkWait);
-  top.append(item("focus","היום", tab==="now" && !other, ()=>dkGo(""), 0, "now"),
+  top.append(item("focus","עכשיו", tab==="now" && !other, ()=>dkGo(""), 0, "now"),
     item("tray","דלי", tab==="inbox" && !other, ()=>dkGo("inbox"), n, "inbox"),
     item("checks","הפעולות הבאות", tab==="next" && !other, ()=>dkGo("next"), 0, "next"),
     item("eye","ממתין", dkWait, ()=>dkGo("waiting"), 0, "waiting"));
@@ -9696,6 +9766,7 @@ function renderDeskProject(view, pid){
     const mb=dkEl("button","quiet-link","+ אבן דרך"); mb.addEventListener("click", e=>openMilestone(pid, null, mb.getBoundingClientRect(), e.clientX)); meta.append(mb);
     const full=dkEl("button","quiet-link","התוכנית המלאה ←"); full.title="חלקים, ציר זמן, סיעור מוחות"; full.addEventListener("click", ()=>openProjectPage(pid)); meta.append(full);
   }
+  { const mv=dkEl("button","quiet-link","העברה לתחום…"); mv.addEventListener("click", e=>openMenu(pid, e.clientX, mv.getBoundingClientRect(), "move")); meta.append(mv); }   // Yoav, 7 Dec 2026
   frag.append(meta);
   frag.append(dkAddLine("dkpAdd", KINDS[k].asList ? "+ פריט חדש" : "+ פעולה חדשה", t=>addStep(pid,t)));
   const nx=new Set(KINDS[k].byDay || KINDS[k].asList ? [] : nextActions(pid).map(a=>a.id));
@@ -9738,10 +9809,10 @@ function dkBucketRow(a, items){
   if (full && !open){ const ok=dkEl("button","dr-ok","✓ אישור"); ok.title="Enter"; ok.addEventListener("click", e=>{ e.stopPropagation(); dkAccept(id); }); hov.append(ok); }
   const rm=dkEl("button","hov-b dr-x","×"); rm.title="מחיקה"; rm.setAttribute("aria-label","מחיקה"); rm.addEventListener("click", e=>{ e.stopPropagation(); dkNextAfter(id); bkDelete(id); }); hov.append(rm);
   line.append(hov); row.append(line);
-  line.addEventListener("click", e=>{ if (e.target.closest("button")) return; if (open) return; if (dkPickClick(e, id)) return; dkSelect(id); });
+  // a click opens the sorting (Yoav, 7 Dec 2026: one click did nothing seen); Ctrl/Shift still mark several
+  line.addEventListener("click", e=>{ if (e.target.closest("button")) return; if (open) return; if (dkPickClick(e, id)) return; kbRow=id; dkBucketOpen(id); });
   if (dkSel.has(id)) row.classList.add("sel");
   dkDragArm(row, id);
-  line.addEventListener("dblclick", e=>{ if (e.target.closest("button")) return; e.preventDefault(); dkBucketOpen(id); });
   if (open) row.append(dkBucketCard(a));
   return row;
 }
@@ -9910,7 +9981,7 @@ function renderDeskToday(view){
   detectPlace(false);
   const f=focusNow();
   const main=dkEl("div","dk-tmain");
-  main.append(dkHead("היום", dkHeLong()));
+  main.append(dkHead("עכשיו", dkHeLong()));   // one name with the phone (Yoav, 7 Dec 2026)
   if (rvPark && (rvPark.ask || !(actions.get(rvPark.id) && !actions.get(rvPark.id).done))){
     const q=dkEl("div","dk-ask"); const ic=dkEl("span","nr-bird"); ic.append(reviewBirdSvg());
     const yes=dkEl("button","quiet-link","כן"); yes.addEventListener("click", ()=>rvFromNow(ic.getBoundingClientRect()));
@@ -10183,6 +10254,8 @@ let tourPrac=null;   // {sorted, gate, more} while the round runs in the review
 const PRAC_N=2;
 let pracOn=false, pracSpotFn=null;
 function pracNow(){   // out of the review, which was only the vehicle: nothing half-done is left behind
+  try{ if (triageDlg.open) triClose(); }catch(e){}   // no sorting card left over a grey screen (Yoav, 7 Dec 2026)
+  rvInbox={opened:null, pulled:false, pulling:false};
   tourPrac=null; review={lastAt:review.lastAt||0, prevStart:review.prevStart||0, step:null}; rvPageDraft=""; saveReview(); rvStop();
   if (location.hash.slice(1)) location.hash=""; readRoute(); render();
   try{ scrollTo({top:0}); }catch(e){}
