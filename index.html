@@ -1580,6 +1580,17 @@ body.desk2 .listsview{max-width:var(--dk-w);margin:0}
 .fold-h svg:first-child{color:var(--muted);transform:rotate(90deg);transition:transform .15s}
 .fold-h[aria-expanded="true"] svg:first-child{transform:none}
 .fold-h .fold-n{flex:none}.fold-h .fold-c{color:var(--muted);font-weight:400;font-size:13.5px}
+.fav-btn{border:0;background:none;padding:4px;cursor:pointer;color:var(--muted);border-radius:8px;display:inline-flex;flex:none}
+.fav-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.fav-btn[aria-pressed="true"]{color:#d9a21b}.fav-btn[aria-pressed="true"] svg{fill:currentColor}
+.fav-btn:hover{color:var(--ink)}
+.step>.fav-mark{align-self:center}
+.fav-mark{display:inline-flex;color:#d9a21b;vertical-align:-2px;margin-inline:4px}
+.fav-mark svg{width:13px;height:13px;fill:currentColor;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.pfav-row{display:flex;align-items:center;justify-content:center;gap:10px}
+.dn-fav .dn-p{display:flex;align-items:center;gap:6px}
+.dn-fav .dn-p svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;flex:none}
+.dn-fav .dot{width:7px;height:7px;border-radius:50%;flex:none}
 .fold-box{border:1.5px solid color-mix(in oklab,var(--ink) 16%,var(--line));border-radius:16px;background:color-mix(in oklab,var(--ink) 3.5%,var(--bg,transparent));padding:2px 8px 8px}
 .fold-box>.fold-h{background:none;border-bottom:1px solid var(--line);border-radius:10px 10px 0 0;margin-bottom:8px}
 .fold-b{display:flex;flex-direction:column;gap:8px}
@@ -2441,7 +2452,7 @@ function renderHomeMap(view, areas, byArea){
 function areaSort(l){
   const rank=p=>{ const k=kindOf(p); if (k==="project") return actionsReady && !nextAction(p.id) && !projWaiting(p.id) ? 0 : 1; return k==="routine" ? 2 : 3; };
   const r=new Map(l.map(p=>[p.id,rank(p)]));
-  return l.sort((a,b)=>(r.get(a.id)-r.get(b.id)) || ((a.order??1e9)-(b.order??1e9)) || ((a.createdAt||0)-(b.createdAt||0)));
+  return l.sort((a,b)=>((b.fav?1:0)-(a.fav?1:0)) || (r.get(a.id)-r.get(b.id)) || ((a.order??1e9)-(b.order??1e9)) || ((a.createdAt||0)-(b.createdAt||0)));
 }
 /* long press on an area (tile without moving, map patch): a small menu */
 function areaMenu(a, x, rect, art, {inArea}={}){
@@ -3679,6 +3690,7 @@ function projRow(p, a){
   const t=document.createElement("span"); t.className="t";
   const nm=document.createElement("span"); nm.className="name"; nm.textContent=p.name;
   if (p.example){ const tg=document.createElement("span"); tg.className="tag"; tg.textContent="דוגמה"; nm.append(tg); }
+  if (p.fav) nm.append(favMark());
   t.append(nm);
   if (kindOf(p)==="project"){ const pds=projDates(p); if (pds.length){ const m=document.createElement("span"); m.className="meta pdate"; m.textContent=pds.map(projDateLabel).join(" · ");
     if (pds.some(e=>e.d<todayStr())) m.classList.add("over"); t.append(m); }
@@ -3748,6 +3760,7 @@ function openRedraw(x, rect, fn, key, keep){
 
 /* ---------- Long-press menu: two icons (move / delete), then a list of areas or a confirmation ---------- */
 const SVG_ICONS = {
+  star:["M12 3.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z"],
   folder:["M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2.2h7.2a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"],
   plus:["M12 5v14M5 12h14"],
   nxUp:["M12 19V6","M6.5 11.5 12 6l5.5 5.5"],
@@ -3891,7 +3904,9 @@ function openMenu(id, x, rect, start){
 
   const iconBtn=(name,label,fn,danger)=>{ const b=document.createElement("button"); b.type="button"; b.className="pop-ic"+(danger?" danger":""); b.title=label; b.setAttribute("aria-label",label); b.append(svgIcon(name)); b.addEventListener("click",fn); return b; };
   const root=()=>{ const row=document.createElement("div"); row.className="pop-row";
-    row.append(iconBtn("move","העברה לתחום אחר",()=>menuShow(moveView)), iconBtn("folder","לתיקייה",()=>{ closeMenu(); folderPick(id, rect, x); }), sureClick(iconBtn("trash","מחיקה",()=>{}, true), "למחוק", ()=>{ closeMenu(); deleteProjectUndoable(id).catch(report); })); return row; };
+    const fv=!!projects.get(id)?.fav;
+    if (!isListId(id)) row.append(iconBtn("move","העברה לתחום אחר",()=>menuShow(moveView)));
+    row.append(iconBtn("star", fv ? "הסרה מהמועדפים" : "הוספה למועדפים", ()=>{ closeMenu(); store.updateProject(id, {fav:fv?null:true}).then(()=>toast(fv ? "הוסר מהמועדפים" : "נוסף למועדפים")).catch(report); }), iconBtn("folder","לתיקייה",()=>{ closeMenu(); folderPick(id, rect, x); }), sureClick(iconBtn("trash","מחיקה",()=>{}, true), "למחוק", ()=>{ closeMenu(); deleteProjectUndoable(id).catch(report); })); return row; };
 
   const moveView=()=>{
     const cur=projects.get(id); const box=document.createElement("div"); box.className="pop-list";
@@ -3983,13 +3998,22 @@ const newActionId = () => "a"+Date.now().toString(36)+Math.random().toString(36)
 const actionProjects = a => Array.isArray(a.projects) ? a.projects : [];
 const isInbox = a => a.inbox===true || (a.inbox===undefined && !actionProjects(a).length);
 const ordOf = (a,pid) => (a.ord && a.ord[pid]!==undefined) ? a.ord[pid] : 1e9;
+/* favorites (7 Dec 2026, Matityahu: "מועדפים – שיופיעו ראשונים בפרויקט, ברשימה, ברשימת הרשימות, בסרגל הצד"): a.fav / p.fav = true.
+   A favorite comes first in its place (ordKey for actions, areaSort / listsAll for projects and lists), and the sidebar has "מועדפים" on top. */
+const ordKey = (a,pid) => (a.fav ? -1e12 : 0) + ordOf(a,pid);
+function favBtn(on, label, set){
+  const b=document.createElement("button"); b.type="button"; b.className="fav-btn"; b.setAttribute("aria-pressed", String(!!on));
+  b.setAttribute("aria-label", on ? "הסרה מהמועדפים" : label); b.title = on ? "במועדפים" : label; b.append(svgIcon("star"));
+  b.addEventListener("click", e=>{ e.stopPropagation(); Promise.resolve(set(!on)).then(()=>toast(on ? "הוסר מהמועדפים" : "נוסף למועדפים")).catch(report); }); return b;
+}
+const favMark = () => { const m=document.createElement("span"); m.className="fav-mark"; m.setAttribute("role","img"); m.setAttribute("aria-label","מועדף"); m.append(svgIcon("star")); return m; };
 const allActions = () => [...actions.entries()].map(([id,a])=>({id,...a}));
 let actIdx=new Map(), actIdxVer=-1;
 function actIndex(){
   if (actIdxVer===actVer) return actIdx;
   const m=new Map();
   for (const [id,a] of actions){ const o={id,...a}; for (const c of actionProjects(a)){ if (!m.has(c)) m.set(c,[]); m.get(c).push(o); } }
-  for (const [c,l] of m) l.sort((a,b)=>(ordOf(a,c)-ordOf(b,c)) || ((a.createdAt||0)-(b.createdAt||0)));
+  for (const [c,l] of m) l.sort((a,b)=>(ordKey(a,c)-ordKey(b,c)) || ((a.createdAt||0)-(b.createdAt||0)));
   actIdx=m; actIdxVer=actVer; return m;
 }
 const actionsOf = pid => (actIndex().get(pid)||[]).slice();
@@ -4104,7 +4128,7 @@ const nextActions = pid => { const op=openActions(pid).filter(a=>!parked(a)), p=
   if (!ps.length) return nxOf(op);
   const ids=new Set(ps.map(x=>x.id)), out=nxOf(op.filter(a=>!a.part || !ids.has(a.part)));
   for (const pt of ps) if (!pt.done && !pt.split) out.push(...nxOf(op.filter(a=>a.part===pt.id)));
-  return out.sort((x,y)=>ordOf(x,pid)-ordOf(y,pid)); };
+  return out.sort((x,y)=>ordKey(x,pid)-ordKey(y,pid)); };
 const nextAction = pid => nextActions(pid)[0] || null;
 async function setNx(pid, aid, on){
   if (on){ for (const a of nextActions(pid)) if (a.id!==aid && a.nx!==true) await store.updateAction(a.id, {nx:true});   // the one standing in becomes a real one, so it stays
@@ -4434,7 +4458,7 @@ const isListId = c => !!(c && !isAreaKey(c) && projects.get(c) && kindOf(project
    it is not shown in the areas. It can be linked to an action (action.list = the list's id): the action shows only its own name and
    a list mark with the count ("ללכת לסופר · 5"); the items live only in the list. A linked action whose list is empty is out of sight
    (listIdle) until something comes in. "לקנות X (ב־Y)" is sorted straight to the list, and when no open action is linked to it, one is made. ---------- */
-const listsAll = () => projectList().filter(p=>kindOf(p)==="list").sort((a,b)=>(a.order??1e9)-(b.order??1e9) || (b.createdAt||0)-(a.createdAt||0) || a.name.localeCompare(b.name,"he"));
+const listsAll = () => projectList().filter(p=>kindOf(p)==="list").sort((a,b)=>((b.fav?1:0)-(a.fav?1:0)) || (a.order??1e9)-(b.order??1e9) || (b.createdAt||0)-(a.createdAt||0) || a.name.localeCompare(b.name,"he"));
 const listOpenN = lid => openActions(lid).filter(a=>!a.idea && !a.ref).length;
 const listIdle = a => !!(a && a.list && !a.done && projects.has(a.list) && isListId(a.list) && listOpenN(a.list)===0);
 const listLinked = lid => [...allActions().filter(a=>a.list===lid && !a.done), ...projectList().filter(p=>p.list===lid).map(p=>({...p, text:p.name, proj:true}))];
@@ -4678,6 +4702,9 @@ function folderPick(pid, rect, x){
   inp.addEventListener("input", draw); inp.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); list.querySelector(".pop-item")?.click(); } });
   draw(); el.append(inp, list); placeMenu(); if (isDesk()) setTimeout(()=>inp.focus(), 20);
 }
+/* in the project's / list's window: the star and the folder, on one line */
+function projFavRow(pid){ const p=projects.get(pid), w=document.createElement("div"); w.className="pfav-row";
+  w.append(favBtn(p && p.fav, "הוספה למועדפים", v=>store.updateProject(pid, {fav:v||null})), folderRow(pid)); return w; }
 /* on the project's / list's page: "תיקייה: X" or "+ לתיקייה" */
 function folderRow(pid){
   const p=projects.get(pid), f=folderOf(p), b=document.createElement("button"); b.type="button"; b.className="quiet-link fold-link";
@@ -4698,12 +4725,12 @@ function renderLists(view){
   box.append(...foldered(ls, "lists", l=>{
     const r=document.createElement("button"); r.type="button"; r.className="lw-row"; r.dataset.id=l.id;
     const ic=document.createElement("span"); ic.className="lw-ic"; ic.append(svgIcon("list"));
-    const tx=document.createElement("span"); tx.className="lw-t"; tx.append(Object.assign(document.createElement("span"),{className:"lw-n", textContent:l.name}));
+    const tx=document.createElement("span"); tx.className="lw-t"; { const ln=Object.assign(document.createElement("span"),{className:"lw-n", textContent:l.name}); if (l.fav) ln.append(favMark()); tx.append(ln); }
     const la=listLinked(l.id); if (la.length) tx.append(Object.assign(document.createElement("span"),{className:"lw-s", textContent:"מקושרת: "+la.map(x=>x.text).join(", ")}));
     const n=listOpenN(l.id); const c=document.createElement("span"); c.className="lw-c"; c.textContent = n ? String(n) : "ריקה";
     let held=false; r.append(ic, tx, c); r.addEventListener("click", ()=>{ if (held){ held=false; return; } openProject(l.id); });
-    longPress(r, ()=>true, x=>{ held=true; folderPick(l.id, r.getBoundingClientRect(), x); });
-    r.addEventListener("contextmenu", e=>{ e.preventDefault(); folderPick(l.id, r.getBoundingClientRect(), e.clientX); });
+    longPress(r, ()=>true, x=>{ held=true; openMenu(l.id, x, r.getBoundingClientRect()); });
+    r.addEventListener("contextmenu", e=>{ e.preventDefault(); openMenu(l.id, e.clientX, r.getBoundingClientRect()); });
     return r;
   }));
   frag.append(box);
@@ -4748,7 +4775,7 @@ function stepRow(id, s, kind, opts={}){
     inp.readOnly=true; inp.tabIndex=-1;   // a tap opens the action's details window (renaming lives there)
   }
   const body=document.createElement("div"); body.className="body"; const meta=document.createElement("div"); meta.className="meta-s"; body.append(inp, meta);
-  row.append(chk, body);
+  row.append(chk, body); if (s.fav) row.append(favMark());
   if (opts.proj && opts.proj.extra){ const mo=document.createElement("span"); mo.className="pfx-more"; mo.textContent="+"+opts.proj.extra; mo.title="מופיעה בעוד "+opts.proj.extra+" מקומות"; meta.append(mo); }
   if (kind==="hid"){ const ht=document.createElement("span"); ht.className="hide-tag"; ht.textContent=hideBackLabel(s); meta.append(ht); }
   for (const dc of dueChips(s, s.id)) meta.append(dc);
@@ -5023,7 +5050,7 @@ function renderDialog(fresh){
       const dv=document.createElement("div"); dv.className="nx-div"; dv.dataset.id="|";
       dv.append(foldBtn("בהמשך · "+rest.length, laterOpen, ()=>{ laterOpen=!laterOpen; renderDialog(); }));
       list.append(dv);
-      if (laterOpen){ const all=[...rest, ...msShow].sort((x,y)=>ordOf(x,id)-ordOf(y,id));
+      if (laterOpen){ const all=[...rest, ...msShow].sort((x,y)=>ordKey(x,id)-ordKey(y,id));
         for (const s of all) list.append(s.milestone ? milestoneRow(id, s, {drag, cls:"nxr"}) : stepRow(id, s, "later", {drag, cls:"nxr"})); }
     }
     if (list.childElementCount) sec.append(list);
@@ -5062,7 +5089,7 @@ function renderDialog(fresh){
   const isP=kindOf(p)==="project";
   let ppb=null;
   if (isP && (!rvOn || projRich(id))){ ppb=document.createElement("button"); ppb.type="button"; ppb.className="pp-open"; ppb.textContent = rvOn ? "לעיין בתוכנית ←" : "דף הפרויקט ←"; ppb.addEventListener("click", ()=>openProjectPage(id)); }
-  box.append(...(KINDS[kindOf(p)].asList ? [title, ks, folderRow(id), ...listLinksLine(id), ...listSyncRow(id), listSection(id)] : [title, ks, folderRow(id), orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), sec]), ...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id));
+  box.append(...(KINDS[kindOf(p)].asList ? [title, ks, projFavRow(id), ...listLinksLine(id), ...listSyncRow(id), listSection(id)] : [title, ks, projFavRow(id), orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), sec]), ...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id));
   swapKeepingScroll(dlg, ".proj-dlg", clip ? [box, x, clip] : [box, x], !!fresh);
   autosizeDlg();
   if (keep){ const el=document.getElementById(keep.id); if(el){ if(keep.id.startsWith("step-")) el.readOnly=false; el.focus(); try{ el.setSelectionRange(keep.s,keep.e);}catch(_){} } }
@@ -5233,7 +5260,7 @@ function ppList(pid, part){
   const inG = a => part ? a.part===part.id : !actPart(a,pid);
   const acts=openActions(pid).filter(inG), nx=new Set(nextActions(pid).map(a=>a.id));
   const nxts=acts.filter(a=>nx.has(a.id)), hid=acts.filter(a=>isHidden(a)), rest=acts.filter(a=>!nx.has(a.id) && !isHidden(a));
-  const later=[...rest, ...msAllOf(pid).filter(inG)].sort((x,y)=>ordOf(x,pid)-ordOf(y,pid));
+  const later=[...rest, ...msAllOf(pid).filter(inG)].sort((x,y)=>ordKey(x,pid)-ordKey(y,pid));
   const w=ppEl("div","pp-list");
   const list=ppEl("div","later-list nx-list"); const drag={sel:".ppr, .nx-div", onDrop:ids=>ppSaveOrder(pid, ids)};
   for (const a of nxts) list.append(stepRow(pid, a, "next", {drag, cls:"ppr"}));
@@ -7983,7 +8010,7 @@ function renderActDlg(fresh){
   ti.addEventListener("change", ()=>{ const v=ti.value.trim().replace(/\s+/g," "); if (!v){ ti.value=a.text; return; } Actions.rename(id, v).catch(report); });
   ti.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); ti.blur(); } });
   const x=document.createElement("button"); x.type="button"; x.className="x"; x.setAttribute("aria-label","סגירה"); x.textContent="×"; x.addEventListener("click", ()=>actDlg.close());
-  head.append(ti, x); box.append(head);
+  head.append(ti, favBtn(a.fav, "הוספה למועדפים", v=>store.updateAction(id, {fav:v||null})), x); box.append(head);
   if (a.shot){ const im=document.createElement("img"); im.className="tri-shot ad-shot"; im.alt="צילום המסך"; im.src=shotUrl(a); im.addEventListener("click", ()=>im.classList.toggle("big")); box.append(im); }
   { const au=audioEl(a, "tri-audio"); if (au) box.append(au); }
   const sec=(cap, ...nodes)=>{ const w=document.createElement("div"); w.className="ad-sec"; const c=document.createElement("p"); c.className="ad-cap"; c.textContent=cap; w.append(c, ...nodes); box.append(w); return w; };
@@ -9997,6 +10024,11 @@ function renderDeskNav(byArea){
     item("checks","הפעולות הבאות", tab==="next" && !other, ()=>dkGo("next"), 0, "next"),
     item("eye","ממתין", dkWait, ()=>dkGo("waiting"), 0, "waiting"),
     item("list","רשימות", (tab==="lists" && !other) || (!!dkPid && isListId(dkPid)), ()=>dkGo("lists"), 0, "lists"));
+  { const fv=projectList().filter(p=>p.fav).sort((a,b)=>a.name.localeCompare(b.name,"he"));   // favorites on top
+    if (fv.length){ top.append(dkEl("div","dn-h dn-fh","מועדפים")); const l=dkEl("div","dn-ps dn-fav");
+      for (const p of fv){ const b=dkEl("button","dn-p"+(dkPid===p.id?" on":"")); b.dataset.drop=p.id; if (kindOf(p)==="list") b.append(svgIcon("list")); else { const d=dkEl("span","dot"); d.style.background=`var(--${areaById(p.area)?.hue||"a8"})`; b.append(d); }
+        b.append(dkEl("span","dn-t",p.name)); b.addEventListener("click", ()=>dkGo("p:"+p.id)); l.append(b); }
+      top.append(l); } }
   const ah=dkEl("div","dn-h"); ah.append(dkEl("span","","תחומים"));
   const mp=dkEl("button","dn-map","מפה"); mp.title="מבט על: כל התחומים והפרויקטים"; mp.classList.toggle("on", tab==="map" && !route && !dkPid); mp.dataset.k="map"; mp.addEventListener("click", ()=>dkGo("projects")); ah.append(mp);
   top.append(ah);
@@ -10045,7 +10077,7 @@ function dkRow(a, opts={}){
   chk.addEventListener("click", e=>{ e.stopPropagation(); pendDoneTap(id, row); });
   const t=pfxFill(dkEl("span","dr-t"), opts.pname, a.text, opts.pname && opts.pid ? ()=>dkGo("p:"+opts.pid) : null);
   if (opts.mark){ const m=dkEl("span","dr-mark",opts.mark); t.querySelector(".pfx-tx").prepend(m); }
-  line.append(chk, t);
+  line.append(chk, t); if (a.fav) line.append(favMark());
   if (isStuck(a)){ const st=dkEl("button","dr-stuck",stuckWhy(a)); st.title="למה זה תקוע?"; st.addEventListener("click", e=>{ e.stopPropagation(); openStuck(id, e.clientX, st.getBoundingClientRect()); }); line.append(st); }
   { const tt=tagsOf(a); if (tt.length) line.append(dkEl("span","dr-tags",tt.map(x=>"#"+x).join(" "))); }
   const mt=dkMetaText(a); if (mt){ const m=dkEl("span","dr-m",mt); if (datesOf(a).some(e=>entryState(e)==="over")) m.classList.add("over"); line.append(m); }
@@ -10198,13 +10230,13 @@ function renderDeskProject(view, pid){
     const mb=dkEl("button","quiet-link","+ אבן דרך"); mb.addEventListener("click", e=>openMilestone(pid, null, mb.getBoundingClientRect(), e.clientX)); meta.append(mb);
     const full=dkEl("button","quiet-link","התוכנית המלאה ←"); full.title="חלקים, ציר זמן, סיעור מוחות"; full.addEventListener("click", ()=>openProjectPage(pid)); meta.append(full);
   }
-  meta.append(folderRow(pid));
+  meta.append(favBtn(p.fav, "הוספה למועדפים", v=>store.updateProject(pid, {fav:v||null})), folderRow(pid));
   if (!KINDS[k].asList) meta.append(listLinkRow(pid, true));
   if (!KINDS[k].asList){ const mv=dkEl("button","quiet-link","העברה לתחום…"); mv.addEventListener("click", e=>openMenu(pid, e.clientX, mv.getBoundingClientRect(), "move")); meta.append(mv); }   // Yoav, 7 Dec 2026
   frag.append(meta, ...(KINDS[k].asList ? [...listLinksLine(pid), ...listSyncRow(pid)] : []));
   frag.append(dkAddLine("dkpAdd", KINDS[k].asList ? "+ פריט חדש" : "+ פעולה חדשה", t=>addStep(pid,t)));
   const nx=new Set(KINDS[k].byDay || KINDS[k].asList ? [] : nextActions(pid).map(a=>a.id));
-  const all=[...shownActions(pid), ...(k==="project" ? msAllOf(pid) : [])].sort((x,y)=>{ const nxx=nx.has(x.id), nxy=nx.has(y.id); if (nxx!==nxy) return nxx ? -1 : 1; return ordOf(x,pid)-ordOf(y,pid); });
+  const all=[...shownActions(pid), ...(k==="project" ? msAllOf(pid) : [])].sort((x,y)=>{ const nxx=nx.has(x.id), nxy=nx.has(y.id); if (nxx!==nxy) return nxx ? -1 : 1; return ordKey(x,pid)-ordKey(y,pid); });
   const list=dkEl("div","dk-list");
   const drag={sel:".dk-list > .dr", onDrop:dkSaveOrder(pid)};
   for (const a of all){
@@ -10512,7 +10544,7 @@ function renderDeskArea(view, ar, list){
     fr.append(r);
     if (open){ const body=dkEl("div","dk-obody");
       const nxs=new Set(KINDS[k].byDay || KINDS[k].asList ? [] : nextActions(p.id).map(a=>a.id));
-      const all=shownActions(p.id).sort((x,y)=>{ const a1=nxs.has(x.id), b1=nxs.has(y.id); if (a1!==b1) return a1 ? -1 : 1; return ordOf(x,p.id)-ordOf(y,p.id); });
+      const all=shownActions(p.id).sort((x,y)=>{ const a1=nxs.has(x.id), b1=nxs.has(y.id); if (a1!==b1) return a1 ? -1 : 1; return ordKey(x,p.id)-ordKey(y,p.id); });
       for (const a of all) body.append(dkRow(a, {pid:p.id, mark: nxs.has(a.id) ? "הבאה" : null, cls: nxs.has(a.id) ? "nx" : "", drag:{sel:".dk-obody > .dr", onDrop:dkSaveOrder(p.id)}}));
       body.append(dkAddLine("dkoAdd-"+p.id, KINDS[k].asList ? "+ פריט" : "+ פעולה", t=>addStep(p.id,t)));
       fr.append(body); }
