@@ -374,6 +374,14 @@ a.now-cal:hover{color:var(--ink);border-color:var(--muted)}
 .now-info .fu{color:var(--fu)}
 .now-info .over{color:var(--a6)}
 .now-pick{font-size:22px}
+.now-card.offer{gap:14px;align-items:center}
+.now-offer-cap{margin:0;font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.now-offer-t{font-size:clamp(22px,5.5vw,30px)}
+.empty-st{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:28px 16px;color:var(--muted)}
+.empty-st .es-ic{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:color-mix(in oklab,var(--accent) 10%,transparent);color:var(--accent)}
+.empty-st .es-ic svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.empty-st .es-t{margin:6px 0 0;font-size:17px;font-weight:600;color:var(--ink)}
+.empty-st .es-s{margin:0;font-size:14px;max-width:34ch;line-height:1.5}
 .now-subs{width:100%;max-width:400px;border-top:0;padding-top:0}
 .now-subs .sub-row{padding:6px 0}
 .now-subs .sub-t{font-size:18px;text-align:start}
@@ -1198,7 +1206,7 @@ button.pfx{border:0;background:none;font:inherit;font-size:12.5px;line-height:1.
 button.pfx:hover{color:var(--ink);text-decoration:underline}
 .pfx-tx{display:block}
 .now-title .pfx{font-size:14px;font-weight:500;letter-spacing:0;margin-bottom:4px}
-.now-body .now-title .pfx{margin-inline:auto}
+.now-body .now-title .pfx,.now-offer-t .pfx{margin-inline:auto}
 .dr-t .pfx,.dr-t .pfx-tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dr-t .pfx{font-size:11.5px;margin-bottom:0}
 .pfx-more{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;border:1px solid var(--line);border-radius:6px;padding:0 4px;font-size:11px;color:var(--muted)}
@@ -1441,7 +1449,7 @@ body.desk2 .dk-head .nf-bar:not(:has(:not(.nf-btn))){display:none}
 .dr.pend .dr-chk{background:var(--c,var(--accent));border-color:var(--c,var(--accent));color:var(--surface)}
 .dr.pend .dr-t{text-decoration:line-through;opacity:.55}
 .dr-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px;line-height:1.35}
-.dr.open .dr-t{display:none}
+.dr.open .dr-t,.dr.open .dr-m,.dr.open .dr-tags,.dr.open .dr-stuck,.dr.open .pfx-more{display:none}   /* open: the card says when (Yoav, day 2: the date sat on the title) */
 .dr-mark{font-size:11px;font-weight:600;color:var(--c,var(--accent));border:1px solid color-mix(in oklab,var(--c,var(--accent)) 45%,transparent);border-radius:5px;padding:0 5px;margin-inline-end:7px;vertical-align:.1em}
 .dr-m,.dr-tags{flex:none;font-size:12.5px;color:var(--muted);white-space:nowrap}
 .dr-m.over{color:#b3261e}
@@ -1519,6 +1527,8 @@ body.desk2 .inboxview{max-width:var(--dk-w);margin:0}
 .dk-pmeta{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;font-size:13px;margin:4px 0 10px}
 .dk-pd{border:0;background:none;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;padding:0;border-bottom:1px dotted var(--line)}
 .dk-pd.over{color:#b3261e}
+.ks-wrap{display:flex;flex-direction:column;gap:4px}
+.ks-hint{margin:0 4px;font-size:12.5px;color:var(--muted)}
 .dk-ksel{font:inherit;font-size:13px;color:var(--ink);border:0;border-bottom:1px dotted var(--line);background:none;padding:0 0 0 2px;cursor:pointer;border-radius:0}
 .dk-ksel:hover,.dk-ksel:focus-visible{border-bottom-color:var(--accent);outline:none}
 .dk-list{display:flex;flex-direction:column;gap:1px}
@@ -1632,6 +1642,10 @@ body.desk2 .nf-btn{display:none}
 .dp-none svg{color:var(--muted)}
 .dp-l{flex:1}
 .dp-hint{color:var(--muted);font-size:12.5px}
+.dp-scope{display:flex;flex-direction:column;gap:2px;padding-top:4px}
+.dp-scope .dp-q{flex-direction:column;align-items:flex-start;gap:1px}
+.dp-scope-h{margin:0 6px 4px;font-size:13.5px;color:var(--muted)}
+.dp-scope .quiet-link{align-self:flex-start;margin:4px 6px 0}
 .dp-mh{display:flex;align-items:center;justify-content:space-between;margin:0 2px 4px}
 .dp-month{font-weight:600;font-size:14px}
 .dp-nav{border:0;background:none;font:inherit;font-size:20px;line-height:1;color:var(--ink);width:30px;height:28px;border-radius:8px;cursor:pointer}
@@ -3281,6 +3295,24 @@ function openPick(mode){
   list.prepend(extra); box.append(head,sfF,list); pickDlg.replaceChildren(box);
   showDlg(pickDlg, false);
 }
+/* what to offer when "עכשיו" is empty: after "עשיתי" – the next one of the same project; otherwise the best suggestion, else the first next action */
+let nowLastPid=null;
+function nowProposal(){
+  const f=focusNow(), taken=new Set(f.later), okA=a=>a && !a.idea && !a.ref && !a.agenda && !a.milestone && focusOk(a.id) && !isFollow(a);
+  const rows=(lastRows||[]).filter(r=>!taken.has(r.a.id) && okA({...r.a, id:r.a.id}));
+  if (nowLastPid){ const r=rows.find(x=>x.pid===nowLastPid); if (r) return {...r.a, id:r.a.id}; }
+  const s=suggestions().find(x=>rows.includes(x.r)); if (s) return {...s.r.a, id:s.r.a.id};
+  return rows[0] ? {...rows[0].a, id:rows[0].a.id} : null;
+}
+const doneToday = () => { const t=todayStr(); for (const a of actions.values()) if (a.done && a.doneAt && isoDay(new Date(a.doneAt))===t) return true; return false; };
+/* one empty state everywhere (the brother-in-law's review): an icon, a title, one short line */
+function emptyState(ico, title, line){
+  const w=document.createElement("div"); w.className="empty-st";
+  const i=document.createElement("span"); i.className="es-ic"; i.append(svgIcon(ico)); w.append(i);
+  const h=document.createElement("p"); h.className="es-t"; h.textContent=title; w.append(h);
+  if (line){ const p=document.createElement("p"); p.className="es-s"; p.textContent=line; w.append(p); }
+  return w;
+}
 function renderNow(view, areas, rows){
   view.className="nowview"; view.removeAttribute("style");
   const f=focusNow(); f.calAt=focus.calAt||0;
@@ -3293,8 +3325,22 @@ function renderNow(view, areas, rows){
   const aid = f.main, a = aid ? itemOf(aid) : null, mom = !!aid && isMoment(aid);
   if (!a){
     card.classList.add("empty");
-    const b=document.createElement("button"); b.type="button"; b.className="now-pick"; b.textContent = "בחרו פעולה";
-    b.addEventListener("click", ()=>openPick("main")); card.append(b);
+    const sg = focus.idle ? null : nowProposal();
+    if (sg){   // not an empty screen (Yoav, day 2): the next one is offered, one tap to take it or to choose another
+      const pl=placeOf(sg); card.classList.add("offer"); card.style.setProperty("--c", `var(--${pl.area?.hue||"a8"})`);
+      const cap=document.createElement("p"); cap.className="now-offer-cap"; cap.textContent="הבאה בתור";
+      const t=pfxFill(document.createElement("p"), pl.name, sg.text, ()=>openProject(pl.pid)); t.className="now-title now-offer-t";
+      const acts=document.createElement("div"); acts.className="now-acts";
+      const go=document.createElement("button"); go.type="button"; go.className="btn now-done"; go.textContent="לעשות את זה";
+      go.addEventListener("click", ()=>{ const cur=focusNow(); saveFocus({main:sg.id, later:cur.later.filter(x=>x!==sg.id)}); });
+      const sw=document.createElement("button"); sw.type="button"; sw.className="ghost now-swap"; sw.textContent="משהו אחר"; sw.addEventListener("click", ()=>openPick("main"));
+      acts.append(go, sw); card.append(cap, t, acts);
+    } else if (!lastRows.length && !focusNow().later.length){   // nothing at all to do: a calm empty state, not a button to nowhere
+      card.append(emptyState(doneToday() ? "check" : "focus", doneToday() ? "סיימת הכל להיום" : "עדיין אין פעולות", doneToday() ? "מה שנשאר מופיע כשיגיע הזמן שלו." : "מה שכותבים בפלוס נכנס לדלי, וממנו – לכאן."));
+    } else {
+      const b=document.createElement("button"); b.type="button"; b.className="now-pick"; b.textContent = "בחרו פעולה";
+      b.addEventListener("click", ()=>openPick("main")); card.append(b);
+    }
   } else {
     const pl = mom ? {} : placeOf(a); card.style.setProperty("--c", `var(--${mom ? "a1" : (pl.area?.hue||"a8")})`);
     if (!mom && isFollow(a)) card.classList.add("follow");
@@ -3334,7 +3380,7 @@ function renderNow(view, areas, rows){
     const acts=document.createElement("div"); acts.className="now-acts";
     const done=document.createElement("button"); done.type="button"; done.className="btn now-done"; done.textContent=!mom && pendIs(aid) ? "✓ בוצע · ביטול" : "עשיתי";
     if (!mom && pendIs(aid)) card.classList.add("pend");
-    done.addEventListener("click", ()=>{ if (mom){ const cur=focusNow(); setUndo({kind:"moment", id:aid, subs:(a.subs||[]).map(q=>({...q}))}); saveMoments(moments.map(m=>m.id===aid ? {...m, subs:(m.subs||[]).map(q=>({...q,d:false}))} : m)).then(()=>saveFocus({main:null, later:cur.later})); } else { const on=pendDoneTap(aid, card, ()=>Actions.complete(aid).then(()=>{ if (rvPark && rvPark.id===aid){ rvPark.ask=true; nowPin=null; render(); } })); done.textContent = on ? "✓ בוצע · ביטול" : "עשיתי"; } });
+    done.addEventListener("click", ()=>{ if (mom){ const cur=focusNow(); setUndo({kind:"moment", id:aid, subs:(a.subs||[]).map(q=>({...q}))}); saveMoments(moments.map(m=>m.id===aid ? {...m, subs:(m.subs||[]).map(q=>({...q,d:false}))} : m)).then(()=>saveFocus({main:null, later:cur.later})); } else { nowLastPid=placeOf(a).pid||null; const on=pendDoneTap(aid, card, ()=>Actions.complete(aid).then(()=>{ if (rvPark && rvPark.id===aid){ rvPark.ask=true; nowPin=null; render(); } })); done.textContent = on ? "✓ בוצע · ביטול" : "עשיתי"; } });
     const sw=document.createElement("button"); sw.type="button"; sw.className="ghost now-swap"; sw.textContent="החלפה"; sw.addEventListener("click", ()=>openPick("main"));
     const rm=document.createElement("button"); rm.type="button"; rm.className="ghost now-swap now-rm"; rm.textContent="הסר"; rm.title="להוריד מהמסך בלי לסמן כבוצע";
     // off the screen, not done and not replaced: it stays in its lists; the screen goes back to "מה עושים עכשיו?"
@@ -3753,7 +3799,7 @@ function openMenu(id, x, rect, start){
       const b=document.createElement("button"); b.type="button"; b.className="pop-item"; b.style.setProperty("--c",`var(--${ar.hue||"a8"})`);
       const dot=document.createElement("span"); dot.className="dot"; const tx=document.createElement("span"); tx.textContent=ar.name;
       b.append(dot,tx); const here=cur && cur.area===ar.id; if(here) b.setAttribute("aria-current","true");
-      b.addEventListener("click", async()=>{ closeMenu(); if(here) return; try{ await store.updateProject(id,{area:ar.id, areaAuto:false, order:null, sub:null}); toast("הועבר אל "+ar.name); }catch(e){report(e)} });
+      b.addEventListener("click", async()=>{ closeMenu(); if(here) return; try{ learnProjMoved(id, ar.id); await store.updateProject(id,{area:ar.id, areaAuto:false, order:null, sub:null}); toast("הועבר אל "+ar.name); }catch(e){report(e)} });
       box.append(b);
     }
     const add=document.createElement("button"); add.type="button"; add.className="pop-item add"; add.textContent="+ תחום חדש";
@@ -4185,8 +4231,10 @@ const nextOrd = pid => { const l=actionsOf(pid); return l.length ? Math.max(...l
 const Actions = {
   async add(pid, text, o={}){
     const id=newActionId(); if (!pid && !o.noSplit) splitMine.add(id);
-    await store.setAction(id, pid ? {projects:[pid], ord:{[pid]:nextOrd(pid)}, inbox:false, text, done:false, createdAt:Date.now()}
+    const ph = pid ? namePlaceholder(pid, text) : null;
+    await store.setAction(id, pid ? {projects:[pid], ord:{[pid]: ph ? ordOf(ph,pid) : nextOrd(pid)}, inbox:false, text, done:false, createdAt:Date.now()}
                                   : {projects:[], ord:{}, inbox:true, text, done:false, createdAt:Date.now()});
+    if (ph) await dropPlaceholder(ph, id);
     return id;
   },
   rename:(id,text)=>text ? store.updateAction(id,{text}) : store.deleteAction(id),
@@ -4195,8 +4243,10 @@ const Actions = {
   setProjects(id, pids){
     const a=actions.get(id); if(!a) return Promise.resolve();
     const cur=actionProjects(a), ord={};
-    for (const pid of pids) ord[pid] = (a.ord && a.ord[pid]!==undefined) ? a.ord[pid] : (cur.includes(pid) ? ordOf(a,pid) : nextOrd(pid));
-    return store.updateAction(id,{projects:pids, ord, inbox:false});
+    const phs=[];
+    for (const pid of pids){ const ph = !cur.includes(pid) ? namePlaceholder(pid, a.text) : null; if (ph) phs.push(ph);
+      ord[pid] = (a.ord && a.ord[pid]!==undefined) ? a.ord[pid] : (cur.includes(pid) ? ordOf(a,pid) : ph ? ordOf(ph,pid) : nextOrd(pid)); }
+    return store.updateAction(id,{projects:pids, ord, inbox:false}).then(()=>Promise.all(phs.map(ph=>dropPlaceholder(ph, id))));
   },
   removeFrom(id, pid){
     const a=actions.get(id); if(!a) return Promise.resolve();
@@ -4205,6 +4255,20 @@ const Actions = {
   },
   setOrders:ch=>Promise.all(ch.map(([id,order,pid])=>{ const a=actions.get(id); return store.updateAction(id,{ord:{...((a&&a.ord)||{}), [pid]:order}}); })),
 };
+/* a project whose only action is its own name ("יום הולדת לנועם בפברואר" → "יום הולדת לנועם בפברואר"): that action only held the place.
+   The first real action takes its place as the next one, and the placeholder goes (Yoav, day 2: he ticked something he had not done to move on) */
+const phNorm = t => String(t||"").replace(/[^\p{L}\p{N}]+/gu," ").trim();
+function namePlaceholder(pid, text){
+  const p=projects.get(pid); if (!p || kindOf(p)!=="project") return null;
+  const op=openActions(pid); if (op.length!==1) return null;
+  const a=op[0]; if (phNorm(a.text)!==phNorm(p.name) || phNorm(text)===phNorm(p.name) || (a.subs && a.subs.length) || a.note || dueOf(a)) return null;
+  return {...a, id:a.id, pid};
+}
+async function dropPlaceholder(ph, nid){
+  const a=actions.get(ph.id); if (!a || a.done) return;
+  await Actions.removeFrom(ph.id, ph.pid);
+  const n=actions.get(nid); if (n && n.nx===false) await store.updateAction(nid, {nx:null});
+}
 let laterOpen=false;
 const suggesting=new Set();
 const addStep = (id,t) => Actions.add(id,t);
@@ -4538,7 +4602,7 @@ function renderDialog(fresh){
       c.addEventListener("click", ev=>openProjDates(id, c.getBoundingClientRect(), ev.clientX)); drow.append(c); }
     if (!pds.length){ const c=document.createElement("button"); c.type="button"; c.className="due add"; c.textContent="+ תאריך יעד";
       c.addEventListener("click", ev=>openProjDates(id, c.getBoundingClientRect(), ev.clientX)); drow.append(c); }
-    const mb=document.createElement("button"); mb.type="button"; mb.className="ms-plus"; mb.title="אבן דרך חדשה"; mb.setAttribute("aria-label","אבן דרך חדשה"); mb.append(svgIcon("flag"), document.createTextNode("+"));
+    const mb=document.createElement("button"); mb.type="button"; mb.className="ms-plus"; mb.title="אבן דרך חדשה"; mb.append(svgIcon("flag"), document.createTextNode("+ אבן דרך"));   // in words, as on the computer (Yoav, day 2: "+ ⚑" was not clear)
     mb.addEventListener("click", e=>openMilestone(id, null, mb.getBoundingClientRect(), e.clientX)); drow.append(mb);
   }
 
@@ -4610,8 +4674,10 @@ function renderDialog(fresh){
   if (parkable) sec.append(parkCtl(dlgPark, ()=>renderDialog()));
   if (parkOn){ const sv=document.createElement("button"); sv.type="button"; sv.className="btn park-save"; sv.textContent="שמירה"; sv.addEventListener("click", ()=>form.requestSubmit()); sec.append(sv); }
 
-  const ks=kindSeg(kindOf(p), k=>{ store.updateProject(id,{kind:k}).catch(report); });
-  ks.classList.add("in-dlg");
+  const ks0=kindSeg(kindOf(p), k=>{ store.updateProject(id,{kind:k}).catch(report); });
+  ks0.classList.add("in-dlg");
+  const ks=document.createElement("div"); ks.className="ks-wrap"; ks.append(ks0);
+  { const h=document.createElement("p"); h.className="ks-hint"; h.textContent=KIND_HINT[kindOf(p)]||""; ks.append(h); }
   const isP=kindOf(p)==="project";
   let ppb=null;
   if (isP && (!rvOn || projRich(id))){ ppb=document.createElement("button"); ppb.type="button"; ppb.className="pp-open"; ppb.textContent = rvOn ? "לעיין בתוכנית ←" : "דף הפרויקט ←"; ppb.addEventListener("click", ()=>openProjectPage(id)); }
@@ -4710,10 +4776,12 @@ async function projectToIdea(pid){
 }
 let dlgPark={pid:null};   // the "parked with someone else" switch under the first step of a project with no next action
 /* ---------- Kind switch (two quiet segments) ---------- */
+/* what each kind means, in one line (Yoav, day 2: "שוטף" was not understood) */
+const KIND_HINT={project:"פרויקט: כמה פעולות עד תוצאה שנגמרת", routine:"שוטף: תחום שמתחזקים כל הזמן, בלי סוף – בעיקר פעולות חוזרות", list:"רשימה: פריטים שאוספים, בלי \"הפעולה הבאה\""};
 function kindSeg(current, onChange){
   const seg=document.createElement("div"); seg.className="seg"; seg.setAttribute("role","radiogroup"); seg.setAttribute("aria-label","סוג");
   for (const k of Object.keys(KINDS)){
-    const b=document.createElement("button"); b.type="button"; b.setAttribute("role","radio"); b.dataset.kind=k; b.textContent=KINDS[k].label; b.setAttribute("aria-checked", String(k===current));
+    const b=document.createElement("button"); b.type="button"; b.setAttribute("role","radio"); b.dataset.kind=k; b.textContent=KINDS[k].label; b.title=KIND_HINT[k]||""; b.setAttribute("aria-checked", String(k===current));
     b.addEventListener("click", ()=>{ if(b.getAttribute("aria-checked")==="true") return; seg.querySelectorAll("button").forEach(z=>z.setAttribute("aria-checked", String(z===b))); onChange(k); });
     seg.append(b);
   }
@@ -5175,11 +5243,17 @@ function buildSheet(){
   const top=document.createElement("div"); top.className="qa-top"; top.append(inp, send);   // as in הלוכד: the bucket beside the line
   const stg=document.createElement("button"); stg.type="button"; stg.className="qa-sort-tg";
   const panel=document.createElement("div"); panel.className="qa-sort";
-  const paintSort=()=>{ stg.setAttribute("aria-expanded",String(S.open)); const tx=document.createElement("span"); tx.textContent="למיין עכשיו"; stg.replaceChildren(svgIcon("chev"), tx);
+  const paintSort=()=>{ const tx=document.createElement("span"); tx.textContent="למיין עכשיו ←"; stg.replaceChildren(tx);
     panel.hidden=!S.open; if (S.open) buildSortPanel(panel, S, ()=>inp.value.trim(), paintSort, {onEvent:()=>{ inp.value=""; resetSort(); sheetNote("נפתח ביומן"); }}); dt.paint();
     const tiles = S.open && S.kind!=="event" && sortComplete(S); if (send.dataset.t!==String(tiles)){ send.dataset.t=String(tiles); send.innerHTML = tiles ? TILES_SVG : BUCKET_SVG; send.setAttribute("aria-label", tiles ? "שמירה במקום" : "זרוק לדלי"); go.textContent = tiles ? "לשמור" : "לדלי"; } };
   const resetSort=()=>{ Object.assign(S, SORT0(), {open:true}); paintSort(); };
-  stg.addEventListener("click", ()=>{ S.open=!S.open; paintSort(); if (S.open) sortSuggest(S, inp.value, paintSort); });
+  /* one language of sorting (Yoav, day 2): "למיין עכשיו" opens the same sentence card as the bucket, for the item just written; then back to adding */
+  stg.addEventListener("click", async ()=>{
+    const t=inp.value.trim().replace(/\s+/g," "); if (!t){ sheetNote("קודם לכתוב מה זה"); inp.focus(); return; }
+    inp.value="";
+    try{ const nid=await Actions.add(null, t, {noSplit:true}); await draftDates(nid, S.dr); Object.assign(S, SORT0()); closeSheet(); openTriage(nid);
+      triageDlg.addEventListener("close", ()=>setTimeout(()=>{ if (!sheetOpen && !triageDlg.open && !rvOn) openSheet(); }, 200), {once:true}); }
+    catch(err){ report(err); inp.value=t; } });
   inp.addEventListener("change", ()=>{ if (S.open && !S.area) sortSuggest(S, inp.value, paintSort); });
   paintSort();
   const form=document.createElement("form"); form.className="qa-form"; form.autocomplete="off"; inp.dataset.mem="1";
@@ -5221,6 +5295,7 @@ async function draftDates(id, dr, who){
 const sortWho = S => !!S.person || (S.personNew && !!(S.personName||"").trim());
 // "ממתין": a check-again day a week on unless one is chosen; it goes when another kind is picked (a day chosen by hand stays)
 function sortFollowDate(S, nk){
+  if (nk==="follow" && !S.person && !(S.personName||"").trim() && S.whoCand){ const k=people.find(p=>p.name===S.whoCand); if (k) S.person=k.id; else { S.personNew=true; S.personName=S.whoCand; } }
   if (nk==="follow" && !S.dr.due){ S.dr={...S.dr, due:{d:dayPlus(7)}}; S.followAuto=true; }
   else if (nk!=="follow" && S.followAuto){ S.dr={...S.dr, due:null}; S.followAuto=false; }
 }
@@ -5405,6 +5480,13 @@ function attachDup(inp, getCont){   // a quiet line under the field while the te
 }
 function buildSortPanel(panel, S, getText, repaint, opts={}){
   panel.replaceChildren();
+  /* the fields of the panel (a person's name, a new project): a click puts the typing there, a chip that opens one focuses it,
+     and Enter there does not send an item that is not sorted yet (Yoav, day 2: the name went into the main line, and Enter sent it to the bucket bare) */
+  queueMicrotask(()=>{ for (const f of panel.querySelectorAll("input.qs-in")){
+      f.addEventListener("pointerdown", e=>{ e.stopPropagation(); setTimeout(()=>{ if (document.activeElement!==f) f.focus(); }, 0); });
+      f.addEventListener("keydown", e=>{ if (e.key==="Enter" && !e.isComposing && !sortComplete(S)){ e.preventDefault(); e.stopPropagation(); } });
+    }
+    const want=S.focusIn && panel.querySelector('input.qs-in[data-fin="'+S.focusIn+'"]'); S.focusIn=null; if (want) want.focus(); });
   const line=(label, chips)=>{ const w=document.createElement("div"); w.className="qs-line"; const c=document.createElement("p"); c.className="qs-cap"; c.textContent=label; const r=document.createElement("div"); r.className="qs-chips"; r.append(...chips); w.append(c,r); panel.append(w); };
   const chipB=(label, on, fn, hue, spark)=>{ const b=document.createElement("button"); b.type="button"; b.className="qs-chip"+(hue?" hued":""); b.setAttribute("aria-pressed",String(!!on)); if (hue) b.style.setProperty("--c",`var(--${hue})`);
     if (spark) b.append(sparkMark());
@@ -5424,24 +5506,24 @@ function buildSortPanel(panel, S, getText, repaint, opts={}){
     const chips=[];
     if (general) chips.push(chipB(general, S.dest===ak, ()=>set({dest:ak, newOn:false})));
     for (const p of list) chips.push(chipB(p.name, S.dest===p.id, ()=>set({dest:S.dest===p.id?null:p.id, newOn:false})));
-    chips.push(chipB(k==="item"?"+ רשימה חדשה":"+ פרויקט חדש", S.newOn, ()=>set({newOn:!S.newOn, dest:null, ...(k==="follow"?{}:{person:null})})));
+    chips.push(chipB(k==="item"?"+ רשימה חדשה":"+ פרויקט חדש", S.newOn, ()=>set({newOn:!S.newOn, dest:null, focusIn:"new", ...(k==="follow"?{}:{person:null})})));
     line("לאן", chips);
-    if (S.newOn){ const ni=document.createElement("input"); ni.className="qs-in"; ni.maxLength=80; ni.placeholder=k==="item"?"שם הרשימה":"שם הפרויקט"; ni.value=S.newName; ni.autocomplete="off";
+    if (S.newOn){ const ni=document.createElement("input"); ni.className="qs-in"; ni.maxLength=80; ni.placeholder=k==="item"?"שם הרשימה":"שם הפרויקט"; ni.value=S.newName; ni.autocomplete="off"; ni.dataset.fin="new";
       const dw=document.createElement("div");
       const chk=()=>{ const d=findDup(ni.value, null); dw.replaceChildren(...(d?[dupLine(d)]:[])); };
       ni.addEventListener("input", ()=>{ S.newName=ni.value; repaint.light?.(); chk(); }); panel.append(ni, dw); chk(); }
   }
   if (k==="action"){   // or to a person's agenda: something to raise with them (not a next action)
     const pc=people.map(pp=>chipB(pp.name, S.person===pp.id, ()=>set({person:S.person===pp.id?null:pp.id, dest:null, newOn:false, personNew:false})));
-    pc.push(chipB("+ אדם", !!S.personNew, ()=>set({personNew:!S.personNew, person:null, dest:null, newOn:false})));
+    pc.push(chipB("+ אדם", !!S.personNew, ()=>set({personNew:!S.personNew, person:null, dest:null, newOn:false, focusIn:"who"})));
     line("לדבר עם", pc);
-    if (S.personNew){ const pi=document.createElement("input"); pi.className="qs-in"; pi.maxLength=40; pi.placeholder="שם"; pi.value=S.personName||""; pi.autocomplete="off"; pi.addEventListener("input", ()=>{ S.personName=pi.value; repaint.light?.(); }); panel.append(pi); }
+    if (S.personNew){ const pi=document.createElement("input"); pi.className="qs-in"; pi.maxLength=40; pi.placeholder="שם"; pi.value=S.personName||""; pi.autocomplete="off"; pi.dataset.fin="who"; pi.addEventListener("input", ()=>{ S.personName=pi.value; repaint.light?.(); }); panel.append(pi); }
   }
   if (k==="follow"){   // parked with whom: the same people as "לדבר עם"
     const pc=people.map(pp=>chipB(pp.name, S.person===pp.id, ()=>set({person:S.person===pp.id?null:pp.id, personNew:false})));
-    pc.push(chipB("+ אדם", !!S.personNew, ()=>set({personNew:!S.personNew, person:null})));
+    pc.push(chipB("+ אדם", !!S.personNew, ()=>set({personNew:!S.personNew, person:null, focusIn:"who"})));
     line("אצל מי", pc);
-    if (S.personNew){ const pi=document.createElement("input"); pi.className="qs-in"; pi.maxLength=40; pi.placeholder="שם"; pi.value=S.personName||""; pi.autocomplete="off"; pi.addEventListener("input", ()=>{ S.personName=pi.value; repaint.light?.(); }); panel.append(pi); }
+    if (S.personNew){ const pi=document.createElement("input"); pi.className="qs-in"; pi.maxLength=40; pi.placeholder="שם"; pi.value=S.personName||""; pi.autocomplete="off"; pi.dataset.fin="who"; pi.addEventListener("input", ()=>{ S.personName=pi.value; repaint.light?.(); }); panel.append(pi); }
   }
   if (k==="project"){
     const fi=document.createElement("input"); fi.className="qs-in"; fi.maxLength=140; fi.value=S.first; fi.autocomplete="off"; fi.dataset.mem="1";
@@ -5949,6 +6031,10 @@ function sgGuess(text){
   if (kind) g.keys.push("kind");
   g.kind = kind || "action";
   if (who && (kind==="follow" || kind==="agenda")){ if (known) g.person=known.id; else if (!g.person) g.personName=who; g.keys.push("who"); }
+  // a person the text names, even when it is not a follow-up yet: kept aside, offered if "ממתין" is chosen by hand (Yoav, day 2: "רונית צריכה לאשר…")
+  if (!g.person && !g.personName){ if (known) g.whoCand=known.name;
+    else { const m=/^\s*(\S{2,})\s+(?:צריך|צריכה|צריכים|אמור|אמורה|אמורים|חייב|חייבת|תחזיר|יחזיר|תשלח|ישלח|תאשר|יאשר|תענה|יענה|תבדוק|יבדוק)(?=\s|$)/.exec(t) || /(?:^|\s)(?:אצל|של)\s+(\S{2,})/.exec(t);
+      const w=m && m[1]; if (w && !SG_STOP.has(w) && !/^\d/.test(w) && !/^(?:אני|אתה|את|הוא|היא|הם|הן|מישהו|מישהי|מי|זה|זאת|הבית|העבודה)$/.test(w) && !/^ל/.test(w)) g.whoCand=w; } }
   // where to: an existing project with words in common (not for an agenda item, which lives with the person)
   if (g.kind!=="agenda" && g.kind!=="done" && !g.dest){ const ld=learnLead(L.d, d=>sgDestOk(d, g.kind)); if (ld){ g.dest=ld; g.area=isAreaKey(ld) ? ld.slice(5) : (projects.get(ld)?.area||null); g.keys.push("dest"); } }
   if (g.kind!=="agenda" && g.kind!=="done" && !g.dest){
@@ -5978,7 +6064,7 @@ function sgApply(S, g){
   const agenda=g.kind==="agenda";
   S.kind = agenda ? "action" : g.kind;
   S.dest = g.dest; S.area = g.area; S.newOn=false; S.newName="";
-  S.person = g.person; S.personNew = !g.person && !!g.personName; S.personName = g.personName||"";
+  S.person = g.person; S.personNew = !g.person && !!g.personName; S.personName = g.personName||""; S.whoCand = g.whoCand||"";
   if (g.date && (g.recur || !S.dr.recur)){ S.dr={...S.dr, due:{d:g.date.d, ...(g.date.t ? {t:g.date.t} : {})}}; S.followAuto=false; }
   if (g.recur) S.dr={...S.dr, recur:g.recur};
   S.clean=g.clean||""; S.cleanFrom=g.cleanFrom||"";
@@ -6098,6 +6184,15 @@ function learnWords(text, keys, strong){
       if (!learnMap.has(w)) learnMap.set(w,new Map()); const mm=learnMap.get(w); mm.set(k,(mm.get(k)||0)+base*m); } }
   learnSave();
 }
+/* a move by hand corrects what was learned (Yoav, day 2: "חיסון" sorted into work stayed learned after he moved it): the new place up, the old one down */
+const placeArea = x => !x ? null : isAreaKey(x) ? x.slice(5) : (projects.get(x)?.area||null);
+function learnMoved(aid, to){ try{
+  const a=actions.get(aid); if (!a || !to || a.inbox) return; const from=actionProjects(a)[0]; if (!from || from===to) return;
+  const k={["d:"+to]:2}, ta=placeArea(to), fa=placeArea(from); if (ta) k["a:"+ta]=2;
+  k["d:"+from]=-1.5; if (fa && fa!==ta) k["a:"+fa]=-1.5;
+  learnWords(a.text, k);
+}catch(e){ console.warn(e); } }
+function learnProjMoved(pid, area){ try{ const p=projects.get(pid); if (!p || p.area===area) return; learnWords(p.name, {["a:"+area]:2, ...(p.area ? {["a:"+p.area]:-1.5} : {})}); }catch(e){ console.warn(e); } }
 /* the scores of the learned table for a text: {d:[[key,score],...], a, k, p, t} best first */
 function learnScores(text){
   const out={d:new Map(), a:new Map(), k:new Map(), p:new Map(), t:new Map()};
@@ -6878,7 +6973,7 @@ function renderAssign(box, a){
   filter.addEventListener("input", ()=>{ drawList(); paint(); });
   confirm.addEventListener("click", async()=>{
     if(!tri.sel.size) return; const ids=[...tri.sel]; const names=ids.map(containerName).filter(Boolean).join(", ");
-    confirm.disabled=true; try{ const aid=tri.id, back=tri.back; await Actions.setProjects(aid,ids.slice(0,1)); toast(`שויכה אל ${names}`); triClose(); if (back) openActionDetail(aid); }catch(e){ report(e); confirm.disabled=false; } });
+    confirm.disabled=true; try{ const aid=tri.id, back=tri.back; learnMoved(aid, ids[0]); await Actions.setProjects(aid,ids.slice(0,1)); toast(`שויכה אל ${names}`); triClose(); if (back) openActionDetail(aid); }catch(e){ report(e); confirm.disabled=false; } });
   if (cands.length>6) wrap.append(filter); wrap.append(list);
   // "+ new project": a name in place, then the action goes there at once, with anything else marked
   const nb=document.createElement("button"); nb.type="button"; nb.className="tri-new"; nb.textContent="+ פרויקט חדש";
@@ -6908,8 +7003,18 @@ Actions.setDue = (id, o) => {
   const a=actions.get(id); if (!a) return Promise.resolve();
   const r=recurObj(o.recur), due=o.due && DAY_RE.test(o.due.d) ? {d:o.due.d, ...(o.due.t?{t:o.due.t}:{})} : (r ? {d:recurFirst(r)} : null);
   const e=dueOf(a), moved=!due || !e || due.d!==e.d || (due.t||"")!==(e.t||"");
-  return store.updateAction(id, {due, recur:r||null, show: due && (o.show==="date" || o.show==="always") ? o.show : null, ...(moved ? {event:null} : {})});
+  return store.updateAction(id, {due, recur:r||null, show: due && (o.show==="date" || o.show==="always") ? o.show : null, ...(moved ? {event:null} : {}), ...("slot" in o ? {slot:o.slot} : {})});
 };
+/* "הפעם והבאות": the rule moves with the date – the weekday that was moved becomes the new one ("כל רביעי" → "כל חמישי"),
+   the Nth weekday follows the new day; a plain rule counts from the new date anyway (its slot is cleared) */
+function recurShift(r, from, to){
+  r=recurObj(r); if (!r || !from || !to) return r;
+  const D=x=>new Date(x+"T12:00:00"), f=D(from).getDay(), t=D(to).getDay(), out=JSON.parse(JSON.stringify(r));
+  if (r.u==="w" && Array.isArray(r.wd) && r.wd.length){ if (r.wd.includes(f)) out.wd=[...new Set(r.wd.map(x=>x===f ? t : x))].sort(); }
+  else if (r.u==="m" && r.nth){ const dm=D(to).getDate(), lastWk=dm+7>new Date(D(to).getFullYear(), D(to).getMonth()+1, 0).getDate(); out.dow=t; out.nth = r.nth===-1 && lastWk ? -1 : Math.min(4, Math.ceil(dm/7)); }
+  else if (r.u==="m" && r.last){ const d=D(to); if (d.getDate()!==new Date(d.getFullYear(), d.getMonth()+1, 0).getDate()) delete out.last; }
+  return out;
+}
 /* follow-up: waiting on someone, checked again on a day (a week on unless one is given) */
 Actions.setFollow = (id, who, d) => { const a=actions.get(id)||{}, w=String(who||"").trim().slice(0,60);
   return (w ? ensurePerson(w).catch(()=>{}) : Promise.resolve()).then(()=>store.updateAction(id, {follow:true, waiting:w||null, due: d ? {d} : (dueOf(a) || {d:dayPlus(7)}), show:null, idea:null, ref:null})); };
@@ -6982,12 +7087,27 @@ function openDatePicker(aid, rect, x, draft){
 
   /* saving: close=false keeps the window open (an hour, the switch); the learned words count only what was saved */
   const out = () => ({due: st.d ? {d:st.d, ...(st.t && !dayOnly ? {t:st.t} : {})} : null, recur: dayOnly ? null : st.rc, show: dayOnly ? null : st.show});
+  /* a repeat whose date moved by hand: only this time, or this time and the ones after it (7 Dec 2026, מתיתיה – as in Google Calendar; no "all": nothing backwards) */
+  const rc0 = !draft ? recurObj(a) : null, reg0 = rc0 ? regularDay(a) : null;
+  let scope=null;
+  const askScope = () => !draft && rc0 && rc0.from!=="done" && !scope && st.d && e0 && st.d!==e0.d && st.rc && JSON.stringify(recurObj(st.rc))===JSON.stringify(rc0);
+  const scopeBox = () => {
+    const w=document.createElement("div"); w.className="dp-body dp-scope";
+    const h=document.createElement("p"); h.className="dp-scope-h"; h.textContent="פעולה חוזרת. לשנות ל"+fmtDay(st.d)+":"; w.append(h);
+    const nxt=recurShift(rc0, reg0||e0.d, st.d);
+    w.append(icoBtn("dp-q", null, "רק הפעם", "הבאות נשארות: ↻ "+recurLabel(rc0), undefined, ()=>{ scope="one"; commit(); }),
+      icoBtn("dp-q", null, "הפעם והבאות", "↻ "+recurLabel(nxt), undefined, ()=>{ scope="next"; st.rc=nxt; commit(); }));
+    const no=document.createElement("button"); no.type="button"; no.className="quiet-link"; no.textContent="ביטול"; no.addEventListener("click", ()=>{ st.d=e0.d; paint(); }); w.append(no);
+    body.replaceWith(w); body=w; placeMenu();
+  };
   const commit = (close=true) => {
+    if (close && askScope()){ scopeBox(); return; }
     if (freeSaid && freeRead){ try{ const fin=whenRel(freeSaid, out()); whenLearnPut(freeSaid, fin, JSON.stringify(fin)!==JSON.stringify(freeRead)); }catch(e){ console.warn("whenLearn", e); } freeSaid=""; }
     if (close) closeMenu();
     const o=out();
     if (draft){ draft.onSave(o); return; }
     const rmv = rm && rm.d && rm.t ? rm.d+"T"+rm.t : null;
+    if (scope==="next") o.slot=null;
     Actions.setDue(aid, o).then(()=> rmv!==rm0 ? store.updateAction(aid, {remind: rmv ? {at:rmv} : null, noPP:true}) : null)
       .then(()=>{ if (rmv && rmv!==rm0) toast("תזכורת ב"+remindLabel(rmv)+" (בלוכד)"); }).catch(report);
   };
@@ -9596,7 +9716,7 @@ function dkWherePicker(a){
     const rows=cands.filter(x=>!qv || normTxt(x.name+" "+(x.areaName||"")).includes(qv)).slice(0,9);
     for (const x of rows){ const b=dkEl("button","dr-prow"+(cur.has(x.id)?" on":"")); b.style.setProperty("--c",`var(--${x.hue})`); b.append(dkEl("span","dot"), dkEl("span","",x.group==="a" ? x.name+" · כללי" : x.name));
       if (x.areaName) b.append(dkEl("span","dr-psub",x.areaName));
-      b.addEventListener("click", async()=>{ try{ await Actions.setProjects(id,[x.id]); toast("עבר אל "+x.name); }catch(e){ report(e); } dkPick=null; render(); }); list.append(b); }
+      b.addEventListener("click", async()=>{ try{ learnMoved(id, x.id); await Actions.setProjects(id,[x.id]); toast("עבר אל "+x.name); }catch(e){ report(e); } dkPick=null; render(); }); list.append(b); }
     if (!rows.length) list.append(dkEl("p","dr-pnone","לא נמצא"));
   };
   inp.addEventListener("input", draw);
@@ -10074,6 +10194,7 @@ function dkWhereList(onPick, cur){
 }
 function dkMoveTo(ids, target, name){
   ids=ids.filter(i=>actions.get(i)); if (!ids.length) return;
+  for (const i of ids) learnMoved(i, target);
   Promise.all(ids.map(i=>Actions.setProjects(i,[target]))).then(()=>toast((ids.length===1 ? "עבר" : ids.length+" עברו")+" אל "+name)).catch(report);
 }
 function dkMovePop(ids, rect, x){
