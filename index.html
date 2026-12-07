@@ -41,6 +41,7 @@
 .qa-chip[hidden]{display:none}
 </style></head><body>
 <title>עשיתי</title>
+<meta name="claude:search" content="A personal Getting Things Done app in Hebrew: capture into a bucket, sort items into projects, lists and next actions, track waiting items and run a weekly review. Works as a task manager and to-do list with areas of life, a daily now view, shopping lists and calendar beside it.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Assistant:wght@400;500;600;700&display=swap">
@@ -4227,7 +4228,8 @@ async function bkRestore(e){
   }
   return before;
 }
-function bkDownload(txt, d){ try{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([txt],{type:"application/json"})); a.download="asiti-backup-"+d+".json"; document.body.append(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000); return true; }catch(e){ console.warn(e); return false; } }
+/* a copy to take elsewhere: the artifact's frame refuses downloads, so the text goes to the clipboard (paste it into a file or a note) */
+async function bkCopy(txt){ try{ await navigator.clipboard.writeText(txt); return true; }catch(e){ console.warn(e); return false; } }
 const bkWhen = x => { const t=new Date(x.at); return (x.d===todayStr() ? "היום" : fmtDue(x.d,null))+" "+pad2(t.getHours())+":"+pad2(t.getMinutes()); };
 function openBackups(anchor){
   const b=anchor || document.getElementById("qrBtn"), br=b.getBoundingClientRect(), el=openPop("pop", br.left+br.width/2, br), box=document.createElement("div"); box.className="pop-confirm bk-pop";
@@ -4241,8 +4243,8 @@ function openBackups(anchor){
       go.addEventListener("click", async()=>{ if (sure!==x.id){ sure=x.id; paint(); return; } go.disabled=true; go.textContent="משחזר…";
         try{ const bf=await bkRestore(x); closeMenu(); toast("שוחזר המצב של "+bkWhen(x)+". המצב שהיה לפני כן נשמר כגיבוי ("+bkWhen(bf)+")."); }
         catch(e){ console.warn(e); go.disabled=false; sure=null; paint(); toast("השחזור לא הצליח. שום דבר לא נמחק לפני שנשמר גיבוי."); } });
-      const dl=document.createElement("button"); dl.type="button"; dl.className="quiet-link"; dl.textContent="קובץ";
-      dl.addEventListener("click", async()=>{ try{ bkDownload(JSON.stringify(await bkRead(x)), x.d); }catch(e){ toast("לא הצלחתי לקרוא את הגיבוי הזה."); } });
+      const dl=document.createElement("button"); dl.type="button"; dl.className="quiet-link"; dl.textContent="להעתיק";
+      dl.addEventListener("click", async()=>{ let ok=false; try{ ok=await bkCopy(JSON.stringify(await bkRead(x))); }catch(e){} toast(ok ? "הגיבוי הועתק. אפשר להדביק אותו בקובץ או בפתק." : "לא הצלחתי להעתיק את הגיבוי הזה."); });
       r.append(go, dl); box.append(r); }
     const now=document.createElement("button"); now.type="button"; now.className="ghost"; now.textContent="לגבות עכשיו";
     now.addEventListener("click", async()=>{ now.disabled=true; const e=await bkTake("manual"); toast(e ? "נשמר גיבוי ("+bkWhen(e)+")" : "הגיבוי לא הצליח. נסו שוב בעוד רגע."); paint(); });
