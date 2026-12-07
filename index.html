@@ -1574,6 +1574,7 @@ body.desk2 .listsview{max-width:var(--dk-w);margin:0}
 .pop-list-pick .pop-item{display:flex;align-items:center;gap:8px}
 .dk-crumb svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .lw-links{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:0;font-size:13.5px;color:var(--muted)}
+.sync-seg{display:flex;gap:6px;margin:4px 0 6px}
 .lw-links svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .ks-hint{margin:0 4px;font-size:12.5px;color:var(--muted)}
 .dk-ksel{font:inherit;font-size:13px;color:var(--ink);border:0;border-bottom:1px dotted var(--line);background:none;padding:0 0 0 2px;cursor:pointer;border-radius:0}
@@ -4473,6 +4474,119 @@ function listLinksLine(lid){
   la.forEach((a,i)=>{ if (i) p.append(", "); const b=document.createElement("button"); b.type="button"; b.className="cfg-link"; b.textContent=a.text; b.addEventListener("click", ()=>a.proj ? openProject(a.id) : openActionDetail(a.id)); p.append(b); });
   return [p];
 }
+/* a list synced with a Todoist project or a Google Doc (7 Dec 2026, Matityahu: "אפשרות לסנכרן רשימה עם פרויקט טודואיסט או מסמך דרייב").
+   p.sync = {kind:"todoist"|"doc", id, name, at, last?}. Both ways: what is added on one side is added on the other; what is done on one side is done
+   (Todoist: completed; the doc: its line is deleted). The doc is matched by text; "last" = the doc's lines after the previous sync, so a line
+   that was there and is gone means "done", and a line that is new means "add". Only in the artifact (the connectors). */
+const syncBusy=new Set(), syncTry=new Map();
+const syncErr = (e, who) => { const c=e&&e.code;
+  if (c==="server_not_connected"||c==="selection_required") return who+" לא מחובר. חברו אותו בהגדרות המחברים ב־claude.ai.";
+  if (c==="needs_reauth") return "החיבור ל־"+who+" פג. חברו אותו מחדש.";
+  if (c==="approval_required"||c==="not_in_manifest"||c==="consent_required") return "צריך לאשר לדף גישה ל־"+who+". לחצו שוב ואשרו.";
+  return "הסנכרון נכשל. נסו שוב עוד רגע."; };
+const syncParse = pl => { if (typeof pl==="string"){ try{ return JSON.parse(pl); }catch(e){ return null; } } return pl; };
+const listDoneIn = lid => allActions().filter(a=>a.done && actionProjects(a).includes(lid));
+const syncText = s => String(s||"").replace(/^[\s\-–•*·▪◦☐☑✓✔]+|^\[[ xX]?\]\s*/g,"").replace(/\s+/g," ").trim().slice(0,140);
+async function syncTodoist(lid, s){
+  const tasks=[]; let cursor;
+  for (let i=0;i<5;i++){ const r=syncParse((await mcpNs.callTool("Todoist","find-tasks",{projectId:s.id, limit:100, ...(cursor?{cursor}:{})},{cache:false})).payload);
+    tasks.push(...(Array.isArray(r&&r.tasks)?r.tasks:[])); if (r&&r.hasMore&&r.nextCursor) cursor=r.nextCursor; else break; }
+  const T=new Map(tasks.filter(t=>t&&t.id&&!t.parentId).map(t=>[String(t.id), t]));
+  const known=new Set([...actions.values()].map(a=>a.todoistId).filter(Boolean));
+  const open=openActions(lid), stamp=Date.now();
+  for (const a of open) if (a.todoistId && !T.has(a.todoistId)) await store.updateAction(a.id, {done:true, doneAt:stamp});          // done (or deleted) in Todoist
+  const toClose=listDoneIn(lid).filter(a=>a.todoistId && T.has(a.todoistId)).map(a=>a.todoistId);                                   // done here
+  for (let i=0;i<toClose.length;i+=50) await mcpNs.callTool("Todoist","complete-tasks",{ids:toClose.slice(i,i+50)},{cache:false});
+  for (const [tid,t] of T){ if (known.has(tid) || toClose.includes(tid)) continue; const text=syncText(t.content); if (!text) continue;   // new in Todoist
+    const nid=await Actions.add(lid, text); await store.updateAction(nid, {todoistId:tid}); }
+  const fresh=open.filter(a=>!a.todoistId && !a.done);                                                                                 // new here
+  for (let i=0;i<fresh.length;i+=100){ const part=fresh.slice(i,i+100);
+    const r=syncParse((await mcpNs.callTool("Todoist","add-tasks",{tasks:part.map(a=>({content:a.text, projectId:s.id}))},{cache:false})).payload);
+    const made=(Array.isArray(r&&r.tasks)?r.tasks:Array.isArray(r)?r:[]).filter(t=>t&&t.id);
+    for (const a of part){ const k=made.findIndex(t=>syncText(t.content)===syncText(a.text)); if (k<0) continue; await store.updateAction(a.id, {todoistId:String(made[k].id)}); made.splice(k,1); } }
+  return {};
+}
+/* the doc's lines: one per paragraph, with where it is (to delete it); headings and empty lines are not items */
+function docLines(doc){
+  const out=[], body=doc && (doc.body || (doc.document && doc.document.body) || (doc.tabs && doc.tabs[0] && doc.tabs[0].documentTab && doc.tabs[0].documentTab.body));
+  for (const el of (body && body.content) || []){ const p=el.paragraph; if (!p) continue;
+    const st=p.paragraphStyle && p.paragraphStyle.namedStyleType; if (st && st!=="NORMAL_TEXT") continue;
+    const text=syncText((p.elements||[]).map(e=>e.textRun ? e.textRun.content : "").join("")); if (!text) continue;
+    out.push({text, n:normTxt(text), s:el.startIndex, e:el.endIndex}); }
+  return {lines:out, end: body && body.content && body.content.length ? body.content[body.content.length-1].endIndex : 1};
+}
+async function syncDoc(lid, s){
+  const doc=syncParse((await mcpNs.callTool("Google Docs","read_doc",{documentId:s.id},{cache:false})).payload);
+  const {lines, end}=docLines(doc && (doc.document || doc)); const last=new Set(s.last||[]), stamp=Date.now();
+  const open=openActions(lid), openN=new Map(open.map(a=>[normTxt(a.text), a])), docN=new Set(lines.map(l=>l.n));
+  const del=[], add=[];
+  for (const l of lines){ if (openN.has(l.n)) continue;
+    if (last.has(l.n)) del.push(l);                                    // was synced, done or removed here: off the doc
+    else { await Actions.add(lid, l.text); openN.set(l.n, true); } }    // new in the doc
+  for (const [n,a] of openN){ if (a===true || docN.has(n)) continue;
+    if (last.has(n)) await store.updateAction(a.id, {done:true, doneAt:stamp});   // erased from the doc: done
+    else add.push(a.text); }                                            // new here
+  const reqs=del.sort((x,y)=>y.s-x.s).map(l=>({deleteContentRange:{range: l.e>=end && l.s>1 ? {startIndex:l.s-1, endIndex:l.e-1} : {startIndex:l.s, endIndex:l.e}}}));   // the body's last newline cannot go
+  if (add.length) reqs.push({insertText:{endOfSegmentLocation:{}, text:"\n"+add.join("\n")}});
+  if (reqs.length) await mcpNs.callTool("Google Docs","update_doc",{documentId:s.id, requests:reqs},{cache:false});
+  const now=new Set([...docN].filter(n=>!del.some(l=>l.n===n))); add.forEach(t=>now.add(normTxt(t)));
+  return {last:[...now].slice(0,1000)};
+}
+async function listSync(lid, opts={}){
+  const p=projects.get(lid), s=p && p.sync; if (!s || !mcpNs || syncBusy.has(lid)) return;
+  if (opts.auto && Date.now()-Math.max(s.at||0, syncTry.get(lid)||0) < 120000) return;
+  syncTry.set(lid, Date.now());
+  syncBusy.add(lid); syncNote.delete(lid); rerenderList();
+  try{ const extra = s.kind==="doc" ? await syncDoc(lid, s) : await syncTodoist(lid, s);
+    await store.updateProject(lid, {sync:{...(projects.get(lid)?.sync||s), ...extra, at:Date.now()}}); }
+  catch(e){ console.warn(e); syncNote.set(lid, syncErr(e, s.kind==="doc" ? "Google Docs" : "Todoist")); }
+  finally{ syncBusy.delete(lid); rerenderList(); }
+}
+const syncNote=new Map();
+function rerenderList(){ try{ render(); if (openId) renderDialog(); }catch(e){ console.warn(e); } }
+/* picking what to sync with: a Todoist project or a Google Doc, searched by name */
+function syncPick(lid, rect, x){
+  const el=openPop("pop", x, rect), box=document.createElement("div"); box.className="pop-confirm drv-box";
+  const h=document.createElement("p"); h.className="pop-h"; h.textContent="סנכרון הרשימה עם…";
+  const seg=document.createElement("div"); seg.className="sync-seg"; let kind="todoist", tm=0, seq=0;
+  const inp=document.createElement("input"); inp.type="search"; inp.autocomplete="off"; inp.setAttribute("aria-label","חיפוש");
+  const note=document.createElement("p"); note.className="dt-note"; const list=document.createElement("div"); list.className="drv-list";
+  for (const [k,t] of [["todoist","פרויקט ב־Todoist"],["doc","מסמך בדרייב"]]){ const b=document.createElement("button"); b.type="button"; b.className="chip"; b.setAttribute("aria-pressed", String(k===kind)); b.textContent=t; b.dataset.k=k;
+    b.addEventListener("click", ()=>{ kind=k; seg.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed", String(x.dataset.k===k))); run(); }); seg.append(b); }
+  box.append(h, seg, inp, note, list); el.replaceChildren(box); placeMenu(); setTimeout(()=>inp.focus(), 30);
+  const pick=async(id, name)=>{ closeMenu(); try{ await store.updateProject(lid, {sync:{kind, id, name, at:0}}); await listSync(lid); toast("הרשימה מסונכרנת עם "+name); }catch(e){ report(e); } };
+  const run=async()=>{ const my=++seq, q=inp.value.trim().replace(/['\\]/g," ").trim(); inp.placeholder = kind==="doc" ? "שם המסמך…" : "שם הפרויקט…";
+    note.textContent="מחפש…"; list.replaceChildren();
+    try{ let items;
+      if (kind==="doc"){ const r=await mcpNs.callTool("Google Drive","search_files",{query:(q?"title contains '"+q+"' and ":"")+"mimeType = 'application/vnd.google-apps.document' and trashed = false", ...(q?{}:{orderBy:"viewedByMeTime desc"}), pageSize:10, excludeContentSnippets:true},{cache:false});
+        items=driveFiles(r.payload).map(f=>({id:(/[?&]id=([^&]+)|\/d\/([^/?#]+)/.exec(f.url)||[]).slice(1).find(Boolean), name:f.name})).filter(f=>f.id); }
+      else { const r=syncParse((await mcpNs.callTool("Todoist","find-projects",{...(q?{searchText:q}:{}), limit:30},{cache:false})).payload);
+        items=(Array.isArray(r&&r.projects)?r.projects:[]).filter(p=>p.id && !p.inboxProject).map(p=>({id:String(p.id), name:p.name})); }
+      if (my!==seq) return; note.textContent = items.length ? "" : "לא נמצא.";
+      for (const it of items.slice(0,12)){ const b=document.createElement("button"); b.type="button"; b.className="drv-row"; b.append(Object.assign(document.createElement("span"),{textContent:it.name}));
+        b.addEventListener("click", ()=>pick(it.id, it.name)); list.append(b); }
+      placeMenu();
+    }catch(e){ if (my!==seq) return; console.warn(e); note.textContent=syncErr(e, kind==="doc" ? "Google Drive" : "Todoist"); } };
+  inp.addEventListener("input", ()=>{ clearTimeout(tm); tm=setTimeout(run, 450); });
+  run();
+}
+/* on the list: "+ סנכרון…", or where it is synced, ↻ and "ביטול" */
+function listSyncRow(lid){
+  const p=projects.get(lid); if (!mcpNs || !p) return [];
+  const w=document.createElement("p"); w.className="lw-links ls-sync";
+  const s=p.sync;
+  if (!s){ const b=document.createElement("button"); b.type="button"; b.className="quiet-link"; b.textContent="+ סנכרון עם Todoist או מסמך בדרייב";
+    b.addEventListener("click", e=>syncPick(lid, b.getBoundingClientRect(), e.clientX)); w.append(b); return [w]; }
+  const busy=syncBusy.has(lid), t=s.at ? new Date(s.at) : null;
+  w.append(document.createTextNode("⇄ "+(s.kind==="doc" ? "מסמך" : "Todoist")+": "+s.name+" · "+(busy ? "מסנכרן…" : t ? "עודכן "+String(t.getHours()).padStart(2,"0")+":"+String(t.getMinutes()).padStart(2,"0") : "")));
+  const r=document.createElement("button"); r.type="button"; r.className="cfg-link"; r.textContent="לסנכרן עכשיו"; r.disabled=busy; r.addEventListener("click", ()=>listSync(lid));
+  const x=document.createElement("button"); x.type="button"; x.className="quiet-link"; x.textContent="ביטול";
+  x.addEventListener("click", ()=>store.updateProject(lid, {sync:null}).catch(report));
+  w.append(" ", r, " ", x);
+  const out=[w]; if (syncNote.has(lid)){ const n=document.createElement("p"); n.className="dt-note"; n.textContent=syncNote.get(lid); out.push(n); }
+  if (!busy) setTimeout(()=>listSync(lid, {auto:true}), 0);   // opening the list brings it up to date (at most every 2 minutes)
+  return out;
+}
 /* choosing a list (or a new one) */
 function listPick(rect, x, onPick){
   const el=openPop("pop pop-list-pick", x, rect);
@@ -4862,7 +4976,7 @@ function renderDialog(fresh){
   const isP=kindOf(p)==="project";
   let ppb=null;
   if (isP && (!rvOn || projRich(id))){ ppb=document.createElement("button"); ppb.type="button"; ppb.className="pp-open"; ppb.textContent = rvOn ? "לעיין בתוכנית ←" : "דף הפרויקט ←"; ppb.addEventListener("click", ()=>openProjectPage(id)); }
-  box.append(...(KINDS[kindOf(p)].asList ? [title, ks, ...listLinksLine(id), listSection(id)] : [title, ks, orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), sec]), ...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id));
+  box.append(...(KINDS[kindOf(p)].asList ? [title, ks, ...listLinksLine(id), ...listSyncRow(id), listSection(id)] : [title, ks, orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), sec]), ...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id));
   swapKeepingScroll(dlg, ".proj-dlg", clip ? [box, x, clip] : [box, x], !!fresh);
   autosizeDlg();
   if (keep){ const el=document.getElementById(keep.id); if(el){ if(keep.id.startsWith("step-")) el.readOnly=false; el.focus(); try{ el.setSelectionRange(keep.s,keep.e);}catch(_){} } }
@@ -10000,7 +10114,7 @@ function renderDeskProject(view, pid){
   }
   if (!KINDS[k].asList) meta.append(listLinkRow(pid, true));
   if (!KINDS[k].asList){ const mv=dkEl("button","quiet-link","העברה לתחום…"); mv.addEventListener("click", e=>openMenu(pid, e.clientX, mv.getBoundingClientRect(), "move")); meta.append(mv); }   // Yoav, 7 Dec 2026
-  frag.append(meta, ...(KINDS[k].asList ? listLinksLine(pid) : []));
+  frag.append(meta, ...(KINDS[k].asList ? [...listLinksLine(pid), ...listSyncRow(pid)] : []));
   frag.append(dkAddLine("dkpAdd", KINDS[k].asList ? "+ פריט חדש" : "+ פעולה חדשה", t=>addStep(pid,t)));
   const nx=new Set(KINDS[k].byDay || KINDS[k].asList ? [] : nextActions(pid).map(a=>a.id));
   const all=[...shownActions(pid), ...(k==="project" ? msAllOf(pid) : [])].sort((x,y)=>{ const nxx=nx.has(x.id), nxy=nx.has(y.id); if (nxx!==nxy) return nxx ? -1 : 1; return ordOf(x,pid)-ordOf(y,pid); });
