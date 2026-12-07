@@ -5676,11 +5676,24 @@ function whenRecur(s){
     if (wd.size) return {n:1, u:"w", wd:[...wd].sort(), ...from}; }
   return null;
 }
+/* the rest of "מופיע במערכת …": the day itself, so long before, a day of the week before it (resolved against the date: out.hideDow), or a date */
+function whenAppear(s, out){
+  const t=String(s||"").trim().replace(/^(?:החל\s+)?(?:מ|ב)(?=(?:יום|יומיים|שבוע|שבועיים|חודש|\d|ה|ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת))/,""); let m;
+  if (!t || /^(?:עכשיו|מיד|כבר|תמיד|כל\s+הזמן|מעכשיו)/.test(t)){ out.hide=null; out.hideNow=true; return; }
+  if (/^(?:יום\s+)?(?:עצמו|באותו\s+יום|אותו\s+יום|ה?יום\s+עצמו)|^אותו\s+היום/.test(t)){ out.hide={n:0,u:"d"}; return; }
+  if ((m=/^(?:(\d+)\s+)?(יום|ימים|יומיים|שבוע|שבועות|שבועיים|חודש|חודשים)\s+(?:לפני|קודם|מראש)/.exec(t))){
+    const U={"יום":["d",1],"ימים":["d",1],"יומיים":["d",2],"שבוע":["w",1],"שבועות":["w",1],"שבועיים":["w",2],"חודש":["m",1],"חודשים":["m",1]}[m[2]];
+    out.hide={n:m[1] ? +m[1] : U[1], u:U[0]}; return; }
+  if ((m=/^(?:יום\s+)?(?:ה)?(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|[אבגדהוש]')(?=\s|$)(.*)$/.exec(t))){
+    let i=HE_WD.indexOf(m[1]); if (i<0 && m[1]==="שבת") i=6; if (i<0) i=HE_WD_L.indexOf(m[1][0]);
+    if (i>=0){ out.hideDow=i; out.hideBefore=/לפני|קודם|הקודם/.test(m[2]); out.hideAbs=whenDate(t); return; } }
+  const d=[t, "עד "+t, t.replace(/^ה-?/,"")].map(whenDate).find(Boolean); if (d) out.hide={d};
+}
 function whenParse(text){
   const src=String(text||"").replace(/[׳`]/g,"'").replace(/־/g,"-").replace(/\s+/g," ").trim(); if (!src) return null;
   const out={dates:{}, recur:null, hide:null, waiting:""};
   // clauses: commas, and "ו" before a new key word
-  const parts=src.split(/\s*[,;]\s*|\s+ו(?=(?:עד|להסתיר|הסתר|לא לפני|מעקב|לבדוק|ממתין|מחכה|כל|ביום|מחר|תזכיר)(?:\s|$))/).filter(Boolean);
+  const parts=src.split(/\s*[,;]\s*|\s+ו(?=(?:עד|להסתיר|הסתר|לא לפני|מעקב|לבדוק|ממתין|מחכה|כל|ביום|מחר|תזכיר)(?:\s|$))|\s+(?=(?:ו|ש)?(?:מופיע|מופיעה|יופיע|תופיע|להופיע|יוצג|להציג|להראות)(?:\s|$))/).filter(Boolean);
   for (let p of parts){
     // "מחר ב־10": a bare number next to another day is the hour
     const bn=/(?:^|\s)ב-?(\d{1,2})(?=\s|$)/.exec(p);
@@ -5688,6 +5701,8 @@ function whenParse(text){
     const tm=whenTime(p); p=tm.rest;
     const rc=whenRecur(p); if (rc){ out.recur=rc; p=p.replace(/(?:^|\s)(?:כל|בימי|בכל|ימי)\s.*$/,"").trim(); if (!p){ if (tm.t) out.time=tm.t; continue; } }
     let m;
+    // "מופיע במערכת מיום א' שלפניו", "יופיע יומיים לפני", "להופיע רק ביום עצמו" (7 Dec 2026): when it shows up = the hide, said the other way round
+    if ((m=/^(?:ו|ש)?(?:מופיע|מופיעה|יופיע|תופיע|להופיע|יוצג|להציג|להראות)(?:\s+(?:במערכת|ברשימות|ברשימה))?(?:\s+רק)?\s*(.*)$/.exec(p))){ whenAppear(m[1], out); continue; }
     if ((m=/^(?:להסתיר|הסתר|להחביא|מוסתר|לא\s+לפני|לא\s+להראות\s+עד|להראות\s+(?:רק\s+)?מ)\s*(?:עד\s*)?(.*)$/.exec(p))){
       const rel=/(יום|יומיים|שבוע|שבועיים|חודש)\s+לפני/.exec(m[1]);
       if (rel){ const R={"יום":{n:1,u:"d"},"יומיים":{n:2,u:"d"},"שבוע":{n:1,u:"w"},"שבועיים":{n:2,u:"w"},"חודש":{n:1,u:"m"}}[rel[1]]; out.hide=R; }
@@ -5707,7 +5722,9 @@ function whenParse(text){
   }
   if (out.time){ const k=out.dates.plan ? "plan" : out.dates.deadline ? "deadline" : null; if (k && !out.dates[k].t) out.dates[k].t=out.time; else if (!k) out.dates.plan={d:out.time>pad2(new Date().getHours())+":"+pad2(new Date().getMinutes()) ? dayPlus(0) : dayPlus(1), t:out.time}; }
   delete out.time;
-  if (!Object.keys(out.dates).length && !out.recur && !out.hide) return null;
+  if (out.hideDow!==undefined && !out.hideBefore && !out.recur){ out.hide = out.hideAbs ? {d:out.hideAbs} : null; delete out.hideDow; }   // "מיום א'" on a one-off: that Sunday itself
+  delete out.hideAbs; delete out.hideBefore;
+  if (!Object.keys(out.dates).length && !out.recur && !out.hide && out.hideDow===undefined && !out.hideNow) return null;
   return out;
 }
 /* when the local reading finds nothing: Claude (quick), the same shape back */
@@ -5718,14 +5735,15 @@ async function whenClaude(text){
 Today is ${isoDay(now)} (${HE_WD[now.getDay()]}), the time is ${pad2(now.getHours())}:${pad2(now.getMinutes())}. Weeks start on Sunday.
 Phrase: "${String(text).replace(/"/g,"'").slice(0,200)}"
 Kinds: "plan" = do it on that day (ביום), "deadline" = due by (עד), "follow" = check again / waiting until (מעקב/ממתין).
-Reply with JSON only: {"plan":{"d":"YYYY-MM-DD","t":"HH:MM"|null}|null, "deadline":{"d":"YYYY-MM-DD","t":"HH:MM"|null}|null, "follow":{"d":"YYYY-MM-DD"}|null, "waiting":"name"|null, "hide":{"d":"YYYY-MM-DD"}|null, "recur":{"n":1,"u":"d"|"w"|"m"|"y","wd":[0-6]}|null, "none":true|false}
+"hide" = when it shows up in the app ("מופיע במערכת מ…"): a date, or {"n","u"} = so long before each date (a weekday before a weekly date = the days between).
+Reply with JSON only: {"plan":{"d":"YYYY-MM-DD","t":"HH:MM"|null}|null, "deadline":{"d":"YYYY-MM-DD","t":"HH:MM"|null}|null, "follow":{"d":"YYYY-MM-DD"}|null, "waiting":"name"|null, "hide":{"d":"YYYY-MM-DD"}|{"n":N,"u":"d"|"w"|"m"}|null, "recur":{"n":1,"u":"d"|"w"|"m"|"y","wd":[0-6]}|null, "none":true|false}
 Use "none":true if the phrase holds no time at all.`;
   const r=await sample.json(prompt, {modelTier:"quick", cache:false});
   if (!r || r.none) return null;
   const okD = d => typeof d==="string" && /^\d{4}-\d{2}-\d{2}$/.test(d), okT = t => typeof t==="string" && /^\d{2}:\d{2}$/.test(t);
   const out={dates:{}, recur:null, hide:null, waiting:""};
   for (const k of ["plan","deadline","follow"]) if (r[k] && okD(r[k].d)) out.dates[k]={d:r[k].d, ...(k!=="follow" && okT(r[k].t) ? {t:r[k].t} : {})};
-  if (r.hide && okD(r.hide.d)) out.hide={d:r.hide.d};
+  if (r.hide && okD(r.hide.d)) out.hide={d:r.hide.d}; else if (r.hide && r.hide.n>=0 && r.hide.n<400 && "dwm".includes(r.hide.u)) out.hide={n:Math.round(r.hide.n), u:r.hide.u};
   const rc=r.recur; if (rc && "dwmy".includes(rc.u) && +rc.n>=1){ out.recur={n:Math.min(365,+rc.n|0), u:rc.u}; if (rc.u==="w" && Array.isArray(rc.wd)){ const wd=[...new Set(rc.wd.map(Number).filter(x=>x>=0&&x<=6))].sort(); if (wd.length) out.recur.wd=wd; } }
   if (typeof r.waiting==="string") out.waiting=r.waiting.trim().slice(0,60);
   if (!Object.keys(out.dates).length && !out.recur && !out.hide) return null;
@@ -6679,6 +6697,8 @@ function openDateLinear(aid, rect, x, draft){
     if (r.waiting && K==="follow") waiting=r.waiting;
     if (r.recur){ rc=r.recur; rcTouched=true; rcOpen=true; if (!e) align(); n++; }
     if (r.hide && K!=="follow"){ hd=r.hide; hdManual=!!r.hide.d; n++; }
+    if (r.hideNow && K!=="follow"){ hd=null; hdManual=false; n++; }
+    if (r.hideDow!==undefined && K!=="follow"){ align(); const d=cur(); if (d){ hd={n:(D(d).getDay()-r.hideDow+7)%7 || 7, u:"d"}; hdManual=false; n++; } }
     return n;
   };
   const freeRun=async(v)=>{
@@ -6695,7 +6715,8 @@ function openDateLinear(aid, rect, x, draft){
   const hideRel=[["ביום עצמו",{n:0,u:"d"}],["יום לפני",{n:1,u:"d"}],["שבוע לפני",{n:1,u:"w"}],["חודש לפני",{n:1,u:"m"}]];
   const hideText = () => {
     if (!hd) return "כבר עכשיו";
-    if (hd.d) return "מ־"+fmtDay(hd.d);
+    if (hd.d) return "מ"+fmtDay(hd.d);
+    const dd=cur(); if (dd && hd.u==="d" && hd.n>1 && hd.n<7) return "מיום "+WD_SHORT[D(hideDay(dd,hd)).getDay()]+" שלפני";
     const f=hideRel.find(([,h])=>h.n===hd.n && h.u===hd.u); return f ? f[0] : (hd.n+" "+({d:"ימים",w:"שבועות",m:"חודשים"}[hd.u])+" לפני");
   };
   // the repeat, with the day it falls on: "כל חודש, ב־15 בחודש", "כל שנה, ב־31 בדצמבר", "כל שבוע, ביום ה'"
@@ -6714,7 +6735,7 @@ function openDateLinear(aid, rect, x, draft){
     if (d && !rc){ const w=dayWord(d), near=w==="היום"||w==="מחר"; parts.push(K==="deadline" ? "עד "+w : K==="plan" ? (near ? w : "ב"+w) : "לבדוק שוב "+(near ? w : "ב"+w)); }
     if (d && st[K].t) parts[parts.length-1]+=" ב־"+st[K].t;
     if (K==="follow" && waiting.trim()) parts.push("ממתין ל"+waiting.trim());
-    if (K!=="follow" && hd && (hd.d || d)) parts.push("יופיע "+(hd.d ? hideText() : hd.n===0 ? "רק ביום עצמו" : hideText()));
+    if (K!=="follow" && hd && (hd.d || d)) parts.push("יופיע "+(hd.n===0 && !hd.d ? "רק ביום עצמו" : hideText()));
     return parts.length ? parts.join(" · ") : "בלי תאריך";
   };
 
@@ -6723,7 +6744,7 @@ function openDateLinear(aid, rect, x, draft){
     const res=document.createElement("p"); res.className="dt-res"; res.textContent=sentence(); box.append(res);
     const ff=document.createElement("form"); ff.className="dt-free"; ff.autocomplete="off";
     const fi=document.createElement("input"); fi.className="pop-want dt-free-in"; fi.maxLength=120; fi.value=freeV; fi.setAttribute("aria-label","מתי, במילים");
-    fi.placeholder="מתי? למשל: מחר ב־10, עד יום ה', כל שני";
+    fi.placeholder="מתי? למשל: כל ה', מופיע מיום א' שלפני";
     fi.addEventListener("input", ()=>{ freeV=fi.value; if (freeMsg && fi.value.trim()!==freeDone){ freeMsg=""; ff.querySelector(".dt-free-msg")?.remove(); } });
     ff.addEventListener("submit", e=>{ e.preventDefault(); freeV=fi.value; freeRun(fi.value); });
     ff.append(fi);
