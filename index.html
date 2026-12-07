@@ -1621,6 +1621,7 @@ body.desk2 .nf-btn{display:none}
 .dp-read{margin:0 2px;font-size:13.5px;line-height:1.4;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;min-height:19px}
 .dp-said{font-weight:600}
 .dp-enter{color:var(--muted);font-size:12.5px}
+.dp-ok{margin-inline-start:auto;font:inherit;font-size:13px;font-weight:600;color:var(--accent-ink);background:var(--accent);border:0;border-radius:999px;padding:5px 14px;cursor:pointer;align-self:center}
 .dp-body{display:flex;flex-direction:column}
 .dp-quick,.dp-rmenu{display:flex;flex-direction:column;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px 0;margin:2px 0 6px}
 .dp-q{display:flex;align-items:center;gap:10px;border:0;background:none;font:inherit;font-size:14px;color:var(--ink);text-align:start;padding:6px 6px;border-radius:8px;cursor:pointer}
@@ -5720,7 +5721,7 @@ function whenTime(s){   // "בשעה 10", "ב־14:30", "10:00", "בערב" → "
   return {t:pad2(h)+":"+pad2(mi), rest:t.trim()};
 }
 function whenRecur(s){
-  const t=" "+s.replace(/[׳`]/g,"'")+" "; let m;
+  const t=(" "+s.replace(/[׳`]/g,"'")+" ").replace(/(\s)ו(?=(?:ב?כל|בימי|ימי)\s)/g, "$1"); let m;   // "מחר ובכל שני": the "ו" goes
   const from = /מאז\s+ש?(?:עשיתי|סיימתי)/.test(t) ? {from:"done"} : {};
   if (/(?:^|\s)(?:ב)?ימי\s+חול|כל\s+יום\s+חול/.test(t)) return {n:1, u:"w", wd:[0,1,2,3,4], ...from};
   if (/(?:^|\s)(?:ב)?סוף\s+כל\s+חודש|כל\s+סוף\s+חודש/.test(t)) return {n:1, u:"m", last:true, ...from};
@@ -5757,6 +5758,8 @@ function whenStrip(text){
    with "החל מ…", "עד …" (the last time), "10 פעמים", "מאז שעשיתי"; "רק מהתאריך" / "תמיד" = when it shows up; "בלי תאריך" clears. ---------- */
 function whenParse(text){
   let s=" "+String(text||"").replace(/[׳`]/g,"'").replace(/״/g,'"').replace(/־/g,"-").replace(/\s+/g," ").trim()+" ";
+  const andDay=/\Sו(?:ב?כל|בימי|ימי)\s/.test(s.replace(/\s+ו(?=(?:ב?כל|בימי|ימי)\s)/g, "\u0001ו"));   // "מחר ובכל שני": tomorrow first, as said, then the Mondays
+  s=s.replace(/(\s)ו(?=(?:ב?כל|בימי|ימי)\s)/g, "$1");
   if (!s.trim()) return null;
   if (/^\s*(?:בלי|ללא|אין|למחוק(?:\s+את)?)(?:\s+(?:תאריך|מועד|זמן))?\s*$/.test(s)) return {clear:true};
   const out={due:null, recur:null, show:null}; let m;
@@ -5803,10 +5806,12 @@ function whenParse(text){
     if (cut(/(?:^|\s)(?:ב)?שבוע\s+הבא(?=\s)/)) d=dayPlus((7-new Date().getDay())%7 || 7);   // next week: its Sunday
     else if (cut(/(?:^|\s)(?:ב)?סופ"?ש(?:\s+ה?זה)?(?=\s)|(?:^|\s)(?:ב)?סוף\s+שבוע(?=\s)/)) d=dayPlus((5-new Date().getDay()+7)%7);   // the weekend: Friday
     else if (cut(/(?:^|\s)(?:ב)?חודש\s+הבא(?=\s)/)){ const n=new Date(); d=isoDay(new Date(n.getFullYear(), n.getMonth()+1, 1, 12)); }   // next month: its first
-    else if (!rc || (!recurFancy(rc) && (rc.u==="m" || rc.u==="y"))) d=whenDate(s);
+    else if (!rc || andDay || (!recurFancy(rc) && (rc.u==="m" || rc.u==="y"))) d=whenDate(s);
   }
-  if (rc && d && rc.from!=="done"){ const D=x=>new Date(x+"T12:00:00"); const ok=!recurFancy(rc) || rc.heb || (rc.u==="w" ? rc.wd.includes(D(d).getDay()) : recurStep(addInterval(d,{n:-1,u:"d"},1), rc)===d);
-    if (!ok) d=recurNextAfter(d, rc, addInterval(d,{n:-1,u:"d"},1)); }
+  if (rc && d && rc.from!=="done" && !andDay){ const D=x=>new Date(x+"T12:00:00"); const wk=rc.u==="w" && rc.wd && rc.wd.length;
+    const ok = wk ? rc.wd.includes(D(d).getDay()) : !recurFancy(rc) || rc.heb || recurStep(addInterval(d,{n:-1,u:"d"},1), rc)===d;
+    if (!ok && wk){ let g=0; while (!rc.wd.includes(D(d).getDay()) && ++g<8) d=addInterval(d,{n:1,u:"d"},1); }   // "כל שני החל ממחר" = the first Monday from tomorrow
+    else if (!ok) d=recurNextAfter(d, rc, addInterval(d,{n:-1,u:"d"},1)); }
   if (rc && !d) d=recurFirst(rc);
   if (tm.t && !d){ const n=new Date(); d = tm.t>pad2(n.getHours())+":"+pad2(n.getMinutes()) ? todayStr() : dayPlus(1); }   // only an hour: today, or tomorrow when it has passed
   if (d) out.due={d, ...(tm.t ? {t:tm.t} : {})};
@@ -7151,7 +7156,7 @@ function openDatePicker(aid, rect, x, draft){
   const paintRead = () => {
     read.replaceChildren();
     const s=document.createElement("span"); s.className="dp-said"; s.textContent=said(); read.append(s);
-    if (freeSaid && freeSaid===fi.value.trim()){ const n=document.createElement("span"); n.className="dp-enter"; n.textContent=(freeSrc==="claude"?"✨ ":"")+"Enter לשמירה"; read.append(n); }
+    if (freeSaid && freeSaid===fi.value.trim()){ const n=document.createElement("button"); n.type="button"; n.className="dp-ok"; n.title="Enter"; n.textContent=(freeSrc==="claude"?"✨ ":"")+"שמירה"; n.addEventListener("click", ()=>ff.requestSubmit()); read.append(n); }   // a button, not "Enter": on the phone there is no Enter in sight
     else if (freeMsg){ const n=document.createElement("span"); n.className="dp-enter"; n.textContent=freeMsg; read.append(n); }
   };
   const paint = () => {
