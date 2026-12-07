@@ -1574,6 +1574,16 @@ body.desk2 .listsview{max-width:var(--dk-w);margin:0}
 .pop-list-pick .pop-item{display:flex;align-items:center;gap:8px}
 .dk-crumb svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .lw-links{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:0;font-size:13.5px;color:var(--muted)}
+.fold-h{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;color:var(--ink);font:inherit;font-weight:600;cursor:pointer;padding:9px 4px;border-radius:10px;text-align:start}
+.fold-h:hover{background:color-mix(in oklab,var(--ink) 5%,transparent)}
+.fold-h svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fold-h svg:first-child{color:var(--muted);transform:rotate(90deg);transition:transform .15s}
+.fold-h[aria-expanded="true"] svg:first-child{transform:none}
+.fold-h .fold-n{flex:none}.fold-h .fold-c{color:var(--muted);font-weight:400;font-size:13.5px}
+.fold-b{display:contents}
+.fold-b>*{margin-inline-start:18px;width:calc(100% - 18px);box-sizing:border-box}
+.projlist>.fold-h{grid-column:1/-1}
+.fold-link{display:inline-flex;align-items:center;gap:4px}.fold-link svg,.pop-item svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .sync-seg{display:flex;gap:6px;margin:4px 0 6px}
 .lw-links svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .ks-hint{margin:0 4px;font-size:12.5px;color:var(--muted)}
@@ -2557,9 +2567,9 @@ function renderArea(view, a, list){
     const cols=document.createElement("div"); cols.className="area-cols"; const kk=p=>["routine","list"].includes(kindOf(p)) ? kindOf(p) : "project";
     for (const [k,l] of [["project","פרויקטים"],["routine","שוטף"],["list","רשימות"]]){ const ps=list.filter(p=>kk(p)===k); if (!ps.length) continue;
       const c=document.createElement("section"); c.className="area-col"; const h=document.createElement("h3"); h.className="col-h"; h.textContent=l;
-      const cl=document.createElement("div"); cl.className="col-list"; cl.append(...ps.map(p=>projRow(p, a))); c.append(h, cl); cols.append(c); }
+      const cl=document.createElement("div"); cl.className="col-list"; cl.append(...foldered(ps, "area:"+a.id, p=>projRow(p, a))); c.append(h, cl); cols.append(c); }
     listEl.append(cols); listEl.classList.add("desk");
-  } else for (const p of list) listEl.append(projRow(p, a));
+  } else listEl.append(...foldered(list, "area:"+a.id, p=>projRow(p, a)));
   const singles=shownActions(areaKey(a.id));   // actions that belong straight to this area
   if (singles.length){
     const hd=document.createElement("h3"); hd.className="subhead fixed"; hd.textContent="כללי"; listEl.append(hd);
@@ -3729,6 +3739,7 @@ function openRedraw(x, rect, fn, key, keep){
 
 /* ---------- Long-press menu: two icons (move / delete), then a list of areas or a confirmation ---------- */
 const SVG_ICONS = {
+  folder:["M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2.2h7.2a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"],
   plus:["M12 5v14M5 12h14"],
   nxUp:["M12 19V6","M6.5 11.5 12 6l5.5 5.5"],
   nxDown:["M12 5v13","M6.5 12.5 12 18l5.5-5.5"],
@@ -3871,7 +3882,7 @@ function openMenu(id, x, rect, start){
 
   const iconBtn=(name,label,fn,danger)=>{ const b=document.createElement("button"); b.type="button"; b.className="pop-ic"+(danger?" danger":""); b.title=label; b.setAttribute("aria-label",label); b.append(svgIcon(name)); b.addEventListener("click",fn); return b; };
   const root=()=>{ const row=document.createElement("div"); row.className="pop-row";
-    row.append(iconBtn("move","העברה לתחום אחר",()=>menuShow(moveView)), sureClick(iconBtn("trash","מחיקה",()=>{}, true), "למחוק", ()=>{ closeMenu(); deleteProjectUndoable(id).catch(report); })); return row; };
+    row.append(iconBtn("move","העברה לתחום אחר",()=>menuShow(moveView)), iconBtn("folder","לתיקייה",()=>{ closeMenu(); folderPick(id, rect, x); }), sureClick(iconBtn("trash","מחיקה",()=>{}, true), "למחוק", ()=>{ closeMenu(); deleteProjectUndoable(id).catch(report); })); return row; };
 
   const moveView=()=>{
     const cur=projects.get(id); const box=document.createElement("div"); box.className="pop-list";
@@ -3879,7 +3890,7 @@ function openMenu(id, x, rect, start){
       const b=document.createElement("button"); b.type="button"; b.className="pop-item"; b.style.setProperty("--c",`var(--${ar.hue||"a8"})`);
       const dot=document.createElement("span"); dot.className="dot"; const tx=document.createElement("span"); tx.textContent=ar.name;
       b.append(dot,tx); const here=cur && cur.area===ar.id; if(here) b.setAttribute("aria-current","true");
-      b.addEventListener("click", async()=>{ closeMenu(); if(here) return; try{ learnProjMoved(id, ar.id); await store.updateProject(id,{area:ar.id, areaAuto:false, order:null, sub:null}); toast("הועבר אל "+ar.name); }catch(e){report(e)} });
+      b.addEventListener("click", async()=>{ closeMenu(); if(here) return; try{ learnProjMoved(id, ar.id); await store.updateProject(id,{area:ar.id, areaAuto:false, order:null, sub:null, folder:null}); toast("הועבר אל "+ar.name); }catch(e){report(e)} });
       box.append(b);
     }
     const add=document.createElement("button"); add.type="button"; add.className="pop-item add"; add.textContent="+ תחום חדש";
@@ -4601,6 +4612,68 @@ function listPick(rect, x, onPick){
   inp.addEventListener("input", draw); inp.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); list.querySelector(".pop-item")?.click(); } });
   draw(); el.append(inp, list); placeMenu(); if (isDesk()) setTimeout(()=>inp.focus(), 20);
 }
+/* ---------- Folders (7 Dec 2026, Matityahu: "אפשרות תיקיות ברשימות ובפרויקטים … יתקפלו ויפתחו באותו מסך ורשימה") ----------
+   project.folder = the folder's name. A folder lives in one place: the lists wing ("lists"), or one area ("area:<id>"); it is there
+   while something is in it. It shows where its first member would be, folded; a tap opens it in place (remembered on this device).
+   Into a folder: long press on the row (or ⋯/right click) → "לתיקייה", or the "+ לתיקייה" line on the project's / list's page. */
+const FOLD_LS="gtd-folders-open";
+let folderOpen=new Set(); try{ folderOpen=new Set(JSON.parse(localStorage.getItem(FOLD_LS)||"[]")); }catch(e){}
+const folderOf = p => (p && typeof p.folder==="string" && p.folder.trim()) || "";
+const folderScope = p => kindOf(p)==="list" ? "lists" : "area:"+(p.area||"");
+const folderMembers = (scope, name) => [...projects.entries()].map(([id,p])=>({id,...p})).filter(p=>folderScope(p)===scope && folderOf(p)===name);
+const foldersIn = scope => [...new Set([...projects.values()].filter(p=>folderScope(p)===scope).map(folderOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"he"));
+/* the rows of a place with its folders folded in: row(p) makes one row (an element or a fragment) */
+function foldered(items, scope, row){
+  const out=[], done=new Set();
+  for (const p of items){ const f=folderOf(p); if (!f){ out.push(row(p)); continue; } if (done.has(f)) continue; done.add(f);
+    const mem=items.filter(q=>folderOf(q)===f), key=scope+"/"+f, open=folderOpen.has(key);
+    const h=document.createElement("button"); h.type="button"; h.className="fold-h"; h.setAttribute("aria-expanded", String(open));
+    h.append(svgIcon("chev"), svgIcon("folder"), Object.assign(document.createElement("span"),{className:"fold-n", textContent:f}), Object.assign(document.createElement("span"),{className:"fold-c", textContent:String(mem.length)}));
+    let held=false;
+    h.addEventListener("click", ()=>{ if (held){ held=false; return; } open ? folderOpen.delete(key) : folderOpen.add(key); try{ localStorage.setItem(FOLD_LS, JSON.stringify([...folderOpen])); }catch(e){} render(); });
+    longPress(h, ()=>true, x=>{ held=true; folderMenu(scope, f, x, h.getBoundingClientRect()); });
+    h.addEventListener("contextmenu", e=>{ e.preventDefault(); folderMenu(scope, f, e.clientX, h.getBoundingClientRect()); });
+    out.push(h);
+    if (open){ const b=document.createElement("div"); b.className="fold-b"; b.append(...mem.map(row)); out.push(b); }
+  }
+  return out;
+}
+/* on a folder: rename, or take it apart (what is in it stays, outside) */
+function folderMenu(scope, name, x, rect){
+  const el=openPop("pop", x, rect), box=document.createElement("div"); box.className="pop-list";
+  const inp=document.createElement("input"); inp.className="pop-filter"; inp.value=name; inp.maxLength=40; inp.setAttribute("aria-label","שם התיקייה");
+  const save=async()=>{ const v=inp.value.trim().replace(/\s+/g," "); closeMenu(); if (!v || v===name) return;
+    try{ for (const p of folderMembers(scope, name)) await store.updateProject(p.id, {folder:v});
+      const k=scope+"/"+name; if (folderOpen.delete(k)){ folderOpen.add(scope+"/"+v); try{ localStorage.setItem(FOLD_LS, JSON.stringify([...folderOpen])); }catch(e){} } render(); }catch(e){ report(e); } };
+  inp.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); save(); } });
+  const ok=document.createElement("button"); ok.type="button"; ok.className="pop-item"; ok.textContent="שמירת השם"; ok.addEventListener("click", save);
+  const rm=document.createElement("button"); rm.type="button"; rm.className="pop-item"; rm.textContent="פירוק התיקייה (מה שבתוכה נשאר)";
+  rm.addEventListener("click", async()=>{ closeMenu(); try{ for (const p of folderMembers(scope, name)) await store.updateProject(p.id, {folder:null}); }catch(e){ report(e); } });
+  box.append(inp, ok, rm); el.replaceChildren(box); placeMenu();
+}
+/* choosing a folder for a project or a list: one of its place's, a new one, or none */
+function folderPick(pid, rect, x){
+  const p=projects.get(pid); if (!p) return; const scope=folderScope(p), cur=folderOf(p);
+  const el=openPop("pop pop-list-pick", x, rect);
+  const inp=document.createElement("input"); inp.className="pop-filter"; inp.placeholder="איזו תיקייה? או שם חדש"; inp.autocomplete="off"; inp.maxLength=40; inp.setAttribute("aria-label","תיקייה");
+  const list=document.createElement("div"); list.className="pop-list";
+  const put=async v=>{ closeMenu(); try{ await store.updateProject(pid, {folder:v||null}); if (v) toast("בתיקייה "+v); }catch(e){ report(e); } };
+  const draw=()=>{ const q=inp.value.trim().replace(/\s+/g," "), qn=normTxt(q); list.replaceChildren();
+    for (const f of foldersIn(scope).filter(f=>!qn || normTxt(f).includes(qn))){ const b=document.createElement("button"); b.type="button"; b.className="pop-item";
+      b.append(svgIcon("folder"), document.createTextNode(f)); if (f===cur) b.setAttribute("aria-current","true"); b.addEventListener("click", ()=>put(f)); list.append(b); }
+    if (q && !foldersIn(scope).some(f=>normTxt(f)===qn)){ const b=document.createElement("button"); b.type="button"; b.className="pop-item add"; b.textContent="+ תיקייה חדשה: "+q; b.addEventListener("click", ()=>put(q)); list.append(b); }
+    if (cur){ const b=document.createElement("button"); b.type="button"; b.className="pop-item"; b.textContent="הוצאה מהתיקייה"; b.addEventListener("click", ()=>put(null)); list.append(b); }
+    if (!list.children.length){ const n=document.createElement("p"); n.className="pop-none"; n.textContent="כותבים שם לתיקייה חדשה"; list.append(n); }
+    placeMenu(); };
+  inp.addEventListener("input", draw); inp.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); list.querySelector(".pop-item")?.click(); } });
+  draw(); el.append(inp, list); placeMenu(); if (isDesk()) setTimeout(()=>inp.focus(), 20);
+}
+/* on the project's / list's page: "תיקייה: X" or "+ לתיקייה" */
+function folderRow(pid){
+  const p=projects.get(pid), f=folderOf(p), b=document.createElement("button"); b.type="button"; b.className="quiet-link fold-link";
+  if (f){ b.append(svgIcon("folder"), document.createTextNode(f)); b.title="תיקייה"; } else b.textContent="+ לתיקייה";
+  b.addEventListener("click", e=>folderPick(pid, b.getBoundingClientRect(), e.clientX)); return b;
+}
 /* the wing: every list, the newest first; a tap opens it */
 function renderLists(view){
   view.className="listsview"; view.removeAttribute("style");
@@ -4612,14 +4685,17 @@ function renderLists(view){
   const ls=listsAll();
   if (!ls.length) frag.append(emptyState("list", "אין עדיין רשימות", "קניות, סרטים לראות, ספרים לקרוא – כל הרשימות גרות כאן."));
   const box=document.createElement("div"); box.className="lw-list";
-  for (const l of ls){
+  box.append(...foldered(ls, "lists", l=>{
     const r=document.createElement("button"); r.type="button"; r.className="lw-row"; r.dataset.id=l.id;
     const ic=document.createElement("span"); ic.className="lw-ic"; ic.append(svgIcon("list"));
     const tx=document.createElement("span"); tx.className="lw-t"; tx.append(Object.assign(document.createElement("span"),{className:"lw-n", textContent:l.name}));
     const la=listLinked(l.id); if (la.length) tx.append(Object.assign(document.createElement("span"),{className:"lw-s", textContent:"מקושרת: "+la.map(x=>x.text).join(", ")}));
     const n=listOpenN(l.id); const c=document.createElement("span"); c.className="lw-c"; c.textContent = n ? String(n) : "ריקה";
-    r.append(ic, tx, c); r.addEventListener("click", ()=>openProject(l.id)); box.append(r);
-  }
+    let held=false; r.append(ic, tx, c); r.addEventListener("click", ()=>{ if (held){ held=false; return; } openProject(l.id); });
+    longPress(r, ()=>true, x=>{ held=true; folderPick(l.id, r.getBoundingClientRect(), x); });
+    r.addEventListener("contextmenu", e=>{ e.preventDefault(); folderPick(l.id, r.getBoundingClientRect(), e.clientX); });
+    return r;
+  }));
   frag.append(box);
   view.replaceChildren(frag);
 }
@@ -4976,7 +5052,7 @@ function renderDialog(fresh){
   const isP=kindOf(p)==="project";
   let ppb=null;
   if (isP && (!rvOn || projRich(id))){ ppb=document.createElement("button"); ppb.type="button"; ppb.className="pp-open"; ppb.textContent = rvOn ? "לעיין בתוכנית ←" : "דף הפרויקט ←"; ppb.addEventListener("click", ()=>openProjectPage(id)); }
-  box.append(...(KINDS[kindOf(p)].asList ? [title, ks, ...listLinksLine(id), ...listSyncRow(id), listSection(id)] : [title, ks, orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), sec]), ...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id));
+  box.append(...(KINDS[kindOf(p)].asList ? [title, ks, folderRow(id), ...listLinksLine(id), ...listSyncRow(id), listSection(id)] : [title, ks, folderRow(id), orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), sec]), ...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id));
   swapKeepingScroll(dlg, ".proj-dlg", clip ? [box, x, clip] : [box, x], !!fresh);
   autosizeDlg();
   if (keep){ const el=document.getElementById(keep.id); if(el){ if(keep.id.startsWith("step-")) el.readOnly=false; el.focus(); try{ el.setSelectionRange(keep.s,keep.e);}catch(_){} } }
@@ -10112,6 +10188,7 @@ function renderDeskProject(view, pid){
     const mb=dkEl("button","quiet-link","+ אבן דרך"); mb.addEventListener("click", e=>openMilestone(pid, null, mb.getBoundingClientRect(), e.clientX)); meta.append(mb);
     const full=dkEl("button","quiet-link","התוכנית המלאה ←"); full.title="חלקים, ציר זמן, סיעור מוחות"; full.addEventListener("click", ()=>openProjectPage(pid)); meta.append(full);
   }
+  meta.append(folderRow(pid));
   if (!KINDS[k].asList) meta.append(listLinkRow(pid, true));
   if (!KINDS[k].asList){ const mv=dkEl("button","quiet-link","העברה לתחום…"); mv.addEventListener("click", e=>openMenu(pid, e.clientX, mv.getBoundingClientRect(), "move")); meta.append(mv); }   // Yoav, 7 Dec 2026
   frag.append(meta, ...(KINDS[k].asList ? [...listLinksLine(pid), ...listSyncRow(pid)] : []));
@@ -10412,7 +10489,7 @@ function renderDeskArea(view, ar, list){
   const sec=dkEl("div","dk-out");
   if (gen.length){ const g=dkEl("section","dk-group"); g.append(dkEl("h3","dk-gh","כללי"));
     for (const a of gen) g.append(dkRow(a, {pid:areaKey(ar.id)})); sec.append(g); }
-  for (const p of list){
+  sec.append(...foldered(list, "area:"+ar.id, p=>{ const fr=document.createDocumentFragment();
     const k=kindOf(p), open=dkOutOpen.has(p.id);
     const r=dkEl("div","dk-o"+(open?" open":"")+(k!=="project"?" k-"+k:"")); r.dataset.drop=p.id;
     const tg=dkEl("button","dn-tg"); tg.setAttribute("aria-label", open ? "קיפול" : "פתיחה"); tg.setAttribute("aria-expanded",String(open)); tg.append(svgIcon("chev"));
@@ -10422,14 +10499,15 @@ function renderDeskArea(view, ar, list){
     if (k!=="project") r.append(dkEl("span","dk-ok",KINDS[k]?.label||""));
     else { const pds=projDates(p); if (pds.length) r.append(dkEl("span","dr-m"+(pds.some(e=>e.d<todayStr())?" over":""), pds.map(projDateLabel).join(" · ")));
       if (!open){ const nx=nextActions(p.id)[0]; r.append(dkEl("span","dk-onx", nx ? nx.text : KINDS[k].stalls ? "אין פעולה הבאה" : "")); } }
-    sec.append(r);
+    fr.append(r);
     if (open){ const body=dkEl("div","dk-obody");
       const nxs=new Set(KINDS[k].byDay || KINDS[k].asList ? [] : nextActions(p.id).map(a=>a.id));
       const all=shownActions(p.id).sort((x,y)=>{ const a1=nxs.has(x.id), b1=nxs.has(y.id); if (a1!==b1) return a1 ? -1 : 1; return ordOf(x,p.id)-ordOf(y,p.id); });
       for (const a of all) body.append(dkRow(a, {pid:p.id, mark: nxs.has(a.id) ? "הבאה" : null, cls: nxs.has(a.id) ? "nx" : "", drag:{sel:".dk-obody > .dr", onDrop:dkSaveOrder(p.id)}}));
       body.append(dkAddLine("dkoAdd-"+p.id, KINDS[k].asList ? "+ פריט" : "+ פעולה", t=>addStep(p.id,t)));
-      sec.append(body); }
-  }
+      fr.append(body); }
+    return fr;
+  }));
   if (!list.length && !gen.length) sec.append(dkEl("p","dk-empty","עוד אין כאן פרויקטים"));
   frag.append(sec);
   { const ak=areaKey(ar.id), ids=ideasOf(ar.id), open=dkFoldOpen.has(ak+":i") || rvIdeasNow();   // the area's own ideas (layer 3)
