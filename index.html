@@ -2899,7 +2899,7 @@ undoBtn.addEventListener("click", async ()=>{
     else if (st.kind==="toProject"){ for (const x of actionsOf(st.id)) await store.deleteAction(x.id); if (projects.has(st.id)) await store.deleteProject(st.id); await store.setAction(st.act.id, st.act.data); }
     else if (st.kind==="part"){ await store.updateProject(st.pid, {parts:st.parts}); for (const i of st.acts) if (actions.get(i)) await store.updateAction(i, {part:st.part}); }
     else if (st.kind==="toIdea"){ if (!projects.has(st.id)) await store.setProject(st.id, st.data); for (const x of st.acts) await store.setAction(x.id, x.data); if (actions.get(st.idea)) await store.deleteAction(st.idea); }
-    else if (st.kind==="shotList"){ for (const i of st.added) if (actions.get(i)) await store.deleteAction(i); await store.setAction(st.shot.id, st.shot.data); if (st.list && projects.has(st.list) && !actionsOf(st.list).length) await store.deleteProject(st.list); }
+    else if (st.kind==="shotList"){ for (const x of st.list) await store.setAction(x.id, x.data); if (st.made && projects.has(st.made) && !actionsOf(st.made).length) await store.deleteProject(st.made); }
     else if (st.kind==="focus"){ await saveFocus({main:st.main, later:st.later}); }
     else if (st.kind==="moment" && momentOf(st.id)){ const cur=focusNow(); await saveMoments(moments.map(m=>m.id===st.id ? {...m, subs:st.subs} : m)); await saveFocus({main:st.id, later:[cur.main, ...cur.later].filter(i=>i && i!==st.id)}); }
   }catch(e){ report(e); }
@@ -5567,7 +5567,7 @@ function renderInbox(force){
   const d2=desk2() && !bkSel;
   if (d2 && items.length && !items.some(a=>a.id===kbRow)) kbRow=items[0].id;   // the first item is selected: Enter accepts it
   for (const a of items){
-    if (d2){ list.append(dkBucketRow(a, items)); { const sn=splitNote(a); if (sn) list.append(sn); } continue; }
+    if (d2){ list.append(dkBucketRow(a, items)); { const sn=splitNote(a)||shotNote(a); if (sn) list.append(sn); } continue; }
     const row=document.createElement("div"); row.className="step bucket"+(bkSel&&bkSel.has(a.id)?" sel":""); row.dataset.id=a.id;
     const bt=document.createElement("button"); bt.type="button"; bt.className="bucket-text"; bt.textContent=a.text; bt.setAttribute("aria-label","מיון: "+a.text);
     if (a.shot){ const im=document.createElement("img"); im.className="bucket-shot"; im.alt=""; im.src=shotUrl(a); im.loading="lazy"; bt.prepend(im); if (shotReading.has(a.id)) bt.classList.add("reading"); }
@@ -5578,7 +5578,7 @@ function renderInbox(force){
     const rm=document.createElement("button"); rm.type="button"; rm.className="rm-s"; rm.setAttribute("aria-label","מחיקה"); rm.textContent="×"; rm.addEventListener("click", ()=>bkDelete(a.id));
     row.append(bt, ...deskBk(a), rm); if (!bkSel && !isDesk()) bkSwipe(row, a.id); list.append(row);
     { const au=!bkSel && audioEl(a, "bk-audio"); if (au) list.append(au); }
-    { const sn=!bkSel && splitNote(a); if (sn) list.append(sn); }
+    { const sn=!bkSel && (splitNote(a)||shotNote(a)); if (sn) list.append(sn); }
   }
   const form=document.createElement("form"); form.className="step-add"; form.autocomplete="off";
   const ni=document.createElement("input"); ni.id="inboxNew"; ni.maxLength=140; ni.placeholder="הוסיפו פריט…"; ni.dataset.mem="1"; ni.setAttribute("aria-label","פריט חדש"); ni.value=(keep&&keep.id==="inboxNew")?keep.v:"";
@@ -8171,27 +8171,52 @@ Reply with JSON only: {"title":"...","items":["..."],"list":"<id>"|null,"newList
   }catch(e){ console.warn(e); cqHold(e, "shot", id, "צילום מסך בדלי"); }
   finally{ shotReading.delete(id); }
 }
-/* A screenshot that is a list of things to get (8 Dec 2026, מתיתיה: a WhatsApp message with fruit to buy):
-   each thing goes into the list as its own item, at once, and the screenshot moves into that list as reference material ("חומר עזר").
-   An item already open in the list is not added twice. Undo puts it all back. */
+/* A screenshot that is a list of things to get (7 Dec 2026, מתיתיה: a WhatsApp message with fruit to buy):
+   each thing becomes its own item in the bucket, right after the screenshot – nothing leaves the bucket by itself
+   (מתיתיה: "לא להעביר דברים מהדלי הלאה בלי אישור"). Under the screenshot: "פורק ל־N · ל״קניות״ · ✓ לאשר הכל" –
+   the items go into the list, and the screenshot with them as reference material ("חומר עזר").
+   An item already open in the list is not made again. The list is created only on approval. */
 async function shotToList(id, j){
   const a=actions.get(id); if (!a || !isInbox(a) || a.done) return;   // sorted meanwhile: that is the answer
-  if (triageDlg.open && tri && tri.id===id) return;   // open in the sort card: left to the hand
   let items=(Array.isArray(j.items)?j.items:[]).map(x=>String(x||"").replace(/["״`*]+/g,"").replace(/^\s*(?:[-–•·*]+|\d+[.)])\s*/,"").replace(/\s+/g," ").trim().slice(0,140)).filter(Boolean);
   items=items.filter((x,i)=>items.findIndex(y=>sameText(x,y))===i).slice(0,40);
   if (items.length<2) return;
-  let dest = j.list && projects.has(j.list) && kindOf(projects.get(j.list))==="list" ? j.list : null, made=false;
-  if (!dest){ const nm=String(j.newList||"").replace(/["״]+/g,"").trim().slice(0,60) || "קניות";
-    dest=projectList().find(p=>kindOf(p)==="list" && sameText(p.name, nm))?.id || null;
-    if (!dest){ dest=await addProject(nm, null, "list"); made=!!dest; } }
+  let l = j.list && projects.has(j.list) && kindOf(projects.get(j.list))==="list" ? j.list : null;
+  const nm = l ? "" : (String(j.newList||"").replace(/["״]+/g,"").trim().slice(0,60) || "קניות");
+  if (!l) l=projectList().find(p=>kindOf(p)==="list" && sameText(p.name, nm))?.id || null;
+  const base=a.createdAt||Date.now(), ids=[]; let had=0;
+  for (const t of items){
+    if (l && findDup(t, l)){ had++; continue; }
+    const nid=await Actions.add(null, t, {noSplit:true});
+    await store.updateAction(nid, {fromShot:id, createdAt:base+1+ids.length}); ids.push(nid);
+  }
+  await store.updateAction(id, {shotList:{l:l||null, nm:l?null:nm, ids, had}});
+  render();
+}
+const shotDest = sl => (sl.l && projects.has(sl.l)) ? projects.get(sl.l).name : (sl.nm||"קניות");
+/* the quiet line under the screenshot, while it waits in the bucket */
+function shotNote(a){
+  const sl=a && a.shotList; if (!sl || !isInbox(a) || a.done) return null;
+  const left=(sl.ids||[]).filter(i=>{ const x=actions.get(i); return x && isInbox(x) && !x.done; });
+  const el=document.createElement("div"); el.className="bk-split bk-shotlist";
+  const tx=document.createElement("span"); tx.textContent="✨ פורק ל־"+(sl.ids||[]).length+(sl.had?" (ועוד "+sl.had+" שכבר ברשימה)":"")+" · ל״"+shotDest(sl)+"״";
+  const b=document.createElement("button"); b.type="button"; b.className="quiet-link"; b.textContent=left.length ? "✓ לאשר הכל" : "✓ לשמור את הצילום ברשימה";
+  b.addEventListener("click", e=>{ e.stopPropagation(); shotAccept(a.id).catch(report); });
+  el.append(tx, document.createTextNode(" · "), b); return el;
+}
+async function shotAccept(id){
+  const a=actions.get(id), sl=a && a.shotList; if (!sl) return;
+  let dest = sl.l && projects.has(sl.l) ? sl.l : null, made=false;
+  if (!dest){ dest=projectList().find(p=>kindOf(p)==="list" && sameText(p.name, sl.nm||"קניות"))?.id || null;
+    if (!dest){ dest=await addProject(sl.nm||"קניות", null, "list"); made=!!dest; } }
   if (!dest) return;
-  const before={...a}, added=[];
-  for (const t of items){ if (findDup(t, dest)) continue; const nid=await Actions.add(dest, t); await store.updateAction(nid, {fromShot:id, createdAt:Date.now()+added.length}); added.push(nid); }
-  const now=actions.get(id) || a;
-  await store.updateAction(id, {projects:[dest], ord:{[dest]:nextOrd(dest)}, inbox:false, ref:true, teach:null, shotList:{n:added.length, of:items.length}});
-  setUndo({kind:"shotList", shot:{id, data:{...before, text:now.text, shotRead:true}}, added, list:made?dest:null});
-  const nm=projects.get(dest)?.name||"";
-  toast(added.length ? `${added.length} פריטים מהצילום נוספו ל״${nm}״` : `כל הפריטים מהצילום כבר ב״${nm}״`);
+  const list=[]; let n=0;
+  for (const i of sl.ids||[]){ const x=actions.get(i); if (!x || !isInbox(x) || x.done) continue;
+    list.push({id:i, data:{...x}}); await store.updateAction(i, {projects:[dest], ord:{[dest]:nextOrd(dest)}, inbox:false}); n++; }
+  list.push({id, data:{...a}});
+  await store.updateAction(id, {projects:[dest], ord:{[dest]:nextOrd(dest)}, inbox:false, ref:true, teach:null});
+  setUndo({kind:"shotList", list, made:made?dest:null});
+  toast((n ? n+" פריטים נוספו" : "הצילום נשמר")+" ל״"+(projects.get(dest)?.name||"")+"״");
   render();
 }
 const sheetFail = e => {
