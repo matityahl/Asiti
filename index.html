@@ -3939,6 +3939,19 @@ const recurObj = r => { const x=r && r.recur!==undefined ? r.recur : r; return x
    end:{d}|{c} – until a day / after so many times (the action counts its time in rn). */
 const WD_SHORT=["א'","ב'","ג'","ד'","ה'","ו'","ש'"], NTH_NAME={1:"הראשון",2:"השני",3:"השלישי",4:"הרביעי","-1":"האחרון"};
 const recurFancy = r => !!(r && ((Array.isArray(r.wd) && r.wd.length) || r.nth || r.last || r.heb));
+/* the first time a repeat falls on, from today (today itself if it fits) */
+function recurFirst(r){
+  const t=todayStr(), D=x=>new Date(x+"T12:00:00");
+  const ok = !recurFancy(r) || r.heb || r.from==="done" || (r.u==="w" ? r.wd.includes(D(t).getDay()) : recurStep(addInterval(t,{n:-1,u:"d"},1), r)===t);
+  return ok ? t : recurStep(t, r);
+}
+/* "מופיע מיום ה' שלפני" / "מופיע יום לפני" / "מופיע רק ביום עצמו" – a hide, said the way it shows up */
+function hideLabel(d, h){
+  if (!h) return ""; if (h.d) return "מופיע מ־"+h.d.slice(8).replace(/^0/,"")+"."+h.d.slice(5,7).replace(/^0/,"");
+  if (h.n===0) return "מופיע רק ביום עצמו";
+  if (d && h.u==="d" && h.n>1 && h.n<7) return "מופיע מיום "+WD_SHORT[new Date(hideDay(d,h)+"T12:00:00").getDay()]+" שלפני";
+  return "מופיע "+(h.n===1 ? {d:"יום",w:"שבוע",m:"חודש"}[h.u] : h.n+" "+{d:"ימים",w:"שבועות",m:"חודשים"}[h.u])+" לפני";
+}
 function recurLabel(r){
   if (!r) return ""; if (typeof r==="string") return r;
   const W={d:["כל יום","כל יומיים","כל %n ימים"], w:["כל שבוע","כל שבועיים","כל %n שבועות"], m:["כל חודש","כל חודשיים","כל %n חודשים"], y:["כל שנה","כל שנתיים","כל %n שנים"]}[r.u];
@@ -5812,6 +5825,13 @@ function sgGuess(text){
   if (!g.dest && g.area && ["action","follow","idea","ref"].includes(g.kind)){ g.dest=areaKey(g.area); if (g.keys.includes("kind")) g.keys.push("dest"); }
   const dt=sgDate(t);
   if (dt && !["idea","ref","done"].includes(g.kind)){ g.date={k: g.kind==="follow" ? "follow" : dt.by ? "deadline" : "plan", d:dt.d}; g.keys.push("date"); }
+  // 7 Dec 2026: a repeat and when it shows up, in the item's own words ("כל יום שני, מופיע מיום ה' שלפניו") – the same reading as the date window
+  const wp = !["idea","ref","done"].includes(g.kind) ? whenParse(t) : null;
+  if (wp && wp.recur){ g.recur=wp.recur; g.date={k: g.kind==="follow" ? "follow" : "deadline", d:recurFirst(wp.recur)}; if (!g.keys.includes("date")) g.keys.push("date"); }
+  if (wp && g.date && g.date.k!=="follow"){
+    if (wp.hide) g.hide=wp.hide;
+    else if (wp.hideDow!==undefined) g.hide={n:(new Date(g.date.d+"T12:00:00").getDay()-wp.hideDow+7)%7 || 7, u:"d"};
+  }
   return g;
 }
 /* puts a guess into a sorting state (only what is still the guess's: nothing the reader already chose) */
@@ -5822,6 +5842,8 @@ function sgApply(S, g){
   S.dest = g.dest; S.area = g.area; S.newOn=false; S.newName="";
   S.person = g.person; S.personNew = !g.person && !!g.personName; S.personName = g.personName||"";
   if (g.date){ const ds={...S.dr.dates}; delete ds.follow; if (g.date.k!=="follow"){ delete ds.plan; delete ds.deadline; } ds[g.date.k]={d:g.date.d}; S.dr={...S.dr, dates:ds}; S.followAuto=false; }
+  if (g.recur) S.dr={...S.dr, recur:g.recur};
+  if (g.hide) S.dr={...S.dr, hide:g.hide};
   if (S.kind==="follow") sortFollowDate(S, "follow");
   S.src={l:g}; S.shown=sgFieldsOf(S);
   return S;
@@ -5849,7 +5871,8 @@ function sgDateText(dr){
     if (e.k==="deadline") out.push("עד "+fmtDue(e.d,null)+(e.t?" · "+e.t:""));
     else out.push(entryLabel(e,a));
   }
-  if (dr.recur) out.push("↻ "+recurLabel(dr.recur));
+  if (dr.recur) out.unshift("↻ "+recurLabel(dr.recur));
+  const hl=hideLabel(datesOf(a)[0]?.d, dr.hide); if (hl) out.push(hl);
   return out.join(" · ");
 }
 function sgParts(S){
