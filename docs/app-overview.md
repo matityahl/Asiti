@@ -8,6 +8,7 @@
 
 ## מה נוסף מאז (מעודכן לסבב שכבה 1)
 - **גרסת המחשב (מעטפת v2):** `desk2()`, `body.desk2`, הסרגל `#deskNav` (`renderDeskNav`), שורות `.dr` (`dkRow`, `dkCard`, `dkWherePicker`), `renderDeskNext`, דף פרויקט `#p:<id>` (`dkPid`, `renderDeskProject`), הדלי (`dkBucketRow`, `dkBucketCard`, `dkAccept`, `dkSaveSort`), מקשים `dkKey`. בזמן סקירה – התצוגה הישנה. פירוט: `docs/round-desk2.md`, התוכנית: `docs/desktop-v2.md`. הקוד בבלוק "The computer, v2" לפני `boot();`, ה־CSS בבלוק "the computer, v2" בסוף הסגנון הראשי.
+- **סקירת עיצוב למחשב (7 בדצמבר, ערב):** `--dk-w` (עמודה אחת), `dkTitleOn` (כותרת לדלי ולמבט על), `header.top` מוסתר במעטפת, `.dn-new` ("+ חדש" בסרגל), `.dk-ksel` (סוג הפרויקט), `.dr-tabh`. פירוט: `docs/desktop-v2.md`.
 - **שם הפרויקט לפני הפעולה:** `pfxFill`; `stepRow(..., {proj})`.
 - **סיור בשיטה:** `TOUR`, `openTour`, `tourGo`, `tourClose`, `tourOffer`, `#tourLayer` (localStorage `gtd-tour`).
 
