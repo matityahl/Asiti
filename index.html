@@ -8351,7 +8351,7 @@ function openBirdPick(anchor){
   const opt=(label, sub, fn)=>{ const bt=document.createElement("button"); bt.type="button"; const l=document.createElement("span"); l.textContent=label; const s2=document.createElement("small"); s2.textContent=sub; bt.append(l, s2); bt.addEventListener("click", fn); return bt; };
   pick.append(opt("סקירה מהירה", "בערך "+rvEstimate("quick")+" דק'", ()=>{ closeMenu(); openQuickReview(); }),
     opt(going ? "להמשיך את הסקירה המלאה" : "סקירה מלאה", going ? "שלב "+(rvGroupOf(reviewW.step)+1)+" מתוך "+(()=>{ const was=rvMode; rvUse("weekly"); const n=rvGroups().length; rvUse(was); return n; })() : "בערך "+mins+" דק'", fullGo));
-  { const ts=tourSaved(); pick.append(opt(ts.step ? "להמשיך את הסיור" : "סיור באפליקציה", ts.step ? "תחנה "+(ts.step+1)+" מתוך "+TOUR.length : "איך היא בנויה, ולמה", ()=>{ closeMenu(); openTour(b.getBoundingClientRect()); }));
+  { const ts=tourSaved(); pick.append(opt(ts.step ? "להמשיך את הסיור" : "סיור באפליקציה", ts.step ? "תחנה "+(ts.step+1)+" מתוך "+(ts.mode==="short" ? TOUR_SHORT : TOUR).length : "קצר או מקיף", ()=>{ closeMenu(); openTour(b.getBoundingClientRect()); }));
     // the practical round, again (7 Dec 2026): once the tour was seen
     if ((ts.done || ts.seen || ts.prac) && !rvOn) pick.append(opt("סבב מעשי", "ריקון הראש, מיון בדלי, ועכשיו", ()=>{ closeMenu(); tourMind(); })); }
   if (plan>now){ const p=document.createElement("p"); p.className="st-why"; p.textContent="משוריינת ביומן: "+fmtDue(isoDay(new Date(plan)),null)+" "+pad2(new Date(plan).getHours())+":"+pad2(new Date(plan).getMinutes()); pick.append(p); }
@@ -10202,7 +10202,7 @@ const TOUR_LS="gtd-tour";
 const tourNav = k => desk2() ? document.querySelector(`#deskNav [data-k="${k}"]`) : (k==="review" ? $("#qrBtn") : document.querySelector(`#tabs [data-t="${k}"]`));
 const TOUR_N=14;
 const TOUR=[
-  {t:"סיור באפליקציה", h:"", say:["ברוכים הבאים. הסיור הזה מסביר איך האפליקציה בנויה, למה היא בנויה כך, ובאיזה סדר כדאי לעבוד איתה.","היא בנויה בהשראת השיטה של דייוויד אלן לניהול הפעולות. התחנה הבאה מציגה את עקרונות היסוד של השיטה, וכל השאר נבנה עליהם.","יש כאן "+TOUR_N+" תחנות קצרות, והשחף יראה בכל אחת את המקום האמיתי באפליקציה. אפשר לצאת בכל שלב (×) ולחזור לאותה תחנה מתפריט הציפור."]},
+  {t:"סיור באפליקציה", h:"", say:["ברוכים הבאים. האפליקציה בנויה בהשראת השיטה של דייוויד אלן לניהול הפעולות, והשחף יראה בכל תחנה את המקום האמיתי באפליקציה.","יש שני סיורים: קצר – 5 תחנות, רק מה שצריך כדי להתחיל לעבוד. מקיף – "+TOUR_N+" תחנות: עקרונות השיטה, איך האפליקציה בנויה ולמה, ובאיזה סדר כדאי לעבוד.","אפשר לצאת בכל שלב (×) ולחזור לאותה תחנה מתפריט הציפור. גם אחרי הקצר, המקיף מחכה שם."]},
   {t:"עקרונות היסוד", h:"", say:["השיטה עומדת על חמישה שלבים, וכל מה שבאפליקציה משרת אחד מהם:","1. לכידה – כל מה שמעסיק אותך נרשם מיד, במקום אחד, ויוצא מהראש.","2. הבהרה – על כל פריט מחליטים: מה זה, והאם צריך לעשות עם זה משהו. אם כן – מה הצעד הפיזי הבא.","3. ארגון – כל דבר עובר למקום שלו: פרויקט, פעולה הבאה, ממתין, יומן, רעיון או חומר עזר.","4. סקירה – חוזרים לרשימות בקביעות, כדי שיהיו מעודכנות ואפשר יהיה לסמוך עליהן.","5. עשייה – בכל רגע בוחרים מה לעשות לפי המקום, הזמן, הכוח והחשיבות, ועובדים בלי לחשוב על כל השאר.","ושני רעיונות שעוברים לאורך כל הדרך: לכל דבר פתוח יש פעולה הבאה – צעד מוחשי שאפשר לקום ולעשות; ולכל פרויקט יש תוצאה ברורה – יודעים איך נראה \"גמור\"."]},
   {t:"הרעיון: ראש נקי", h:"", say:["הראש טוב בלחשוב, אבל גרוע בלזכור. כל דבר פתוח שלא נרשם ממשיך להציק: הוא קופץ בזמן הלא נכון, ומפריע להתרכז במה שעושים עכשיו.","לכן הכלל הראשון: כל מה שמעסיק אותך – גדול או קטן, של העבודה או של הבית – נרשם כאן. כשהכל רשום במקום אחד שאפשר לסמוך עליו, הראש פנוי לעבודה עצמה."], ex:["\"צריך לחדש את הדרכון\", \"רעיון לתוכנית על מוזיקה מברזיל\", \"לבדוק למה המזגן מטפטף\" – שלושה דברים קטנים שתופסים מקום בראש, עד שהם נרשמים."]},
   {t:"לכידה: לרשום מיד", h:"", spot:()=>$("#addBtn"), say:["ברגע שמשהו עולה – רושמים אותו, כמו שהוא. לא צריך לנסח יפה, לא צריך לבחור פרויקט ולא צריך להחליט עכשיו מה עושים איתו. זה מה שהופך את הרישום למהיר.","רושמים בפלוס שבראש המסך, או בשורה \"+ פעולה חדשה\" בראש הרשימה. בטלפון יש גם את הלוכד: הקלדה, הכתבה בקול או צילום מסך.","כל מה שנרשם בלי מיון נכנס לדלי, ומחכה שם להחלטה."], ex:["באמצע שיחה עולה \"לשלוח לדני את ההקלטה\" – שתי שניות בפלוס, וחוזרים לשיחה."]},
@@ -10210,13 +10210,23 @@ const TOUR=[
   {t:"הדלי: מיון בלחיצה אחת", h:"inbox", spot:()=>tourNav("inbox"), say:["כדי שהמיון לא יהיה עבודה, האפליקציה מציעה לכל פריט החלטה: איזה סוג הוא, לאיזה פרויקט הוא שייך, ומתי. מה שהיא ניחשה מסומן בקו מקווקו.","אם ההצעה נכונה – לוחצים \"אישור\". אם לא – משנים רק את מה שצריך. ההצעה אף פעם לא נשמרת בלי לחיצה, והאפליקציה לומדת מכל תיקון.","במחשב: Enter מאשר ועובר לפריט הבא, ו־Tab פותח את ההצעה לעריכה. כשמתלבטים – \"לא בטוח?\" שואל את שאלות השיטה אחת אחת."], ex:["\"לקנות מסננים למזגן\" מוצע כפעולה בפרויקט \"הבית\". נכון? לחיצה אחת, והפריט במקומו."]},
   {t:"פרויקטים והפעולה הבאה", h:"projects", spot:()=>tourNav("map"), say:["פרויקט הוא כל תוצאה שצריך יותר מפעולה אחת כדי להגיע אליה – גם דבר קטן כמו \"לקנות מתנה לאמא\".","לכל פרויקט שני דברים: משפט תוצאה – איך זה ייראה כשזה גמור, ופעולה הבאה – הצעד הפיזי הבא, משהו שאפשר לקום ולעשות. פרויקט בלי פעולה הבאה תקוע, גם אם הוא חשוב.","את הפרויקט עצמו לא \"עושים\"; עושים את הפעולות שלו, אחת אחרי השנייה. בדף הפרויקט יש מקום גם ל\"למה\", לחלקים, לאבני דרך ולסיעור מוחות."], ex:["פרויקט: \"טיול משפחתי לגליל\". תוצאה: \"צימר סגור ומסלול מוכן לשלושה ימים\". הפעולה הבאה: \"לשאול את יעל אילו תאריכים נוחים לה\" – ולא \"לארגן טיול\", שהוא לא צעד אלא כל הפרויקט."]},
   {t:"תחומים, שוטף ורשימות", h:"projects", spot:()=>tourNav("map"), say:["הפרויקטים מסודרים בתחומי חיים – עבודה, בית, משפחה, בריאות וכן הלאה. התחום הוא לא משהו שגומרים, אלא אזור שצריך לשמור עליו.","יש שני סוגים נוספים לצד פרויקט: שוטף – דבר שאין לו סוף, ויש בו פעולות שחוזרות (למשל \"הכנת התוכנית השבועית\"). רשימה – אוסף פריטים בלי סדר, כמו קניות או ספרים לקרוא."], ex:["בתחום \"בית\": הפרויקט \"לשפץ את המרפסת\", השוטף \"תחזוקת הבית\" והרשימה \"קניות\"."]},
-  {t:"תאריכים: רק כשהם אמיתיים", h:"next", spot:()=>tourNav("next"), say:["ב\"הפעולות הבאות\" רואים את כל מה שאפשר לעשות עכשיו. רוב הפעולות לא צריכות תאריך בכלל, ותאריך מומצא רק מלכלך את הרשימה.","דדליין – עד מתי זה חייב להיות גמור. הפעולה מופיעה ברשימה כל הזמן, כדי שאפשר יהיה להתקדם בה בזמן.","\"ביום\" – אפשר, או צריך, לעשות את זה רק באותו יום. עד אז זה לא מופיע.","\"הסתר עד\" – לא רלוונטי עד תאריך מסוים. עד אז זה מוסתר, ואז חוזר לרשימה לבד."], ex:["\"להגיש דוח שנתי\" – דדליין ב־31.12.","\"להחזיר את הספר לספרייה\" – ביום שלישי, כי רק אז עוברים שם.","\"להזמין מתנה ליום ההולדת של רון\" – הסתר עד שבועיים לפני."]},
+  {t:"תאריכים: רק כשהם אמיתיים", h:"next", spot:()=>tourNav("next"), say:["ב\"הפעולות הבאות\" רואים את כל מה שאפשר לעשות עכשיו. רוב הפעולות לא צריכות תאריך בכלל, ותאריך מומצא רק מלכלך את הרשימה.","דדליין – עד מתי זה חייב להיות גמור. הפעולה מופיעה ברשימה כל הזמן, כדי שאפשר יהיה להתקדם בה בזמן.","\"מתי זה יופיע במערכת?\" – עד אז זה לא ברשימות: יום, שבוע או חודש לפני, או מתאריך מסוים. כשזה מופיע רק ביום עצמו – זה \"ביום\": אפשר, או צריך, לעשות את זה רק באותו יום.","אפשר גם לכתוב במילים: \"כל יום ה', מופיע מיום א' שלפני\"."], ex:["\"להגיש דוח שנתי\" – דדליין ב־31.12.","\"להחזיר את הספר לספרייה\" – ביום שלישי, כי רק אז עוברים שם.","\"להזמין מתנה ליום ההולדת של רון\" – מופיע שבועיים לפני."]},
   {t:"ממתינים ואנשים", h:"next", spot:()=>tourNav("next"), say:["כשהצעד הבא תלוי במישהו אחר, רושמים אותו כממתין: אצל מי הכדור, ומתי לבדוק. הממתין לא מפריע ברשימה, וביום שנקבע הוא חוזר ומזכיר לשאול.","ויש דברים שלא צריך לעשות, רק לדבר עליהם עם מישהו בהזדמנות הבאה. אלה נשמרים אצל אותו אדם, תחת \"לדבר עם\"."], ex:["\"ממתין: הצעת מחיר מהנגר\" – לבדוק ביום ראשון.","\"לדבר עם אבא: מה עושים בחג\" – יעלה כשתפתחו את הדף של אבא."]},
   {t:"רעיונות וחומר עזר", h:"projects", spot:()=>tourNav("map"), say:["לא כל דבר הוא פעולה. מה שאולי יקרה פעם – רעיון. מה שצריך רק לשמור ולעיין בו – חומר עזר.","שניהם נשמרים בתוך הפרויקט או התחום, ולא נכנסים לשום רשימת עבודה, כך שהרשימות נשארות נקיות. בסקירה השבועית עוברים על הרעיונות, ומה שהבשיל הופך לפעולה או לפרויקט."], ex:["\"ללמוד לנגן בעוד\" – רעיון.","\"מספר הפוליסה של ביטוח הרכב\" – חומר עזר בתחום \"רכב\"."]},
   {t:"עכשיו: פעולה אחת", h:"", spot:()=>tourNav("now"), say:["כשמגיע הזמן לעבוד, לא צריך לעבור על כל הרשימות. במסך \"עכשיו\" בוחרים פעולה אחת ועובדים רק עליה.","ההצעות נבנות לפי מה שדחוף (דדליינים ותאריכים) ולפי המקום שבו נמצאים. מה שלא מתאים עכשיו – \"אחר כך\".","מכל פעולה אפשר לפתוח שיחה עם Claude שכבר יודע את הפרטים: \"לעבוד על זה עם Claude\"."], ex:["בבית בערב מוצע \"לתקן את ידית הארון\", ולא \"להתקשר לספק\" – המשרד כבר סגור."]},
   {t:"הסקירות: לשמור על האמון", h:"", spot:()=>tourNav("review"), say:["השיטה עובדת רק כשסומכים על הרשימות, וסומכים עליהן רק כשהן מעודכנות. לכן חוזרים אליהן בקביעות, והשחף מוביל את הדרך – מסך אחרי מסך.","הסקירה המהירה – פעם או פעמיים ביום, כמה דקות: לרוקן את הדלי, לבדוק את הממתינים, להחליט מה להיום.","הסקירה המלאה – פעם בשבוע, כחצי שעה: לרוקן את הראש, לעבור על היומן אחורה וקדימה, לוודא שלכל פרויקט יש פעולה הבאה, לעבור על הרעיונות, ולבחור על מה לשים דגש בשבוע הקרוב."]},
   {t:"סדר עבודה מומלץ", h:"", say:["בבוקר: סקירה מהירה, ואז \"עכשיו\".","במהלך היום: כל דבר חדש נרשם מיד ונכנס לדלי, בלי לעצור את מה שעושים.","פעם ביום: לרוקן את הדלי עד הסוף.","פעם בשבוע: הסקירה המלאה."], ex:["יום רגיל: 8:30 סקירה מהירה, חמש דקות. אחר כך \"עכשיו\" – פעולה אחר פעולה. בצהריים עולים שלושה דברים, ונרשמים בפלוס. בערב: שלושת הפריטים בדלי ממוינים בדקה. ביום שישי בבוקר: הסקירה המלאה, עם קפה."], note:"GTD® ו־Getting Things Done® הם סימנים רשומים של David Allen Company. אין קשר לחברה ואין ממנה אישור."},
 ];
+/* the short tour (Matityahu, 7 Dec 2026, after Yoav read 4 of 14 stations): the same welcome, then four stations – only what is needed to start.
+   The choice is made on the welcome station; the full tour stays as it was. */
+const TOUR_SHORT=[TOUR[0],
+  {t:"איך זה עובד", h:"", spot:()=>$("#addBtn"), say:["כל מה שמעסיק אותך – נרשם מיד, בפלוס שבראש המסך, כמו שהוא. בלי לנסח יפה ובלי להחליט כלום. כך הראש מתפנה.","מה שנרשם מחכה בדלי. פעם ביום ממיינים אותו, וכל דבר עובר למקום שלו.","וכשעובדים – בוחרים פעולה אחת ב\"עכשיו\", ועובדים רק עליה."], ex:["באמצע שיחה עולה \"לשלוח לדני את ההקלטה\" – שתי שניות בפלוס, וחוזרים לשיחה."]},
+  {t:"הדלי: מה זה, ולאן", h:"inbox", spot:()=>tourNav("inbox"), say:["על כל פריט בדלי שתי החלטות: מה הוא – פעולה, פרויקט (יותר מצעד אחד), ממתין (הכדור אצל מישהו אחר), רעיון או חומר עזר – ולאן הוא שייך.","האפליקציה מציעה החלטה (✨). נכונה – \"אישור\". לא – משנים רק את מה שצריך. היא לומדת מכל תיקון.","תאריך – רק כשיש תאריך אמיתי. מה שלוקח פחות משתי דקות – עדיף לעשות מיד."], ex:["\"להתקשר לרופא שיניים\" – פעולה. \"לשפץ את המרפסת\" – פרויקט. \"מחכה לתשובה מנועה\" – ממתין."]},
+  {t:"עכשיו: פעולה אחת", h:"", spot:()=>tourNav("now"), say:["כשמגיע הזמן לעבוד, לא עוברים על כל הרשימות: בוחרים פעולה אחת, ועובדים רק עליה. כל השאר מחכה ברשימות.","כשהיא גמורה – מסמנים, ובוחרים את הבאה."]},
+  {t:"הסקירות", h:"", spot:()=>tourNav("review"), say:["סומכים על הרשימות רק כשהן מעודכנות. לכן חוזרים אליהן, והשחף מוביל:","הסקירה המהירה – פעם או פעמיים ביום, כמה דקות: הדלי, הממתינים, מה להיום.","הסקירה המלאה – פעם בשבוע, כחצי שעה: ראש פנוי, יומן, ולכל פרויקט פעולה הבאה."], note:"הסיור המקיף – בתפריט הציפור, מתי שתרצו. GTD® ו־Getting Things Done® הם סימנים רשומים של David Allen Company. אין קשר לחברה ואין ממנה אישור."},
+];
+let tourMode=null;   // "short" | "full"; null on the welcome station of a fresh tour
+const tourList = () => tourMode==="short" ? TOUR_SHORT : TOUR;
 let tourOn=false, tourI=0, tourT=0;
 const tourLayer=document.createElement("div"); tourLayer.id="tourLayer"; tourLayer.dir="rtl"; tourLayer.hidden=true;
 const tourSpot=document.createElement("div"); tourSpot.className="rv-spot off";
@@ -10228,7 +10238,7 @@ const tourSave = o => { try{ localStorage.setItem(TOUR_LS, JSON.stringify({...to
 function openTour(from){
   if (tourOn || rvOn) return;
   closeMenu(); for (const d of document.querySelectorAll("dialog[open]")) d.close(); if (sheetOpen) closeSheet();
-  const s=tourSaved(); tourI = s.step>0 && s.step<TOUR.length ? s.step : 0;
+  const s=tourSaved(); tourMode = s.step>0 ? (s.mode==="short" ? "short" : "full") : null; tourI = s.step>0 && s.step<tourList().length ? s.step : 0;
   tourOn=true; tourBird.replaceChildren(reviewBirdSvg()); document.body.append(tourLayer); tourLayer.hidden=false;
   tourBird.style.transition="none"; const r=from && from.width ? from : {left:innerWidth/2, top:-60, width:0, height:0};
   tourBird.style.transform=`translate(${Math.round(r.left+r.width/2-23)}px,${Math.round(r.top+r.height/2-23)}px)`; tourBird.getBoundingClientRect(); tourBird.style.transition="";
@@ -10236,10 +10246,11 @@ function openTour(from){
 }
 function tourClose(done){
   if (!tourOn) return; tourOn=false; clearTimeout(tourT);
-  tourSave(done ? {step:0, done:Date.now()} : {step:tourI, seen:Date.now()});
+  const short=tourMode==="short";
+  tourSave(done ? {step:0, done:Date.now(), ...(short ? {short:Date.now()} : {full:Date.now()})} : {step:tourI, seen:Date.now(), mode:tourMode});
   tourLayer.hidden=true; tourLayer.remove(); render();
   if (done && tourToMind()){ tourMind(); return; }
-  toast(done ? "הסיור הסתיים. אפשר לחזור אליו מתפריט הציפור" : "אפשר להמשיך מאותה תחנה מתפריט הציפור");
+  toast(done ? (short ? "הסיור הקצר הסתיים. המקיף – בתפריט הציפור" : "הסיור הסתיים. אפשר לחזור אליו מתפריט הציפור") : "אפשר להמשיך מאותה תחנה מתפריט הציפור");
 }
 /* someone new (nothing in the app yet) finishes the tour on the review's "ריקון הראש" page, not on an empty "עכשיו" (6 Dec 2026) */
 const tourToMind = () => !projects.size && !rvOn;
@@ -10288,15 +10299,15 @@ function pracPick(){
 }
 function pracEnd(){ pracHide(); tourPrac=null; tourSave({prac:Date.now()}); render(); }
 function tourGo(i){
-  tourI=Math.max(0, Math.min(TOUR.length-1, i)); tourSave({step:tourI});
-  const st=TOUR[tourI];
+  tourI=Math.max(0, Math.min(tourList().length-1, i)); tourSave({step:tourI, mode:tourMode});
+  const st=tourList()[tourI];
   if (location.hash.slice(1)!==st.h) location.hash=st.h;
   tourBub.classList.add("hide"); tourBird.classList.add("flying");
   clearTimeout(tourT); tourT=setTimeout(tourPaint, 320);
 }
 function tourPaint(){
   if (!tourOn) return;
-  const st=TOUR[tourI], n=TOUR.length;
+  const st=tourList()[tourI], n=tourList().length;
   const top=document.createElement("div"); top.className="rvb-top";
   const bar=document.createElement("div"); bar.className="tour-bar"; for (let j=0;j<n;j++){ const i=document.createElement("i"); if (j<tourI) i.className="d"; if (j===tourI) i.className="c"; bar.append(i); }
   const x=document.createElement("button"); x.type="button"; x.className="rvb-x"; x.textContent="×"; x.setAttribute("aria-label","יציאה מהסיור"); x.title="יציאה (Esc)"; x.addEventListener("click", ()=>tourClose(false));
@@ -10310,8 +10321,17 @@ function tourPaint(){
   const cnt=document.createElement("span"); cnt.className="tour-n"; cnt.textContent=(tourI+1)+" / "+n;
   foot.append(cnt);
   if (tourI>0){ const b=document.createElement("button"); b.type="button"; b.className="ghost"; b.textContent="חזרה"; b.addEventListener("click", ()=>tourGo(tourI-1)); foot.append(b); }
-  const nx=document.createElement("button"); nx.type="button"; nx.className="btn rv-next-btn"; nx.textContent = tourI===n-1 ? (tourToMind() ? "לרוקן את הראש" : "סיום") : tourI===0 ? "להתחיל" : "הלאה";
-  nx.addEventListener("click", ()=>{ if (tourI===n-1) tourClose(true); else tourGo(tourI+1); }); foot.append(nx);
+  let nx;
+  if (tourI===0){   // the welcome: which tour (the bar and the count follow the choice)
+    cnt.textContent=""; bar.style.visibility="hidden";   // no stations to count before the choice
+    const ch=(label, m, cls)=>{ const b=document.createElement("button"); b.type="button"; b.className=cls; b.textContent=label; b.addEventListener("click", ()=>{ tourMode=m; tourGo(1); }); foot.append(b); return b; };
+    ch("סיור מקיף · "+TOUR.length, "full", "ghost");
+    nx=ch("סיור קצר · "+TOUR_SHORT.length, "short", "btn rv-next-btn");
+    if (tourMode==="full") nx=foot.querySelector(".ghost");
+  } else {
+    nx=document.createElement("button"); nx.type="button"; nx.className="btn rv-next-btn"; nx.textContent = tourI===n-1 ? (tourToMind() ? "לרוקן את הראש" : "סיום") : "הלאה";
+    nx.addEventListener("click", ()=>{ if (tourI===n-1) tourClose(true); else tourGo(tourI+1); }); foot.append(nx);
+  }
   tourBub.replaceChildren(top, body, foot);
   tourPlace();
   tourBub.classList.remove("hide");
@@ -10319,7 +10339,7 @@ function tourPaint(){
 }
 function tourPlace(){
   if (!tourOn && !pracOn) return;
-  const sp = pracOn ? pracSpotFn : TOUR[tourI].spot, el=sp && sp();
+  const sp = pracOn ? pracSpotFn : tourList()[tourI].spot, el=sp && sp();
   const r=el && el.offsetParent!==null ? el.getBoundingClientRect() : null;
   if (r && r.width){ const pad=6; tourSpot.classList.remove("off"); Object.assign(tourSpot.style,{top:(r.top-pad)+"px", left:(r.left-pad)+"px", width:(r.width+pad*2)+"px", height:(r.height+pad*2)+"px"}); }
   else tourSpot.classList.add("off");
@@ -10337,7 +10357,7 @@ document.addEventListener("keydown", e=>{ if (pracOn && e.key==="Escape"){ e.pre
 document.addEventListener("keydown", e=>{
   if (!tourOn) return;
   if (e.key==="Escape"){ e.preventDefault(); e.stopImmediatePropagation(); tourClose(false); }
-  else if ((e.key==="ArrowLeft" || e.key==="ArrowRight") && !isTextField(document.activeElement)){ e.preventDefault(); e.stopImmediatePropagation(); const fwd=e.key==="ArrowLeft"; if (fwd && tourI===TOUR.length-1) tourClose(true); else tourGo(tourI+(fwd?1:-1)); }
+  else if ((e.key==="ArrowLeft" || e.key==="ArrowRight") && !isTextField(document.activeElement)){ e.preventDefault(); e.stopImmediatePropagation(); const fwd=e.key==="ArrowLeft"; if (fwd && tourI===tourList().length-1) tourClose(true); else if (fwd && tourI===0 && !tourMode) return; else tourGo(tourI+(fwd?1:-1)); }
   else if (e.code==="Space" || e.key==="Enter") return;
   else if (!e.target.closest?.("#tourLayer")) e.stopImmediatePropagation();   // the app's own keys wait while the tour is open
 }, true);
