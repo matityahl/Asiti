@@ -52,15 +52,15 @@
   --a1:#C0683F; --a2:#3F64A8; --a3:#3B8A5A; --a4:#9A7A1F; --a5:#7A55A6; --a6:#C24E78; --a7:#2E8A92; --a8:#6E7672;
   --display:"Fredoka","Assistant",system-ui,sans-serif; --body:"Assistant",system-ui,-apple-system,"Segoe UI",sans-serif;
   --shadow:0 1px 2px rgba(20,40,35,.06),0 6px 20px -10px rgba(20,40,35,.18);
-  --ill-line:#26302E; --i-yellow:#F4C24F; --i-red:#E4684F; --i-green:#6CB47F; --i-blue:#6E9BDA; --i-pink:#F0A0BA; --i-cream:#FFF9EE; --i-brown:#B67D50;
+  --scrim:color-mix(in oklab,#1D2725 35%,transparent); --ill-line:#26302E; --i-yellow:#F4C24F; --i-red:#E4684F; --i-green:#6CB47F; --i-blue:#6E9BDA; --i-pink:#F0A0BA; --i-cream:#FFF9EE; --i-brown:#B67D50;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --ill-line:#0D1211; --i-yellow:#E9BC52; --i-red:#DB6E58; --i-green:#71B583; --i-blue:#7CA2DC; --i-pink:#E79CB5; --i-cream:#EDE6D8; --i-brown:#AE7B52;
+  --scrim:rgba(0,0,0,.35); --ill-line:#0D1211; --i-yellow:#E9BC52; --i-red:#DB6E58; --i-green:#71B583; --i-blue:#7CA2DC; --i-pink:#E79CB5; --i-cream:#EDE6D8; --i-brown:#AE7B52;
   --bg:#121816; --surface:#1A2220; --raised:#222C29; --ink:#E6ECE9; --muted:#97A49F; --line:#2B3532; --accent:#6FC2AC; --accent-ink:#0E1513;
   --a1:#E59A72; --a2:#8DAAE6; --a3:#7CCB98; --a4:#D8B65A; --a5:#B79BE0; --a6:#EC8FB1; --a7:#71C7CE; --a8:#A9B2AE;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px -12px rgba(0,0,0,.6); color-scheme:dark}}
 :root[data-theme="dark"]{
-  --ill-line:#0D1211; --i-yellow:#E9BC52; --i-red:#DB6E58; --i-green:#71B583; --i-blue:#7CA2DC; --i-pink:#E79CB5; --i-cream:#EDE6D8; --i-brown:#AE7B52;
+  --scrim:rgba(0,0,0,.35); --ill-line:#0D1211; --i-yellow:#E9BC52; --i-red:#DB6E58; --i-green:#71B583; --i-blue:#7CA2DC; --i-pink:#E79CB5; --i-cream:#EDE6D8; --i-brown:#AE7B52;
   --bg:#121816; --surface:#1A2220; --raised:#222C29; --ink:#E6ECE9; --muted:#97A49F; --line:#2B3532; --accent:#6FC2AC; --accent-ink:#0E1513;
   --a1:#E59A72; --a2:#8DAAE6; --a3:#7CCB98; --a4:#D8B65A; --a5:#B79BE0; --a6:#EC8FB1; --a7:#71C7CE; --a8:#A9B2AE;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px -12px rgba(0,0,0,.6); color-scheme:dark}
@@ -180,7 +180,7 @@ form.add .btn{background:var(--c);color:var(--surface)}
 
 /* ---- Dialogs ---- */
 dialog{border:0;padding:0;border-radius:22px;background:var(--raised); /* three layers: page, card, what floats above (the brother-in-law) */color:var(--ink);width:min(640px,calc(100vw - 32px));max-height:calc(100dvh - 48px - var(--kb,0px));bottom:var(--kb,0px);box-shadow:0 30px 80px -20px rgba(0,0,0,.45)}
-dialog::backdrop{background:color-mix(in oklab,var(--ink) 35%,transparent);backdrop-filter:blur(2px)}
+dialog::backdrop{background:var(--scrim);backdrop-filter:blur(2px)}   /* --scrim, not --ink (8 Dec): --ink is light in dark mode, so the backdrop lightened the page instead of dimming it */
 .proj{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .outcome{font:inherit;font-size:16px;line-height:1.45;color:var(--muted);background:transparent;border:1px solid transparent;border-radius:10px;padding:4px 8px;margin-inline-start:-9px;width:calc(100% + 9px);resize:none;min-width:0}
 .outcome:hover{border-color:var(--line)}
@@ -260,7 +260,7 @@ dialog:focus{outline:none}
 .step.flat{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px 10px}
 .due{border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:1px 9px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;flex:none}
 .due:hover{border-color:var(--muted)}
-.due.over{color:var(--a6);border-color:color-mix(in oklab,var(--a6) 45%,var(--line))}
+.due.over{color:color-mix(in oklab,var(--a6) 85%,var(--ink));border-color:color-mix(in oklab,var(--a6) 45%,var(--line))}   /* 15% --ink (8 Dec): plain --a6 was 4.38:1 at 12px; --ink darkens it in light mode and lightens it in dark */
 .due.dl:not(.over):not(.today){color:var(--ink)}   /* one kind of date (7 Dec 2026): plain; today – green, past – red */
 .due.ev{display:inline-flex;align-items:center;gap:4px}
 .due.ev svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -284,7 +284,8 @@ dialog:focus{outline:none}
 .now-card{--c:var(--a8);background:var(--surface);border:1px solid var(--line);border-radius:26px;padding:20px;display:flex;flex-direction:column;gap:14px;box-shadow:0 10px 30px -18px rgba(0,0,0,.35);}
 .now-card.follow{background:color-mix(in oklab,var(--fu) 9%,var(--surface))}
 .now-card.empty{border-style:dashed;align-items:stretch}
-.now-pick{border:0;background:none;color:var(--muted);font:inherit;font-size:20px;padding:26px 8px;cursor:pointer}
+.now-pick{border:1px dashed var(--line);background:none;color:var(--muted);font:inherit;font-size:20px;padding:18px 14px;border-radius:10px;width:100%;cursor:pointer}   /* the desktop picker's dashed card (8 Dec): as bare grey text the only action on the screen didn't look tappable */
+.now-pick:hover:not(:disabled){color:var(--ink);border-color:var(--accent)}
 .now-pick:disabled{cursor:default}
 .now-chk{flex:none;width:23px;height:23px;margin-top:3px;border-radius:50%;border:2px solid var(--c);background:none;color:transparent;cursor:pointer;display:grid;place-items:center;padding:0}
 .now-chk svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
@@ -388,7 +389,7 @@ a.now-cal:hover{color:var(--ink);border-color:var(--muted)}
 .now-info .dl{color:var(--a6)}
 .now-info .fu{color:var(--fu)}
 .now-info .over{color:var(--a6)}
-.now-pick{font-size:22px}
+.now-pick{font-size:18px}
 .now-card.offer{gap:14px;align-items:center}
 .dk-offer{display:flex;flex-direction:column;gap:8px;padding:16px 18px}
 .dk-offer-t{margin:0;font-size:19px;font-weight:600}
@@ -691,7 +692,7 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .stuck-tag{border:0;background:none;font:inherit;font-size:12px;color:var(--muted);padding:1px 2px;cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
 .st-box{display:flex;flex-direction:column;gap:8px;max-width:340px}
 .st-why{margin:0;font-size:13px;color:var(--muted)}
-.bk-pop{max-width:min(360px,calc(100vw - 32px))}.bk-row{display:flex;gap:10px;align-items:center;padding:4px 0;font-size:14px}.bk-row span{flex:1}.bk-pop .rv-warn{color:var(--danger,#c0392b)}
+.bk-pop{max-width:min(360px,calc(100vw - 32px))}.bk-row{display:flex;gap:10px;align-items:center;padding:4px 0;font-size:14px}.bk-row .bk-go{padding:3px 12px;font-size:13px}.bk-row span{flex:1}.bk-pop .rv-warn{color:var(--danger,#c0392b)}
 .st-chips{display:flex;flex-wrap:wrap;gap:6px}
 .st-chips .dt-chip[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .st-sub{display:flex;flex-direction:column;gap:6px;border-inline-start:2px solid var(--line);padding-inline-start:10px}
@@ -884,9 +885,9 @@ body.rv-running .icon-qr{visibility:hidden}
 .tri-new-f{display:flex;gap:8px;margin-top:6px}
 .tri-new-f input{flex:1;min-width:0;font:inherit;font-size:15px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
 #triageDlg{width:min(520px,calc(100vw - 24px));overflow:visible;background:transparent;box-shadow:none;border:0;padding:0}
-#triageDlg::backdrop{background:color-mix(in oklab,var(--ink) 35%,transparent);backdrop-filter:blur(2px)}
+#triageDlg::backdrop{background:var(--scrim);backdrop-filter:blur(2px)}
 .tri-box{background:var(--surface);color:var(--ink);border-radius:22px;box-shadow:0 30px 80px -20px rgba(0,0,0,.45);padding:22px 20px 18px;max-height:calc(100dvh - 120px);overflow:auto;display:flex;flex-direction:column;gap:14px}
-.tri-item{font:inherit;font-size:15px;color:var(--muted);text-align:center;background:transparent;border:1px solid transparent;border-radius:10px;padding:4px 8px;width:100%}
+.tri-item{font:inherit;font-size:15px;color:var(--ink);text-align:center;background:transparent;border:1px solid transparent;border-radius:10px;padding:4px 8px;width:100%;text-overflow:ellipsis}   /* ink + … (8 Dec): the item being sorted was the faintest text on the card, and cut mid-word */
 .tri-item:focus{outline:none;border-color:var(--accent);background:var(--bg);color:var(--ink)}
 .tri-q{margin:0;text-align:center;font-family:var(--display);font-weight:600;font-size:26px;line-height:1.2}
 .tri-mini{display:flex;gap:8px;margin-top:2px}
@@ -1220,6 +1221,7 @@ a.tri-opt,a.due{text-decoration:none}
 .sg-seg{display:inline-flex;align-items:center;gap:1px;max-width:100%;min-width:0}
 .sg-seg:has(.qa-date){flex:0 1 auto}
 .sg-conn{font-size:16px;font-weight:600;color:var(--ink);white-space:nowrap}
+.sg-seg>.sg-conn:first-child{margin-inline:4px}   /* a connector word ("ב") gets air on both sides (8 Dec): squeezed between the pills it read as a stray letter; the trailing "," stays tight */
 .proj-dlg > *{flex-shrink:0}
 .proj-dlg > .title{position:sticky;top:0;z-index:20;background:var(--surface);box-shadow:0 -60px 0 0 var(--surface),0 7px 8px -8px rgba(0,0,0,.28)}
 .step.pend .chk,.pp-ag.pend .chk{background:var(--c,var(--accent));color:var(--surface);border-color:var(--c,var(--accent))}
@@ -1557,6 +1559,20 @@ body.desk2 .inboxview{max-width:var(--dk-w);margin:0}
 .ks-wrap{display:flex;flex-direction:column;gap:4px}
 /* a phone: no field under 16px – Safari zooms into smaller ones (the brother-in-law's review) */
 @media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select{font-size:16px!important}}
+/* a phone: 44px hit areas for the small controls, with no visual change – an invisible ::after around each (8 Dec, the UI review).
+   Sized so they stop short of the neighbours: the ✓ of a row, the × of a bucket item, the chips, the header buttons, the small links. */
+@media (pointer:coarse){
+  .chk,.rm-s,.due,button.pfx,#addBtn,#qrBtn,.now-ai,.nf-quick,.nf-btn,.nf-place .cfg-link,.rel-link{position:relative}
+  .chk::after,.rm-s::after,.due::after,button.pfx::after,#addBtn::after,#qrBtn::after,.dlg-x::after,.now-ai::after,.nf-quick::after,.nf-btn::after,.nf-place .cfg-link::after,.rel-link::after{content:"";position:absolute}
+  .chk::after{inset:-13px;border-radius:50%}
+  .rm-s::after{inset:-10px -9px}
+  .due::after{inset:-11px -4px}
+  button.pfx::after{inset:-16px -6px -3px}   /* stops above the action's own text, which opens the action */
+  #addBtn::after,#qrBtn::after{inset:-3px}
+  .dlg-x::after,.now-ai::after{inset:-4px}
+  .nf-quick::after,.nf-btn::after{inset:-7px -3px}
+  .nf-place .cfg-link::after,.rel-link::after{inset:-10px -4px}
+}
 /* the lists wing */
 .listsview{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;max-width:640px;width:100%;margin:0 auto;padding-bottom:12px}
 body.desk2 .listsview{max-width:var(--dk-w);margin:0}
@@ -4259,11 +4275,12 @@ function openBackups(anchor){
   const b=anchor || document.getElementById("qrBtn"), br=b.getBoundingClientRect(), el=openPop("pop", br.left+br.width/2, br), box=document.createElement("div"); box.className="pop-confirm bk-pop";
   let sure=null;
   const paint=()=>{ box.textContent="";
+    const hd=document.createElement("p"); hd.className="pop-h"; hd.textContent="גיבויים"; box.append(hd);   // a title, and restore looks destructive, not like copy (8 Dec)
     const h=document.createElement("p"); h.className="st-why"; h.textContent="גיבוי אוטומטי פעם ביום, נשמרים "+BK_KEEP+" ימים אחרונים."+(funnelSheet ? " עותק של האחרון – בגיליון של הלוכד, בלשונית \""+BK_TAB+"\"." : ""); box.append(h);
     if (!bkIndex.length){ const p=document.createElement("p"); p.textContent="עוד אין גיבוי."; box.append(p); }
     for (const x of bkIndex){ const r=document.createElement("div"); r.className="bk-row";
       const t=document.createElement("span"); t.textContent=bkWhen(x)+(x.why==="before-restore" ? " · לפני שחזור" : x.why==="manual" ? " · ידני" : "")+" · "+(x.n?.actions??"?")+" פריטים"; r.append(t);
-      const go=document.createElement("button"); go.type="button"; go.className="quiet-link"+(sure===x.id?" rv-warn":""); go.textContent = sure===x.id ? "בטוח? מה שנוסף מאז יימחק" : "לשחזר";
+      const go=document.createElement("button"); go.type="button"; go.className=(sure===x.id ? "pop-yes" : "pop-del")+" bk-go"; go.textContent = sure===x.id ? "בטוח? מה שנוסף מאז יימחק" : "לשחזר";
       go.addEventListener("click", async()=>{ if (sure!==x.id){ sure=x.id; paint(); return; } go.disabled=true; go.textContent="משחזר…";
         try{ const bf=await bkRestore(x); closeMenu(); toast("שוחזר המצב של "+bkWhen(x)+". המצב שהיה לפני כן נשמר כגיבוי ("+bkWhen(bf)+")."); }
         catch(e){ console.warn(e); go.disabled=false; sure=null; paint(); toast("השחזור לא הצליח. שום דבר לא נמחק לפני שנשמר גיבוי."); } });
@@ -11392,8 +11409,10 @@ const onBtnEarly = ae => !!ae?.matches?.("button, a[href], summary, [role=button
 const TOUR_LS="gtd-tour";
 const tourNav = k => desk2() ? document.querySelector(`#deskNav [data-k="${k}"]`) : (k==="review" ? $("#qrBtn") : document.querySelector(`#tabs [data-t="${k}"]`));
 const TOUR_N=14;
+/* the bird's menu (and the tour in it) is on the computer only: on a phone the bird opens the quick review, so the copy says where (8 Dec) */
+const tourMenu = () => rvDesk() ? "תפריט הציפור" : "תפריט הציפור במחשב";
 const TOUR=[
-  {t:"סיור באפליקציה", h:"", say:["ברוכים הבאים. האפליקציה בנויה בהשראת השיטה של דייוויד אלן לניהול הפעולות, והשחף יראה בכל תחנה את המקום האמיתי באפליקציה.","יש שני סיורים: קצר – 5 תחנות, רק מה שצריך כדי להתחיל לעבוד. מקיף – "+TOUR_N+" תחנות: עקרונות השיטה, איך האפליקציה בנויה ולמה, ובאיזה סדר כדאי לעבוד.","אפשר לצאת בכל שלב (×) ולחזור לאותה תחנה מתפריט הציפור. גם אחרי הקצר, המקיף מחכה שם."]},
+  {t:"סיור באפליקציה", h:"", say:["ברוכים הבאים. האפליקציה בנויה בהשראת השיטה של דייוויד אלן לניהול הפעולות, והשחף יראה בכל תחנה את המקום האמיתי באפליקציה.","יש שני סיורים: קצר – 5 תחנות, רק מה שצריך כדי להתחיל לעבוד. מקיף – "+TOUR_N+" תחנות: עקרונות השיטה, איך האפליקציה בנויה ולמה, ובאיזה סדר כדאי לעבוד.","אפשר לצאת בכל שלב (×) ולחזור לאותה תחנה מ"+tourMenu()+". גם אחרי הקצר, המקיף מחכה שם."]},
   {t:"עקרונות היסוד", h:"", say:["השיטה עומדת על חמישה שלבים, וכל מה שבאפליקציה משרת אחד מהם:","1. לכידה – כל מה שמעסיק אותך נרשם מיד, במקום אחד, ויוצא מהראש.","2. הבהרה – על כל פריט מחליטים: מה זה, והאם צריך לעשות עם זה משהו. אם כן – מה הצעד הפיזי הבא.","3. ארגון – כל דבר עובר למקום שלו: פרויקט, פעולה הבאה, ממתין, יומן, רעיון או חומר עזר.","4. סקירה – חוזרים לרשימות בקביעות, כדי שיהיו מעודכנות ואפשר יהיה לסמוך עליהן.","5. עשייה – בכל רגע בוחרים מה לעשות לפי המקום, הזמן, הכוח והחשיבות, ועובדים בלי לחשוב על כל השאר.","ושני רעיונות שעוברים לאורך כל הדרך: לכל דבר פתוח יש פעולה הבאה – צעד מוחשי שאפשר לקום ולעשות; ולכל פרויקט יש תוצאה ברורה – יודעים איך נראה \"גמור\"."]},
   {t:"הרעיון: ראש נקי", h:"", say:["הראש טוב בלחשוב, אבל גרוע בלזכור. כל דבר פתוח שלא נרשם ממשיך להציק: הוא קופץ בזמן הלא נכון, ומפריע להתרכז במה שעושים עכשיו.","לכן הכלל הראשון: כל מה שמעסיק אותך – גדול או קטן, של העבודה או של הבית – נרשם כאן. כשהכל רשום במקום אחד שאפשר לסמוך עליו, הראש פנוי לעבודה עצמה."], ex:["\"צריך לחדש את הדרכון\", \"רעיון לתוכנית על מוזיקה מברזיל\", \"לבדוק למה המזגן מטפטף\" – שלושה דברים קטנים שתופסים מקום בראש, עד שהם נרשמים."]},
   {t:"לכידה: לרשום מיד", h:"", spot:()=>$("#addBtn"), say:["ברגע שמשהו עולה – רושמים אותו, כמו שהוא. לא צריך לנסח יפה, לא צריך לבחור פרויקט ולא צריך להחליט עכשיו מה עושים איתו. זה מה שהופך את הרישום למהיר.","רושמים בפלוס שבראש המסך, או בשורה \"+ פעולה חדשה\" בראש הרשימה. בטלפון יש גם את הלוכד: הקלדה, הכתבה בקול או צילום מסך.","כל מה שנרשם בלי מיון נכנס לדלי, ומחכה שם להחלטה."], ex:["באמצע שיחה עולה \"לשלוח לדני את ההקלטה\" – שתי שניות בפלוס, וחוזרים לשיחה."]},
@@ -11414,7 +11433,7 @@ const TOUR_SHORT=[TOUR[0],
   {t:"איך זה עובד", h:"", spot:()=>$("#addBtn"), say:["כל מה שמעסיק אותך – נרשם מיד, בפלוס שבראש המסך, כמו שהוא. בלי לנסח יפה ובלי להחליט כלום. כך הראש מתפנה.","מה שנרשם מחכה בדלי. פעם ביום ממיינים אותו, וכל דבר עובר למקום שלו.","וכשעובדים – בוחרים פעולה אחת ב\"עכשיו\", ועובדים רק עליה."], ex:["באמצע שיחה עולה \"לשלוח לדני את ההקלטה\" – שתי שניות בפלוס, וחוזרים לשיחה."]},
   {t:"הדלי: מה זה, ולאן", h:"inbox", spot:()=>tourNav("inbox"), say:["על כל פריט בדלי שתי החלטות: מה הוא – פעולה, פרויקט (יותר מצעד אחד), ממתין (הכדור אצל מישהו אחר), רעיון או חומר עזר – ולאן הוא שייך.","האפליקציה מציעה החלטה (✨). נכונה – \"אישור\". לא – משנים רק את מה שצריך. היא לומדת מכל תיקון.","תאריך – רק כשיש תאריך אמיתי. מה שלוקח פחות משתי דקות – עדיף לעשות מיד."], ex:["\"להתקשר לרופא שיניים\" – פעולה. \"לשפץ את המרפסת\" – פרויקט. \"מחכה לתשובה מנועה\" – ממתין."]},
   {t:"עכשיו: פעולה אחת", h:"", spot:()=>tourNav("now"), say:["כשמגיע הזמן לעבוד, לא עוברים על כל הרשימות: בוחרים פעולה אחת, ועובדים רק עליה. כל השאר מחכה ברשימות.","כשהיא גמורה – מסמנים, ובוחרים את הבאה."]},
-  {t:"הסקירות", h:"", spot:()=>tourNav("review"), say:["סומכים על הרשימות רק כשהן מעודכנות. לכן חוזרים אליהן, והשחף מוביל:","הסקירה המהירה – פעם או פעמיים ביום, כמה דקות: הדלי, הממתינים, מה להיום.","הסקירה המלאה – פעם בשבוע, כחצי שעה: ראש פנוי, יומן, ולכל פרויקט פעולה הבאה."], note:"הסיור המקיף – בתפריט הציפור, מתי שתרצו. GTD® ו־Getting Things Done® הם סימנים רשומים של David Allen Company. אין קשר לחברה ואין ממנה אישור."},
+  {t:"הסקירות", h:"", spot:()=>tourNav("review"), say:["סומכים על הרשימות רק כשהן מעודכנות. לכן חוזרים אליהן, והשחף מוביל:","הסקירה המהירה – פעם או פעמיים ביום, כמה דקות: הדלי, הממתינים, מה להיום.","הסקירה המלאה – פעם בשבוע, כחצי שעה: ראש פנוי, יומן, ולכל פרויקט פעולה הבאה."], note:"הסיור המקיף – ב"+tourMenu()+", מתי שתרצו. GTD® ו־Getting Things Done® הם סימנים רשומים של David Allen Company. אין קשר לחברה ואין ממנה אישור."},
 ];
 let tourMode=null;   // "short" | "full"; null on the welcome station of a fresh tour
 const tourList = () => tourMode==="short" ? TOUR_SHORT : TOUR;
@@ -11443,7 +11462,7 @@ function tourClose(done){
   tourSave(done || atEnd ? {step:0, done:Date.now(), ...(short ? {short:Date.now()} : {full:Date.now()})} : {step:tourI, seen:Date.now(), mode:tourMode});
   tourLayer.hidden=true; tourLayer.remove(); render();
   if (done && tourToMind()){ tourMind(); return; }
-  toast(done || atEnd ? (short ? "הסיור הקצר הסתיים. המקיף – בתפריט הציפור" : "הסיור הסתיים. אפשר לחזור אליו מתפריט הציפור") : "אפשר להמשיך מאותה תחנה מתפריט הציפור");
+  toast(done || atEnd ? (short ? "הסיור הקצר הסתיים. המקיף – ב"+tourMenu() : "הסיור הסתיים. אפשר לחזור אליו מ"+tourMenu()) : "אפשר להמשיך מאותה תחנה מ"+tourMenu());
 }
 /* someone new (nothing in the app yet) finishes the tour on the review's "ריקון הראש" page, not on an empty "עכשיו" (6 Dec 2026) */
 const tourToMind = () => !projects.size && !rvOn;
