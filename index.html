@@ -219,6 +219,7 @@ dialog:focus{outline:none}
 .confirm{display:flex;gap:8px;align-items:center;font-size:14px}
 .confirm .yes{background:var(--a6);color:var(--surface);border:0;border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:600}
 .created{color:var(--muted);font-size:13px}
+.toast[popover]{top:auto;right:auto;margin:0;border:0;overflow:visible}   /* the top layer (8 Dec): only bottom/left place it */
 .toast.two{white-space:pre-line;border-radius:14px;text-align:start;line-height:1.45}
 .toast{z-index:45!important;position:fixed;bottom:calc(20px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;box-shadow:var(--shadow);z-index:20;max-width:calc(100vw - 32px)}
 
@@ -2198,7 +2199,11 @@ const store = {
 };
 
 const refreshActions = () => { render(); renderDialog(); };
-function toast(msg){ const t=$("#toast"); if (hintQ){ msg = msg ? msg+"\n"+hintQ : hintQ; hintQ=null; } t.textContent=msg; t.classList.toggle("two", /\n/.test(msg)); t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true, Math.max(2600, String(msg).length*65)); }   // a long sentence stays long enough to read
+/* the toast sits in the top layer (a popover), so an open window does not hide it (8 Dec: the "ממתין" hint from the action card
+   was behind the card). Shown again each time – it goes above a window opened after it. */
+function toast(msg){ const t=$("#toast"); if (hintQ){ msg = msg ? msg+"\n"+hintQ : hintQ; hintQ=null; } t.textContent=msg; t.classList.toggle("two", /\n/.test(msg)); t.hidden=false;
+  if (t.showPopover) try{ if (!t.popover) t.popover="manual"; if (t.matches(":popover-open")) t.hidePopover(); t.showPopover(); }catch(e){}
+  clearTimeout(toast._t); toast._t=setTimeout(()=>{ t.hidden=true; try{ if (t.matches(":popover-open")) t.hidePopover(); }catch(e){} }, Math.max(2600, String(msg).length*65)); }   // a long sentence stays long enough to read
 function report(e){ console.warn(e); toast("השמירה נכשלה. נסו שוב בעוד רגע."); }
 /* one sentence, once, the first time a concept comes up (8 Dec 2026 – Yoav, day 1 #10: "והשאר בהקשר"; like gtd-hint-later).
    Not when the concept is already in use (had). It rides on the next toast, or shows alone */
