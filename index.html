@@ -6627,7 +6627,7 @@ function renderInbox(force){
     if ((a.captureId || a.todoistId) && (findDup(a.text,"inbox",a.id) || findDup(a.text,null))){ const md=document.createElement("span"); md.className="maybe-dup"; md.textContent="אולי כפול"; bt.append(md); }
     if (!bkSel){ const S=sgFor(a); if (sortComplete(S) && S.kind!=="event"){ const sg=document.createElement("span"); sg.className="bk-sug"; sg.append(sparkMark(), document.createTextNode(" "+sgSentence(S))); bt.append(sg); } }
     else bt.setAttribute("aria-pressed", String(bkSel.has(a.id)));
-    bt.addEventListener("click", ()=>{ if (row.dataset.swiped) return; if (bkSel){ bkSel.has(a.id)?bkSel.delete(a.id):bkSel.add(a.id); renderInbox(); return; } deskTriOff=false; sideFrom=null; openTriage(a.id); });
+    bt.addEventListener("click", ()=>{ if (row.dataset.swiped) return; if (bkSel){ bkSel.has(a.id)?bkSel.delete(a.id):bkSel.add(a.id); renderInbox(); return; } deskTriOff=false; sideFrom=null; openTriage(a.id, {chain:!isDesk()}); });
     const rm=document.createElement("button"); rm.type="button"; rm.className="rm-s"; rm.setAttribute("aria-label","למחוק"); rm.textContent="×"; rm.addEventListener("click", ()=>bkDelete(a.id));
     row.append(bt, ...deskBk(a), rm); if (!bkSel && !isDesk()) bkSwipe(row, a.id); list.append(row);
     { const au=!bkSel && audioEl(a, "bk-audio"); if (au) list.append(au); }
@@ -6704,7 +6704,7 @@ function openTriage(id, opts={}){
     const S={...SORT0(), ...(opts.seed||{}), open:true};
     S.dr=sgDr(a);
     if (!opts.seed) sgApply(S, sgGuess(a.text));   // the suggestion card starts from the student's guess
-    tri={id, mode:"sort", S};
+    tri={id, mode:"sort", S, chain: opts.chain && !rvOn && !tourPrac ? (opts.chain===true ? inboxItems().map(x=>x.id) : opts.chain) : null};
     if (!opts.seed){ const c=teachOf(a);   // the teacher: its answer kept on the item, or one call now; it fills what was not touched
       if (c) sgTeachApply(S, c);
       else if (sample) teachMany([{id, text:a.text}]).then(m=>{ const g=m.get(id); if (g && tri && tri.S===S && (actions.get(id)?.text===a.text)){ sgTeachApply(S, g); tri.repaint?.(); } }); }
@@ -6712,7 +6712,12 @@ function openTriage(id, opts={}){
   renderTriage(); showDlg(triageDlg, !opts.noFocus); deskMarks();
 }
 function triClose(){ if (triageDlg.open) triageDlg.close(); tri=null; }
-triageDlg.addEventListener("close", ()=>{ tri=null; });
+/* the phone (8 Dec, Matityahu: "אחרי מיון, הפריט הבא בדלי נפתח לבד – כמו במחשב"): opened from the bucket, the item that leaves opens the next one in the same window; none left – it closes on the empty bucket */
+function triLeave(id){ const ch=tri && tri.mode==="sort" && tri.id===id ? tri.chain : null; if (!ch){ triClose(); return; }
+  const live=x=>{ const b=x!==id && actions.get(x); return !!b && isInbox(b) && !b.done; }, i=ch.indexOf(id), nx=ch.slice(i+1).find(live) || ch.slice(0, Math.max(i,0)).find(live) || inboxItems().map(x=>x.id).find(live);
+  if (!nx || !triageDlg.open){ triClose(); return; }
+  openTriage(nx, {chain:ch}); }
+triageDlg.addEventListener("close", ()=>{ tri=null; if (undoBtn.parentNode===triageDlg) document.body.append(undoBtn); });
 triageDlg.addEventListener("click", e=>{ if (e.target===triageDlg) triClose(); });
 
 function renderTriage(){
@@ -6725,6 +6730,7 @@ function renderTriage(){
   // the practical round: the bird stays with you while sorting (Yoav, 7 Dec 2026) – one line over the card
   if (tourPrac && tri.mode==="sort"){ const h=document.createElement("p"); h.className="tri-prac"; h.textContent="סבב מעשי · פריט "+Math.min(tourPrac.sorted+1, PRAC_N)+" מתוך "+PRAC_N+": מה זה, ולאן? מה שסומן – ניחוש, אפשר לשנות. ואז \"לאשר\"."; box.prepend(h); }
   triageDlg.replaceChildren(box,x);
+  if (tri.chain) triageDlg.append(undoBtn);   // one after another in a window: the undo of the one before stays in reach (outside, the open window makes it inert)
 }
 /* ---------- A guess for sorting, from the text alone (3 Dec 2026: local and deterministic, no AI).
    People by name (like mentions) or by the word before "יחזור אליי", projects by shared words, Hebrew time phrases,
@@ -7973,14 +7979,14 @@ function renderSortItem(box, a){
   const more=document.createElement("div"); more.className="sg-more";
   const txt=()=>item.value.trim().replace(/\s+/g," ")||a.text;
   // an event goes into Google Calendar, and the item leaves the bucket (the undo icon brings it back)
-  const book=()=>{ const t=txt(); triClose(); bucketToCal(id, t).catch(report); };
-  const del=()=>{ const data=actions.get(id); triClose(); store.deleteAction(id).then(()=>setUndo({kind:"restore", id, data})).catch(report); };
+  const book=()=>{ const t=txt(); triLeave(id); bucketToCal(id, t).catch(report); };
+  const del=()=>{ const data=actions.get(id); triLeave(id); store.deleteAction(id).then(()=>setUndo({kind:"restore", id, data})).catch(report); };
   const save=async(S2, btn)=>{
     if (S2.kind==="event"){ book(); return; }
     if (!sortComplete(S2)) return;
     const snap=actions.get(id) ? {...actions.get(id)} : null;
     if (btn) btn.disabled=true;
-    try{ const msg=await sortSave(S2, txt(), id); sortRemember(S2); toast(msg); triClose(); if (snap && S2.kind!=="project") setUndo({kind:"restore", id, data:snap}); }
+    try{ const msg=await sortSave(S2, txt(), id); sortRemember(S2); toast(msg); triLeave(id); if (snap && S2.kind!=="project") setUndo({kind:"restore", id, data:snap}); }
     catch(e){ report(e); if (btn) btn.disabled=false; }
   };
   const repaint=()=>{
