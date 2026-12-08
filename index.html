@@ -1478,11 +1478,14 @@ body.desk2 .dk-head .nf-bar:not(:has(:not(.nf-btn))){display:none}
 .dr.pend .dr-chk{background:var(--c,var(--accent));border-color:var(--c,var(--accent));color:var(--surface)}
 .dr.pend .dr-t{text-decoration:line-through;opacity:.55}
 .dr-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.5px;line-height:1.35}
-.dr.open .dr-t,.dr.open .dr-m,.dr.open .dr-tags,.dr.open .dr-stuck,.dr.open .pfx-more{display:none}   /* open: the card says when (Yoav, day 2: the date sat on the title) */
+.dr.open .dr-t,.dr.open .dr-m,.dr.open .dr-tags,.dr.open .dr-stuck,.dr.open .pfx-more,.dr.open .dr-p{display:none}   /* open: the card says when (Yoav, day 2: the date sat on the title) */
 .dr-mark{font-size:11px;font-weight:600;color:var(--c,var(--accent));border:1px solid color-mix(in oklab,var(--c,var(--accent)) 45%,transparent);border-radius:5px;padding:0 5px;margin-inline-end:7px;vertical-align:.1em}
 .dr-m,.dr-tags{flex:none;font-size:12.5px;color:var(--muted);white-space:nowrap}
 .dr-m.over{color:#b3261e}
 .dr.follow .dr-m{color:var(--fu)}
+.dr-p{flex:none;width:clamp(90px,24%,190px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;font:inherit;font-size:12px;color:var(--muted);padding:0;text-align:start}   /* the project, at the row's end (8 Dec) */
+button.dr-p{cursor:pointer}
+button.dr-p:hover{color:var(--ink);text-decoration:underline}
 .dr-stuck{flex:none;border:0;background:none;font:inherit;font-size:12px;color:#a15c00;cursor:pointer;padding:0 4px}
 .dr-hov{display:none;align-items:center;gap:2px;flex:none}
 .dr-line:hover .dr-hov,.dr.kb-on .dr-hov{display:flex}
@@ -10800,13 +10803,18 @@ function dkRow(a, opts={}){
   const line=dkEl("div","dr-line");
   const chk=dkEl("button","chk dr-chk"); chk.setAttribute("aria-label","סימון כבוצע"); chk.append(checkIcon());
   chk.addEventListener("click", e=>{ e.stopPropagation(); pendDoneTap(id, row); });
-  const t=pfxFill(dkEl("span","dr-t"), opts.pname, a.text, opts.pname && opts.pid ? ()=>dkGo("p:"+opts.pid) : null);
+  /* the project's name: on the row's own line, at its end, small and muted (8 Dec, Matityahu: "לא ברור איזה פרויקט שייך לאיזו פעולה" –
+     a caption above the text read as part of the row above). A column of its own, so the dates stay aligned (pcol: the list has one,
+     a row with no project keeps it empty). The big "now" row keeps it above. */
+  const pin=(opts.pname || opts.pcol) && !/\bdk-fx\b/.test(opts.cls||"");
+  const t=pfxFill(dkEl("span","dr-t"), pin ? null : opts.pname, a.text, !pin && opts.pname && opts.pid ? ()=>dkGo("p:"+opts.pid) : null);
   if (opts.mark){ const m=dkEl("span","dr-mark",opts.mark); t.querySelector(".pfx-tx").prepend(m); }
   line.append(chk, t); if (a.fav) line.append(favMark());
   if (isStuck(a)){ const st=dkEl("button","dr-stuck",stuckWhy(a)); st.title="למה זה תקוע?"; st.addEventListener("click", e=>{ e.stopPropagation(); openStuck(id, e.clientX, st.getBoundingClientRect()); }); line.append(st); }
   { const tt=tagsOf(a); if (tt.length) line.append(dkEl("span","dr-tags",tt.map(x=>"#"+x).join(" "))); }
   const mt=dkMetaText(a); if (mt){ const m=dkEl("span","dr-m",mt); if (datesOf(a).some(e=>entryState(e)==="over")) m.classList.add("over"); line.append(m); }
   { const lc=listChip(a); if (lc) line.append(lc); }
+  if (pin){ const pp=dkEl(opts.pname && opts.pid ? "button" : "span","dr-p",opts.pname||""); if (opts.pname) pp.title=opts.pname; if (opts.pname && opts.pid){ pp.type="button"; pp.addEventListener("click", e=>{ e.stopPropagation(); dkGo("p:"+opts.pid); }); } line.append(pp); }
   if (opts.extra){ const mo=dkEl("span","pfx-more","+"+opts.extra); mo.title="מופיעה בעוד "+opts.extra+" מקומות"; line.append(mo); }
   const hov=dkEl("span","dr-hov");
   const hb=(ic, l, fn)=>{ const x=dkEl("button","hov-b"); x.title=l; x.setAttribute("aria-label",l); x.append(svgIcon(ic)); x.addEventListener("click", e=>{ e.stopPropagation(); fn(e, x); }); return x; };
@@ -10916,7 +10924,7 @@ function renderDeskNext(view, areas, rows){
   const ord=(x,y)=>{ const a=rank.get(x.a.id), b=rank.get(y.a.id); if (a!=null || b!=null) return a==null ? 1 : b==null ? -1 : a-b; return byDue(x,y); };
   const group=(title, hue, list, withProj, aid)=>{ const g=dkEl("section","dk-group"); g.style.setProperty("--c",`var(--${hue||"a8"})`); if (aid) g.dataset.area=aid;
     const h=dkEl("h2","dk-gh"); h.append(dkEl("span","dot"), dkEl("span","",title)); g.append(h);
-    for (const r of list) g.append(dkRow(r.a, {pname: withProj && r.proj ? r.proj.name : null, pid:r.proj?.id || r.pid, extra:r.extra, drag:{sel:".dr", onDrop:saveNextOrder}}));
+    for (const r of list) g.append(dkRow(r.a, {pname: withProj && r.proj ? r.proj.name : null, pcol: withProj && list.some(x=>x.proj), pid:r.proj?.id || r.pid, extra:r.extra, drag:{sel:".dr", onDrop:saveNextOrder}}));
     frag.append(g); };
   for (const area of areas){
     const mine=rows.filter(r=>r.area.id===area.id).sort(ord); if (!mine.length) continue;
@@ -11304,7 +11312,7 @@ function renderDeskWaiting(view){
     const h=dkEl("h3","dk-gh");
     if (g.p){ const b=dkEl("button","dk-ghb",g.name); b.title="הדף של "+g.name; b.addEventListener("click", ()=>dkGo("u:"+g.p.id)); h.append(b); } else h.append(dkEl("span","",g.name));
     s.append(h);
-    for (const a of g.list.sort((x,y)=>fd(x)<fd(y)?-1:1)){ const pl=placeOf(a); s.append(dkRow(a, {pname:pl.name, pid:pl.pid, hue:pl.area?.hue})); }
+    for (const a of g.list.sort((x,y)=>fd(x)<fd(y)?-1:1)){ const pl=placeOf(a); s.append(dkRow(a, {pname:pl.name, pcol:true, pid:pl.pid, hue:pl.area?.hue})); }
     frag.append(s);
   }
   if (!its.length) frag.append(emptyState("eye", "אין כרגע דברים שממתינים למישהו", "פריט שמסמנים \"ממתין\" מופיע כאן עד יום הבדיקה."));
