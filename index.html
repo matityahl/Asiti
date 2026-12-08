@@ -7322,7 +7322,11 @@ async function clRun(){
   try{
     ids.sort((x,y)=>((actions.get(x).cl.at||0)-(actions.get(y).cl.at||0)));
     for (const id of ids){
-      const a=actions.get(id); if (!a || !a.cl || a.cl.ok!==true) continue;
+      let a=actions.get(id); if (!a || !a.cl || a.cl.ok!==true) continue;
+      if (db){   // two devices open (8 Dec): the note is read again from the db – the local copy may not know the other one already took it
+        let f=null; try{ const sn=await col("actions").doc(id).get(); f = sn && typeof sn.data==="function" ? sn.data() : sn; }catch(e){ console.warn("cl", e); continue; }
+        if (!f || !f.cl || f.cl.ok!==true || (f.cl.at||0)!==(a.cl.at||0) || !actions.get(id)) continue;
+        a={...actions.get(id), ...f}; actions.set(id, a); }   // the claim below writes this fresh copy, not the stale one
       const c=a.cl, data={...a}; delete data.cl;
       await store.updateAction(id, {cl:null, noPP:true});   // claimed first: a second open device, or a repeat's next copy, does not see it again
       let r=null;
