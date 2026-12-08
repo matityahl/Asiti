@@ -561,7 +561,6 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .bd-pt{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:none;font:inherit;color:var(--ink);padding:5px 2px;cursor:pointer;text-align:start}
 .bd-pn{font-weight:600;font-size:16px;overflow-wrap:anywhere}
 .bd-kind{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 5px}
-.bd-cnt{margin-inline-start:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .bd-go{border:0;background:none;color:var(--muted);cursor:pointer;padding:4px;border-radius:8px}
 .bd-go svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;transform:rotate(90deg)}
 .bd-acts{display:flex;flex-direction:column;gap:1px;border-inline-start:1.5px solid var(--line);margin-inline-start:12px;padding-inline-start:10px;margin-bottom:4px}
@@ -602,7 +601,6 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .bm-rh .art{flex:none;width:clamp(34px,calc(46px*var(--k)),60px);height:clamp(34px,calc(46px*var(--k)),60px)}
 .bm-rh .art svg{max-width:100%;max-height:100%}
 .bm-rn{font-family:var(--display);font-weight:600;font-size:clamp(17px,calc(22px*var(--k)),30px);line-height:1.1;color:color-mix(in oklab,var(--c) 68%,var(--ink));overflow-wrap:anywhere}
-.bm-rc{margin-inline-start:auto;font-size:13px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .bm-body{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(210px*var(--k))),1fr));gap:calc(8px*var(--k));align-content:start}
 .bm-body.spill{overflow:auto}
 .bm-card{--c:inherit;display:flex;align-items:center;gap:calc(10px*var(--k));text-align:start;background:var(--surface);border:1px solid color-mix(in oklab,var(--c) 22%,var(--line));border-radius:calc(8px + 5px*var(--k));padding:calc(6px + 3px*var(--k)) calc(8px + 4px*var(--k));cursor:pointer;min-width:0;color:var(--ink);font:inherit;box-shadow:0 1px 2px rgba(20,40,35,.06)}
@@ -1112,9 +1110,7 @@ a.tri-opt,a.due{text-decoration:none}
 }
 .hm-reg .bm-rh{flex-wrap:wrap;row-gap:2px}
 .hm-reg .bm-rn{overflow-wrap:normal;word-break:keep-all;font-size:clamp(16px,calc(20px*var(--k)),24px)}
-.hm-reg .bm-rc{margin-inline-start:0;flex-basis:100%}
 .hm-reg .bm-body{grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}
-.bm-next.bm-cnt{font-size:11px;font-variant-numeric:tabular-nums}
 .hm-reg .bm-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sg-card{display:flex;flex-direction:column;gap:12px;align-items:stretch}
 .sg-sent{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 5px;line-height:1.4}
@@ -2284,7 +2280,6 @@ function readRoute(){ let h=""; try{ h=decodeURIComponent(location.hash.slice(1)
 window.addEventListener("hashchange", ()=>{ readRoute(); render(); });
 function go(id){ location.hash = id || "projects"; if(!id){ route=""; render(); } }
 
-const countText = n => n===0 ? "אין פרויקטים" : n===1 ? "פרויקט אחד" : n+" פרויקטים";
 function gridShape(n){
   const cols = n<=2 ? Math.max(n,1) : n<=4 ? 2 : n<=6 ? 3 : n<=8 ? 4 : n<=9 ? 3 : 4;
   return {cols, rows: Math.ceil(n/cols), rowsM: Math.ceil(n/2)};
@@ -8500,7 +8495,6 @@ function renderBird(fresh){
   ctl.append(tg); box.append(ctl);
 
   const fold=(key, headEl, bodyEl)=>{ const closed=birdClosed.has(key); headEl.setAttribute("aria-expanded",String(!closed)); bodyEl.hidden=closed; headEl.addEventListener("click", ()=>{ if (birdClosed.has(key)) birdClosed.delete(key); else birdClosed.add(key); renderBird(); }); };
-  let totalActions=0;
   for (const ar of areas){
     const list=byArea.get(ar.id)||[], singles=shownActions(areaKey(ar.id));
     if (!list.length && !singles.length) continue;
@@ -8508,13 +8502,12 @@ function renderBird(fresh){
     const hd=document.createElement("button"); hd.type="button"; hd.className="bd-ah"; const dot=document.createElement("span"); dot.className="dot"; const nm=document.createElement("span"); nm.textContent=ar.name; const chev=svgIcon("chev"); chev.classList.add("chev"); hd.append(dot,nm,chev);
     const body=document.createElement("div"); body.className="bd-body";
     const projRow=p=>{
-      const open=shownActions(p.id); totalActions+=open.length;
+      const open=shownActions(p.id);
       const wrap=document.createElement("div"); wrap.className="bd-proj";
       const ph=document.createElement("div"); ph.className="bd-ph";
       const tg2=document.createElement("button"); tg2.type="button"; tg2.className="bd-pt"; const ic=iconEl(p.icon, ar.hue); ic.style.setProperty("--s","24px"); tg2.append(ic);
       const pn=document.createElement("span"); pn.className="bd-pn"; pn.textContent=p.name; tg2.append(pn);
       if (kindOf(p)!=="project"){ const k=document.createElement("span"); k.className="bd-kind"; k.textContent=KINDS[kindOf(p)].label; tg2.append(k); }
-      const cnt=document.createElement("span"); cnt.className="bd-cnt"; cnt.textContent=open.length||""; tg2.append(cnt);
       const go=document.createElement("button"); go.type="button"; go.className="bd-go"; go.setAttribute("aria-label","לפתוח את הפרויקט"); go.append(svgIcon("chev")); go.addEventListener("click", ()=>{ openProject(p.id); });
       ph.append(tg2, go);
       const ab=document.createElement("div"); ab.className="bd-acts"; for (const a of open) ab.append(birdActionRow(a));
@@ -8522,7 +8515,7 @@ function renderBird(fresh){
       wrap.append(ph, ab); fold("p:"+p.id, tg2, ab); return wrap;
     };
     for (const p of list) body.append(projRow(p));
-    if (singles.length){ totalActions+=singles.length; const sh=document.createElement("p"); sh.className="bd-sub"; sh.textContent="כללי"; body.append(sh); const ab=document.createElement("div"); ab.className="bd-acts single"; for (const a of singles) ab.append(birdActionRow(a)); body.append(ab); }
+    if (singles.length){ const sh=document.createElement("p"); sh.className="bd-sub"; sh.textContent="כללי"; body.append(sh); const ab=document.createElement("div"); ab.className="bd-acts single"; for (const a of singles) ab.append(birdActionRow(a)); body.append(ab); }
     fold("a:"+ar.id, hd, body); sec.append(hd, body); box.append(sec);
   }
   { const nb=document.createElement("button"); nb.type="button"; nb.className="quiet-link bd-addar"; nb.textContent="+ תחום"; nb.addEventListener("click", ()=>openAreaCard(null)); box.append(nb); }
@@ -8565,7 +8558,7 @@ function bmCard(p){
   const t=document.createElement("span"); t.className="bm-t";
   const nm=document.createElement("span"); nm.className="bm-name"; nm.textContent=p.name; t.append(nm);
   const sub=document.createElement("span"); sub.className="bm-next"; const kind=kindOf(p);
-  if (kind==="list"){ const n=openActions(p.id).length; sub.textContent = n ? String(n) : ""; sub.classList.add("quiet","bm-cnt"); }
+  if (kind==="list"){ /* "הכל" without counts (8 Dec, Matityahu – like the projects screen) */ }
   else {
     const n=nextAction(p.id);
     if (n){ sub.textContent=n.text; if (datesOf(n).length){ const d=document.createElement("span"); d.className="bm-due"+(hasDate(n,"deadline")?" dl":"")+(isFollow(n)?" fu":""); d.textContent=" · "+dueLabel(n); sub.append(d); } }
@@ -8583,11 +8576,10 @@ function renderBirdMap(){
   const byArea=new Map(areas.map(a=>[a.id,[]]));
   for (const [id,p] of projects.entries()) if (kindOf(p)!=="list") (byArea.get(known.has(p.area)?p.area:fallback)||[]).push({id,...p});   // lists: their own wing
   for (const l of byArea.values()) areaSort(l);
-  const regs=[]; let nP=0, nA=0;
+  const regs=[];
   for (const ar of areas){
     const list=byArea.get(ar.id)||[], singles=openActions(areaKey(ar.id));
     if (!list.length && !singles.length) continue;
-    nP+=list.length; nA+=singles.length; for (const p of list) nA+=openActions(p.id).length;
     regs.push({ar, list, singles, v:(list.length ? 0.6 + list.length*1.4 : 0.9) + (singles.length ? 0.4 + singles.length*0.15 : 0)});
   }
   { const tot=regs.reduce((t,r)=>t+r.v,0); for (const r of regs) r.v=Math.max(r.v, tot*0.045); }   // a small area still has room for its name
@@ -8597,13 +8589,13 @@ function renderBirdMap(){
   const head=document.createElement("header"); head.className="bm-head";
   const h=document.createElement("h2"); h.className="bm-title"; h.textContent="הכל";
   const sum=document.createElement("p"); sum.className="bm-sum";
-  sum.textContent=[longDate(Date.now()), regs.length===1 ? "תחום אחד" : regs.length+" תחומים", countText(nP), nA===1 ? "פעולה פתוחה אחת" : nA+" פעולות פתוחות"].join(" · ");
+  sum.textContent=longDate(Date.now());   // no counts (8 Dec, Matityahu: "'הכל': להוריד את הספירות")
   head.append(h, sum);
   const inb=inboxItems().length;
   if (inb){ const ib=document.createElement("button"); ib.type="button"; ib.className="bm-inbox"; ib.textContent = inb===1 ? "פריט אחד בדלי מחכה למיון" : inb+" פריטים בדלי מחכים למיון"; ib.addEventListener("click", ()=>{ birdDlg.close(); location.hash="inbox"; }); head.append(ib); }
   const tools=document.createElement("div"); tools.className="bm-tools";
   const lb=document.createElement("button"); lb.type="button"; lb.className="ghost"; lb.textContent="רשימה"; lb.title="תצוגת רשימה מפורטת"; lb.addEventListener("click", ()=>{ birdMode="list"; renderBird(true); }); tools.append(lb);
-  if (document.fullscreenEnabled){ const fb=document.createElement("button"); fb.type="button"; fb.className="ghost"; fb.textContent=document.fullscreenElement?"יציאה ממסך מלא":"מסך מלא";
+  if (document.fullscreenEnabled){ const fb=document.createElement("button"); fb.type="button"; fb.className="ghost"; fb.textContent=document.fullscreenElement?"לצאת ממסך מלא":"מסך מלא";
     fb.addEventListener("click", ()=>{ if (document.fullscreenElement) document.exitFullscreen().catch(()=>{}); else document.documentElement.requestFullscreen().catch(()=>toast("המסך המלא לא זמין כאן")); }); tools.append(fb); }
   const x=document.createElement("button"); x.type="button"; x.className="x"; x.setAttribute("aria-label","לסגור"); x.textContent="×"; x.addEventListener("click", ()=>birdDlg.close()); tools.append(x);
   head.append(tools);
@@ -8615,8 +8607,7 @@ function renderBirdMap(){
     const wm=artEl(ar.id); wm.classList.add("bm-wm"); el.append(wm);
     const rh=document.createElement("button"); rh.type="button"; rh.className="bm-rh"; rh.title="לפתוח את התחום";
     const rn=document.createElement("span"); rn.className="bm-rn"; rn.textContent=ar.name;
-    const rc=document.createElement("span"); rc.className="bm-rc"; rc.textContent=[r.list.length?countText(r.list.length):"", r.singles.length?(r.singles.length===1?"פעולה כללית":r.singles.length+" כלליות"):""].filter(Boolean).join(" · ");
-    rh.append(artEl(ar.id), rn, rc); rh.addEventListener("click", ()=>{ birdDlg.close(); location.hash=ar.id; });
+    rh.append(artEl(ar.id), rn); rh.addEventListener("click", ()=>{ birdDlg.close(); location.hash=ar.id; });
     const body=document.createElement("div"); body.className="bm-body";
     for (const p of r.list) body.append(bmCard(p));
     if (r.singles.length){
