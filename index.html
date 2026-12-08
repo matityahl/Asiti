@@ -1673,11 +1673,16 @@ body.desk2 .dr-line{-webkit-user-select:none;user-select:none}
 .dk-today{max-width:calc(var(--dk-w) + 266px);flex-direction:row;align-items:flex-start;gap:36px}
 .dk-tmain{flex:1;min-width:0;max-width:var(--dk-w);display:flex;flex-direction:column;gap:2px}
 .dk-focus{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:10px 12px;margin:4px 0 14px}
+body.dk-dragging .dk-focus[data-drop]{border-style:dashed;border-color:color-mix(in oklab,var(--accent) 55%,var(--line))}   /* while dragging: "you can drop it here" */
 .dk-focus .dr{flex:1;min-width:0}
 .dk-fx .dr-t{font-size:18px;font-weight:600;white-space:normal}
 .dk-fx .dr-t .pfx,.dk-fx .dr-t .pfx-tx{white-space:normal}
 .dk-art{width:56px;height:56px;flex:none}
 .dk-art svg{width:100%;height:100%}
+.art-re-host{position:relative}
+.art-re{position:absolute;inset-block-end:-4px;inset-inline-start:-4px;width:24px;height:24px;padding:0;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;opacity:0;transition:opacity .15s}
+.art-re svg{width:14px!important;height:14px!important;fill:var(--a1)}
+.art-re-host:hover .art-re,.art-re:focus-visible{opacity:1}
 .dk-fxfoot{flex-basis:100%;display:flex;gap:14px;justify-content:flex-start;padding-inline-start:68px}
 .dk-pick{border:1px dashed var(--line);background:none;color:var(--muted);font:inherit;font-size:15px;border-radius:10px;padding:14px;width:100%;cursor:pointer}
 .dk-pick:hover{color:var(--ink);border-color:var(--accent)}
@@ -2641,7 +2646,7 @@ function renderArea(view, a, list){
   const head=document.createElement("div"); head.className="areahead";
   const h=document.createElement("h2"); h.textContent=a.name; h.classList.add("ar-title"); h.title="פרטי התחום"; h.addEventListener("click", ()=>openAreaCard(a.id));
   const hart=artEl(a.id); head.append(hart, h); if (refsIn(areaKey(a.id)).length) head.append(refClip(areaKey(a.id)));
-  longPress(hart, ()=>sample && !areaDrawing.has(a.id), x=>openRedraw(x, hart.getBoundingClientRect(), w=>drawAreaArt(a.id,{redraw:true,want:w}), "area:"+a.id));
+  artRedrawUI(hart, ()=>sample && !areaDrawing.has(a.id), x=>openRedraw(x, hart.getBoundingClientRect(), w=>drawAreaArt(a.id,{redraw:true,want:w}), "area:"+a.id));
 
   const form=document.createElement("form"); form.className="add"; form.autocomplete="off";
   const inp=document.createElement("input"); inp.id="areaNew"; inp.maxLength=120; inp.placeholder="פרויקט חדש ב"+a.name+"…"; inp.setAttribute("aria-label","שם הפרויקט החדש");
@@ -3812,6 +3817,17 @@ function longPress(el, filter, fn){
   for (const ev of ["pointerup","pointercancel","pointerleave"]) el.addEventListener(ev, cancel);
   el.addEventListener("contextmenu", e=>{ if(filter(e)){ e.preventDefault(); cancel(); hit=true; fn(e.clientX); } });
   el.addEventListener("click", e=>{ if(hit){ hit=false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+}
+/* an illustration that can be redrawn: long press / right click, and on the computer a small "איור חדש" button on hover
+   (8 Dec, Matityahu: "אין איך להחליף איורים באפליקציה במחשב" – nobody guesses a right click) */
+function artRedrawUI(el, filter, fn){
+  longPress(el, filter, fn);
+  if (!isDesk() || !sample) return;
+  el.removeAttribute("aria-hidden"); el.classList.add("art-re-host");
+  const b=document.createElement("button"); b.type="button"; b.className="art-re"; b.title="איור חדש"; b.setAttribute("aria-label","איור חדש"); b.append(svgIcon("spark"));
+  b.addEventListener("pointerdown", e=>e.stopPropagation());
+  b.addEventListener("click", e=>{ e.stopPropagation(); e.preventDefault(); if (filter(e)) fn(e.clientX); });
+  el.append(b);
 }
 // where the finger (or mouse) last went down: the redraw box opens right there, not under the whole picture
 let lastPtr={x:0, y:0, t:0};
@@ -8570,6 +8586,7 @@ function bmCard(p){
   }
   t.append(sub); b.append(t);
   b.addEventListener("click", ()=>openProject(p.id));
+  { const ic=b.querySelector(".ic"); if (ic && sample) longPress(ic, ()=>!drawing.has(p.id), x=>openRedraw(x, ic.getBoundingClientRect(), w=>drawFor(p.id,{reassign:false, redraw:true, want:w}), p.id)); }   // 8 Dec: no way to redraw on the computer
   return b;
 }
 function renderBirdMap(){
@@ -9368,8 +9385,8 @@ const RV_WEEKLY=[
 const RV_QUICK=[
   {k:"inbox", part:"q", title:"הדלי", line:"לכל פריט – החלטה ומקום.", fin:"הדלי ריק"},
   {k:"waiting", part:"q", title:"ממתינים", line:"על מה צריך לבדוק או להזכיר?", fin:"הממתינים"},
+  {k:"calSoon", part:"q", title:"היומן", line:"למה צריך להתכונן היום?", fin:"היומן"},   // before the dates (8 Dec, Matityahu): first when I am free, then what fills that time
   {k:"dated", part:"q", title:"להיום", line:"מה עוד נכון, ומה צריך לזוז?", fin:"התאריכים"},
-  {k:"calSoon", part:"q", title:"היומן", line:"למה צריך להתכונן היום?", fin:"היומן"},
   {k:"fill", part:"q", title:"התור", line:"מה נכנס היום לתור של ״עכשיו״?", fin:"התור"},
 ];
 let RV_STEPS=RV_WEEKLY;
@@ -9568,10 +9585,10 @@ let rvResumed=false;
 function openReview(mode, from){
   if (rvOn) return;
   rvUse(mode==="quick" ? "quick" : "weekly");
-  if (review.step!=null && review.step>0 && review.v!==(mode==='quick' ? 3 : 2)) review.step=0;   // saved before the stations were reordered (4 Dec; the quick one 6 Dec)
+  if (review.step!=null && review.step>0 && review.v!==(mode==='quick' ? 4 : 2)) review.step=0;   // saved before the stations were reordered (4 Dec; the quick one 6 Dec, again 8 Dec)
   rvResumed = review.step!==null && review.step!==undefined && review.step>0;   // picked up half way: the first stop offers to start over
   if (review.step===null || review.step===undefined){
-    review={v:mode==='quick' ? 3 : 2, lastAt:review.lastAt||0, prevStart:review.prevStart||0, step:0, sub:0, startedAt:Date.now(), stats:{reviewed:0, mind:0, inboxSeen:[]}, handled:[]};
+    review={v:mode==='quick' ? 4 : 2, lastAt:review.lastAt||0, prevStart:review.prevStart||0, step:0, sub:0, startedAt:Date.now(), stats:{reviewed:0, mind:0, inboxSeen:[]}, handled:[]};
     saveReview();
   }
   rvCal=null; rvConfirm=null; rvAt={key:null, scr:null}; rvBirdPos=null; rvBirdTo=""; rvLandingOut=false; rvTakeoff=false; rvWasFree=false;
@@ -9673,9 +9690,13 @@ const followDay = a => datesOf(a).find(e=>e.k==="follow")?.d || "";
 // follow-ups to go over: in the weekly review up to two weeks ahead, in the quick one only those whose day has come
 const rvWaitEnd = () => rvMode==="quick" ? todayStr() : rvDay(14);
 function rvWaitAll(){ return allActions().filter(a=>!a.done && !a.idea && !a.ref && !isInbox(a) && isFollow(a)); }
+/* the quick review (8 Dec, Matityahu): what is already in the queue of "עכשיו" is not gone over again – it is already planned for today;
+   and what is not in it is offered to it ("להוסיף לתור", at the end like "לעשות מיד"/"להוסיף לתור" of the fill station) */
+const rvQueuedQ = id => rvMode==="quick" && inQueue(id);
+async function rvAddQ(id, key){ const f=focusNow(); try{ if (!inQueue(id)) await saveFocus(f.main ? {main:f.main, later:[...f.later, id]} : {main:id, later:f.later}); toast("נוסף לתור"); }catch(e){ report(e); } rvHandle(key); }
 function rvWaitList(){
   const end=rvWaitEnd();
-  return rvWaitAll().filter(a=>followDay(a)<=end).sort((x,y)=>(minDue(x)||"")<(minDue(y)||"")?-1:1);
+  return rvWaitAll().filter(a=>followDay(a)<=end && !rvQueuedQ(a.id)).sort((x,y)=>(minDue(x)||"")<(minDue(y)||"")?-1:1);
 }
 function rvWaitFar(){ const end=rvWaitEnd(); return rvWaitAll().filter(a=>followDay(a)>end).sort((x,y)=>followDay(x)<followDay(y)?-1:1); }
 /* the quick review's last part: dates up to two days ahead (and those already past), actions and projects alike */
@@ -9683,6 +9704,7 @@ function rvDatedList(){
   const dl=rvDay(2), out=[];
   const near=e=>e.k==="deadline" && e.d<=dl;
   for (const a of allActions()){ if (a.done || a.idea || a.ref || isInbox(a) || isHidden(a)) continue;
+    if (rvQueuedQ(a.id)) continue;
     const d=datesOf(a).filter(near).map(e=>e.d).sort()[0]; if (d) out.push({key:"d:"+a.id, a, d}); }
   for (const [pid,p] of projects){ const d=projDates(p).filter(e=>e.d<=dl).map(e=>e.d).sort()[0]; if (d) out.push({key:"dp:"+pid, pid, p, d}); }
   return out.sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:0);
@@ -10091,6 +10113,7 @@ function renderReview(){
         rvBtn("צריך להזכיר לו", async()=>{ try{ await store.updateAction(a.id, {...unFollow(), due:{d:todayStr()}}); toast("לביצוע היום"); }catch(e){ report(e); } rvWaitMore=null; rvHandle("w:"+a.id); }),
         rvBtn("לבדוק שוב בעוד…", ()=>{ rvWaitMore=more ? null : a.id; renderReview(); }, "ghost"+(more ? " on" : "")));
       if (rvLate(a)) row.append(rvBtn("עכשיו", ()=>rvToNow(a.id, "w:"+a.id)));
+      if (rvMode==="quick") row.append(rvBtn("להוסיף לתור", ()=>rvAddQ(a.id, "w:"+a.id)));
       row.append(rvDel(a, "w:"+a.id));
       body.append(row);
       if (more){
@@ -10146,9 +10169,13 @@ function renderReview(){
         {
         body.append(rvEl("p","rv-note",[dueLabel(a), (doneD+1)+"/"+totalD].filter(Boolean).join(" · ")));
         const ch=rvBtn("תאריך…", e=>{ const r=ch.getBoundingClientRect(); openDatePicker(a.id, r, e.clientX || r.left+r.width/2); });
-        row.append(rvBtn("נכון", ()=>rvHandle(x.key), "btn"), ch,
+        // the quick review (8 Dec, Matityahu): "להוסיף לתור" is the main button – the day's time is filled from here; "נכון" leaves it as it is
+        const qk=rvMode==="quick" && x.d<=todayStr(), qb=rvBtn("להוסיף לתור", ()=>rvAddQ(a.id, x.key), qk ? "btn" : "ghost");   // today (or past): the queue first; tomorrow: "נכון" first
+        if (qk) row.append(qb);
+        row.append(rvBtn("נכון", ()=>rvHandle(x.key), qk ? "ghost" : "btn"), ch,
           rvBtn("בוצע", async()=>{ try{ await Actions.complete(a.id); }catch(e){ report(e); } rvHandle(x.key); }));
         if (rvLate(a)) row.append(rvBtn("עכשיו", ()=>rvToNow(a.id, x.key)));
+        if (rvMode==="quick" && !qk) row.append(qb);
         row.append(rvDel(a, x.key));
         if (isStuck(a)){ body.append(row); body.append(stuckBox(a.id, ()=>rvHandle(x.key))); }
       }
@@ -10622,6 +10649,15 @@ function deskMarks(){
   if (kbRow) for (const r of kbRows()) if (r.dataset.id===kbRow) r.classList.add("kb-on");
 }
 document.addEventListener("pointerdown", e=>{ sideFrom = e.target.closest?.("dialog.side") || null; }, true);
+/* a click anywhere else lets go of the marked row (8 Dec, Matityahu: "לוחצים על משהו – מופיע צבע סימון, ולוחצים במקום אחר – לא נעלם").
+   Not inside a window, a popup or the selection bar – those act on it. Ctrl/Shift keep a multi-selection growing. */
+document.addEventListener("pointerdown", e=>{
+  if (!isDesk() || e.button>0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const t=e.target; if (!t?.closest || pop || t.closest("dialog, .pop-scrim, .dk-selbar, .dk-ghost")) return;
+  if (t.closest("#view .dr, #view .step, #view .proj")) return;
+  if (kbRow){ kbRow=null; deskMarks(); }
+  if (dkSel.size){ dkSel.clear(); dkMarkSel(); }
+});
 for (const d of [dlg, actDlg, triageDlg]) d.addEventListener("close", ()=>{ d.classList.remove("side"); sideSync(); });
 wideMQ.addEventListener?.("change", ()=>{ if (!isDesk()) for (const d of SIDE_DLGS()) if (d.open && d.classList.contains("side")) d.close(); render(); });
 
@@ -11211,11 +11247,14 @@ function dkMomentRow(id, m, isMain){
   chk.addEventListener("click", e=>{ e.stopPropagation(); const cur=focusNow(); setUndo({kind:"moment", id, subs:(m.subs||[]).map(q=>({...q}))});
     saveMoments(moments.map(x=>x.id===id ? {...x, subs:(x.subs||[]).map(q=>({...q,d:false}))} : x)).then(()=>saveFocus(isMain ? {main:null, later:cur.later} : {main:cur.main, later:cur.later.filter(x=>x!==id)})); });
   line.append(chk, dkEl("span","dr-t",m.text), dkEl("span","dr-m","שגרה"));
-  if (!isMain){ const hov=dkEl("span","dr-hov"); const b=dkEl("button","hov-tx","לעכשיו"); b.addEventListener("click", e=>{ e.stopPropagation(); dkToNow(id); }); hov.append(b); line.append(hov); }
   line.addEventListener("click", e=>{ if (!e.target.closest("button")) dkSelect(id); });
+  if (!isMain) dkDragArm(row, id, {nowOnly:true, text:m.text});
   row.append(line); return row;
 }
 function dkToNow(id){ const cur=focusNow(); const l=cur.later.map(i=>i===id ? cur.main : i).filter(Boolean); saveFocus({main:id, later:l}); }
+// dropped on the "now" card: from the queue – swap places (as the button did); from anywhere else – it goes in front, what was there heads the queue
+function dkNowDrop(id){ const cur=focusNow(); if (cur.main===id) return; if (cur.later.includes(id)) return dkToNow(id);
+  saveFocus({main:id, later:[...(cur.main?[cur.main]:[]), ...cur.later.filter(x=>x!==id)]}); }
 function renderDeskToday(view){
   view.className="dk-view dk-today"; view.removeAttribute("style");
   detectPlace(false);
@@ -11228,7 +11267,7 @@ function renderDeskToday(view){
     const no=dkEl("button","quiet-link","לא עכשיו"); no.addEventListener("click", ()=>{ rvPark=null; nowPin=null; toast("הסקירה נשמרה. אפשר לחזור מאותו שלב."); render(); });
     q.append(ic, dkEl("span","","להמשיך בסקירה?"), yes, no); main.append(q);
   }
-  const fx=dkEl("section","dk-focus");
+  const fx=dkEl("section","dk-focus"); fx.dataset.drop="now";
   const aid=f.main, a=aid ? itemOf(aid) : null;
   const sg = !a && !focus.idle ? nowProposal() : null;
   if (sg){   // the next one is offered, not an empty screen (Yoav, day 2)
@@ -11243,6 +11282,8 @@ function renderDeskToday(view){
   else {
     const pl=placeOf(a); fx.style.setProperty("--c",`var(--${pl.area?.hue||"a8"})`);
     const art=artFrom(cleanArt(a.art), pl.area?.id||"other", nowArtBusy.has(aid)); art.classList.add("dk-art"); fx.append(art);
+    if (sample) artRedrawUI(art, ()=>!nowArtBusy.has(aid), x=>openRedraw(x, art.getBoundingClientRect(), w=>{ nowArtFailed.delete(aid); drawNowArt(aid,{redraw:true, want:w}); }, "now:"+aid,
+      a.art ? {on:artKept("now", a.text, a.art), fn:()=>{ artKeep("now", a.text, (a.artConcepts||[]).slice(-1)[0]||"", a.art); toast("נשמר. כל פעולה בשם הזה תקבל את האיור הזה"); }} : null));
     if ((sample || artLib.length) && !a.art && !nowArtBusy.has(aid) && !nowArtFailed.has(aid)) setTimeout(()=>drawNowArt(aid), 0);
     fx.append(dkRow({...a, id:aid}, {pname:pl.name, pid:pl.pid, hue:pl.area?.hue, cls:"dk-fx"}));   // the stored action has no id in it (Noa: ✓ here did nothing)
   }
@@ -11257,7 +11298,7 @@ function renderDeskToday(view){
   for (const id of f.later){ const la=itemOf(id); if (!la) continue;
     if (isMoment(id)){ later.append(dkMomentRow(id, la, false)); continue; }
     const pl=placeOf(la);
-    later.append(dkRow({...la, id}, {pname:pl.name, pid:pl.pid, hue:pl.area?.hue, drag:{sel:".dk-later > .dr", onDrop:saveLaterOrder}, hovMore:[["לעכשיו", ()=>dkToNow(id)], ["×", ()=>{ const cur=focusNow(); saveFocus({main:cur.main, later:cur.later.filter(x=>x!==id)}); }, "להסיר מ״אחר כך״"]]}));
+    later.append(dkRow({...la, id}, {pname:pl.name, pid:pl.pid, hue:pl.area?.hue, drag:{sel:".dk-later > .dr", onDrop:saveLaterOrder}, hovMore:[["×", ()=>{ const cur=focusNow(); saveFocus({main:cur.main, later:cur.later.filter(x=>x!==id)}); }, "להסיר מ״אחר כך״"]]}));
   }
   { const ad=dkEl("button","dk-addl","+ להוסיף"); ad.addEventListener("click", ()=>openPick("later")); later.append(ad); }
   main.append(later);
@@ -11422,21 +11463,23 @@ function dkMovePop(ids, rect, x){
 
 /* ---------- dragging rows onto the bar: a project or an area there takes them (with a pick: all the picked rows).
    Press and move at once = to the bar; press, hold and move = reorder in the list (as before) ---------- */
-function dkDragArm(row, id){
+function dkDragArm(row, id, o={}){
   let sx=0, sy=0, t0=0, down=false, on=false, ghost=null, over=null, ids=[];
-  const targetAt=(x,y)=>document.elementFromPoint(x,y)?.closest?.("#deskNav [data-drop], #view .dk-o[data-drop]");
+  // the "now" card takes a row too (8 Dec, Matityahu: drag from the queue straight to "עכשיו", instead of the button); a routine goes only there
+  const targetAt=(x,y)=>{ const t=document.elementFromPoint(x,y)?.closest?.(o.nowOnly ? "#view .dk-focus[data-drop]" : "#deskNav [data-drop], #view .dk-o[data-drop], #view .dk-focus[data-drop]");
+    return t && t.dataset.drop==="now" && focusNow().main===id ? null : t; };
   const move=e=>{
     if (!down) return;
     if (!on){ if (dragState || Date.now()-t0>400 || Math.hypot(e.clientX-sx, e.clientY-sy)<7) return;
-      on=true; ids = dkSel.has(id) ? [...dkSel] : [id];
-      ghost=dkEl("div","dk-ghost", ids.length>1 ? ids.length+" פעולות" : (actions.get(id)?.text||"")); document.body.append(ghost); document.body.classList.add("dk-dragging"); }
+      on=true; ids = !o.nowOnly && dkSel.has(id) ? [...dkSel] : [id];
+      ghost=dkEl("div","dk-ghost", ids.length>1 ? ids.length+" פעולות" : (o.text || actions.get(id)?.text||"")); document.body.append(ghost); document.body.classList.add("dk-dragging"); }
     e.preventDefault();
     ghost.style.transform=`translate(calc(${e.clientX-12}px - 100%),${e.clientY+10}px)`;
     const t=targetAt(e.clientX, e.clientY); if (t!==over){ over?.classList.remove("drop-on"); over=t; over?.classList.add("drop-on"); }
   };
   const up=()=>{ document.removeEventListener("pointermove", move, true); document.removeEventListener("pointerup", up, true);
     if (on){ ghost?.remove(); document.body.classList.remove("dk-dragging"); over?.classList.remove("drop-on");
-      const k=over?.dataset.drop; if (k){ const nm=containerName(k); dkSel.clear(); dkMoveTo(ids, k, nm); }
+      const k=over?.dataset.drop; if (k==="now"){ dkSel.clear(); dkNowDrop(id); } else if (k){ const nm=containerName(k); dkSel.clear(); dkMoveTo(ids, k, nm); }
       row.addEventListener("click", e=>{ e.stopPropagation(); e.preventDefault(); }, {capture:true, once:true}); }
     down=false; on=false; ghost=null; over=null; };
   row.addEventListener("pointerdown", e=>{ if (e.pointerType!=="mouse" || e.button!==0 || e.target.closest("button,input,textarea,a,.dr-card") || dkOpen===id) return;
