@@ -219,6 +219,7 @@ dialog:focus{outline:none}
 .confirm{display:flex;gap:8px;align-items:center;font-size:14px}
 .confirm .yes{background:var(--a6);color:var(--surface);border:0;border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:600}
 .created{color:var(--muted);font-size:13px}
+.toast.two{white-space:pre-line;border-radius:14px;text-align:start;line-height:1.45}
 .toast{z-index:45!important;position:fixed;bottom:calc(20px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;box-shadow:var(--shadow);z-index:20;max-width:calc(100vw - 32px)}
 
 .tile.placeholder{opacity:.35}
@@ -697,6 +698,8 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .st-sub .st-q{margin:0;font-size:13px;font-weight:600}
 .st-sub input{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:6px 9px;background:var(--bg);color:var(--ink)}
 .st-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ad-ev{margin-top:8px}
+.ad-ev .pop-yes{align-self:flex-start}
 .st-slot{display:flex;flex-direction:column;gap:6px}
 .st-slot input{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:6px 9px;background:var(--bg);color:var(--ink)}
 .qa-top{display:flex;align-items:center;gap:8px}.qa-top .qa-text{flex:1;min-width:0}
@@ -1725,10 +1728,13 @@ body.desk2 .nf-btn{display:none}
 .dp-none svg{color:var(--muted)}
 .dp-l{flex:1}
 .dp-hint{color:var(--muted);font-size:12.5px}
-.dp-scope{display:flex;flex-direction:column;gap:2px;padding-top:4px}
-.dp-scope .dp-q{flex-direction:column;align-items:flex-start;gap:1px}
-.dp-scope-h{margin:0 6px 4px;font-size:13.5px;color:var(--muted)}
-.dp-scope .quiet-link{align-self:flex-start;margin:4px 6px 0}
+.dp-ask-scrim{position:fixed;inset:0;z-index:2;display:grid;place-items:center;background:color-mix(in oklab,var(--ink) 30%,transparent);border-radius:inherit}
+.dp-ask{background:var(--raised);color:var(--ink);border-radius:16px;box-shadow:0 18px 50px -14px rgba(0,0,0,.5);padding:16px 16px 12px;width:min(280px,calc(100vw - 48px));display:flex;flex-direction:column;gap:10px}
+.dp-ask .pop-h{font-size:15.5px}
+.dp-ask-opts{display:flex;flex-direction:column;gap:2px}
+.dp-ask-o{display:flex;align-items:flex-start;gap:10px;font-size:14.5px;padding:7px 2px;cursor:pointer}
+.dp-ask-o input{accent-color:var(--accent);width:18px;height:18px;margin:1px 0 0;flex:none}
+.dp-ask-row{display:flex;justify-content:flex-end;align-items:center;gap:14px}
 .dp-mh{display:flex;align-items:center;justify-content:space-between;margin:0 2px 4px}
 .dp-month{font-weight:600;font-size:14px}
 .dp-nav{border:0;background:none;font:inherit;font-size:20px;line-height:1;color:var(--ink);width:30px;height:28px;border-radius:8px;cursor:pointer}
@@ -2131,7 +2137,7 @@ const store = {
     if (patch.due!==undefined && !("noPP" in patch) && !("slot" in patch) && !cur.done){
       const r=recurObj(cur), same = !("recur" in patch) || JSON.stringify(recurObj(patch.recur))===JSON.stringify(r);
       if (r && same && r.from!=="done"){ const o=minDue(cur), n=minDue({...cur, due:patch.due}), base=cur.slot||o; if (n!==o) patch={...patch, slot: n && base && n!==base ? base : null}; }
-      else if (cur.slot) patch={...patch, slot:null};
+      else if (cur.slot || cur.slotT!=null) patch={...patch, slot:null, slotT:null};
     }
     // putting off (4 Dec 2026): a date that moves later counts; twice = "תקועה". Skips, pauses and the automatic moves pass noPP
     if ("noPP" in patch){ const {noPP, ...rest}=patch; patch=rest; }
@@ -2173,8 +2179,17 @@ const store = {
 };
 
 const refreshActions = () => { render(); renderDialog(); };
-function toast(msg){ const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true, Math.max(2600, String(msg).length*65)); }   // a long sentence stays long enough to read
+function toast(msg){ const t=$("#toast"); if (hintQ){ msg = msg ? msg+"\n"+hintQ : hintQ; hintQ=null; } t.textContent=msg; t.classList.toggle("two", /\n/.test(msg)); t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true, Math.max(2600, String(msg).length*65)); }   // a long sentence stays long enough to read
 function report(e){ console.warn(e); toast("השמירה נכשלה. נסו שוב בעוד רגע."); }
+/* one sentence, once, the first time a concept comes up (8 Dec 2026 – Yoav, day 1 #10: "והשאר בהקשר"; like gtd-hint-later).
+   Not when the concept is already in use (had). It rides on the next toast, or shows alone */
+let hintQ=null;
+const HINTS={follow:"ממתין: הכדור אצל מישהו אחר. הפריט יוצא מהרשימות שלך וחוזר ביום שבו בודקים שוב.",
+  project:"פרויקט: כמה פעולות עד תוצאה. ב״הפעולות הבאות״ מופיעה רק הפעולה הבאה שלו.",
+  routine:"שוטף: תחום שמתחזקים כל הזמן, בלי סוף. מתאים לפעולות חוזרות.",
+  list:"רשימה: פריטים שאוספים, כמו קניות או סרטים. הם לא נכנסים ל״הפעולות הבאות״."};
+function hintOnce(k, had){ let seen=true; try{ seen=localStorage.getItem("gtd-hint-"+k)==="1"; localStorage.setItem("gtd-hint-"+k,"1"); }catch(e){}
+  if (seen || had || !HINTS[k]) return; hintQ=HINTS[k]; setTimeout(()=>{ if (hintQ) toast(""); }, 600); }
 
 /* ---------- Claude: classify + draw ---------- */
 async function askClaude(name, areas, opts={}){
@@ -3078,6 +3093,7 @@ undoBtn.addEventListener("click", async ()=>{
   try{
     if (st.kind==="action"){ if (actions.get(st.id)) await store.updateAction(st.id, {done:false, doneAt:null}); }
     else if (st.kind==="restore"){ if (st.data) await store.setAction(st.id, st.data); }
+    else if (st.kind==="added"){ if (actions.get(st.id)) await store.deleteAction(st.id); }
     else if (st.kind==="many"){ for (const x of st.list) await store.setAction(x.id, x.data); }
     else if (st.kind==="cl"){ for (const x of st.list){ const nx=actions.get(x.id)?.recurNext; if (nx && nx!==x.data.recurNext && actions.has(nx)) await store.deleteAction(nx); await store.setAction(x.id, x.data); } }
     else if (st.kind==="project"){ if (!projects.has(st.id)) await store.setProject(st.id, st.data); for (const x of st.acts) await store.setAction(x.id, x.data); }
@@ -4376,15 +4392,17 @@ function addInterval(iso, r, times=1){
 /* the date as it would be without a move by hand (slot): what the next time is counted from */
 const regularDay = a => a.slot && dueOf(a) && a.slot!==a.due.d ? a.slot : minDue(a);
 const withDay = (e, d) => ({d, ...(e && e.t ? {t:e.t} : {})});
+/* the hour of the next times: an hour moved for this time only (slotT = the regular hour, "" = none; 8 Dec 2026) does not go on */
+const regDue = a => a.slotT==null ? dueOf(a) : a.slotT ? {t:a.slotT} : null;
 async function spawnRecurrence(id, cur){
   let r=recurObj(cur); if (!r) return;
-  const today=todayStr(), e=dueOf(cur), base=regularDay(cur);
+  const today=todayStr(), base=regularDay(cur);
   if ((r.u==="m"||r.u==="y") && !r.dom && base && !recurFancy(r)) r={...r, dom:+base.slice(8,10)};   // 8 Dec: the 31st stays the 31st (not the 28th after February)
   // "מאז שעשיתי": counted from the day it was actually done; otherwise the next time of the rule after today
   const d = r.from==="done" ? recurStep(today, r) : base ? recurNextAfter(recurStep(base, r), r, today) : recurStep(today, r);
   if (recurEnded(r, cur, d)){ toast("זו הייתה הפעם האחרונה – החזרה הסתיימה"); return; }
   const nid=newId();
-  const copy={...cur, done:false, doneAt:null, createdAt:Date.now(), due:withDay(e, d), event:cur.event||null, recur:r, recurNext:null, slot:null, rn:(cur.rn||1)+1, pp:0, rvx:null, stuckOk:null, ts:null, tsWas:null, cl:null,   // 8 Dec: not the same task in Todoist (the simple sync would close it again and again)
+  const copy={...cur, done:false, doneAt:null, createdAt:Date.now(), due:withDay(regDue(cur), d), event:cur.event||null, recur:r, recurNext:null, slot:null, slotT:null, rn:(cur.rn||1)+1, pp:0, rvx:null, stuckOk:null, ts:null, tsWas:null, cl:null,   // 8 Dec: ts – not the same task in Todoist (the simple sync would close it again and again)
     subs:(Array.isArray(cur.subs)?cur.subs:[]).map(x=>({...x, d:false}))};
   delete copy.dates; delete copy.hide;
   await store.setAction(nid, copy);
@@ -4392,6 +4410,16 @@ async function spawnRecurrence(id, cur){
   toast("תחזור שוב ב־"+new Date(d+"T12:00:00").toLocaleDateString("he-IL",{day:"numeric", month:"short"}));
 }
 
+/* "וגם <יום>" (8 Dec 2026, מתיתיה: "כל ד וגם מחר"): one more time besides the rule – a copy of its own for that day, without the repeat
+   (as the one made by hand, amxkr0812xtra). The original and its rule stay as they are; undo deletes the copy */
+async function extraTime(id, due){
+  const cur=actions.get(id); if (!cur || !due || !DAY_RE.test(due.d||"")) return;
+  const nid=newActionId(), copy={...cur, done:false, doneAt:null, createdAt:Date.now(), due:{d:due.d, ...(due.t ? {t:due.t} : {})}, pp:0,
+    subs:(Array.isArray(cur.subs)?cur.subs:[]).map(x=>({...x, d:false}))};
+  for (const k of ["id","recur","recurNext","slot","slotT","rn","event","remind","rvx","stuckOk","todoistId","ts","tsWas","td","captureId","cl","teach","dates","hide"]) delete copy[k];
+  await store.setAction(nid, copy); setUndo({kind:"added", id:nid});
+  toast("פעם נוספת: "+fmtDue(due.d, due.t||null)+" (פעם אחת)");
+}
 /* a time booked for an action in the calendar: with no date – the date is that day and time (and the chip opens the event);
    a date on the same day gets the time; a date on another day stays as it is – the time lives only in the calendar */
 function slotPatch(a, d, t){
@@ -4402,18 +4430,18 @@ function slotPatch(a, d, t){
 /* "לדלג הפעם": the date moves to the next time, without doing it; "להשהות עד": to the first time on or after a day. Neither counts as putting off */
 async function recurSkip(id){
   const a=actions.get(id), r=recurObj(a); if (!a || !r) return;
-  const t=todayStr(), base=regularDay(a), prev={due:a.due||null, rn:a.rn||1, pp:a.pp||0, rvx:a.rvx||null, slot:a.slot||null};
+  const t=todayStr(), base=regularDay(a), prev={due:a.due||null, rn:a.rn||1, pp:a.pp||0, rvx:a.rvx||null, slot:a.slot||null, slotT:a.slotT??null};
   const d = base ? recurNextAfter(recurStep(base, r), r, t) : recurStep(t, r);
   if (recurEnded(r, a, d)){ toast("זו הייתה הפעם האחרונה – אין עוד פעם לדלג אליה"); return; }
-  await store.updateAction(id, {due:withDay(dueOf(a), d), rn:(a.rn||1)+1, pp:0, rvx:null, slot:null, noPP:true});
+  await store.updateAction(id, {due:withDay(regDue(a), d), rn:(a.rn||1)+1, pp:0, rvx:null, slot:null, slotT:null, noPP:true});
   setUndo({kind:"fields", id, data:prev});
   toast("דילגתי. הפעם הבאה: "+new Date(d+"T12:00:00").toLocaleDateString("he-IL",{weekday:"short", day:"numeric", month:"short"}));
 }
 async function recurPause(id, day){
   const a=actions.get(id), r=recurObj(a); if (!a || !r) return;
-  const base=regularDay(a), prev={due:a.due||null, pp:a.pp||0, rvx:a.rvx||null, slot:a.slot||null};
+  const base=regularDay(a), prev={due:a.due||null, pp:a.pp||0, rvx:a.rvx||null, slot:a.slot||null, slotT:a.slotT??null};
   const d = !base || r.from==="done" ? day : base>=day ? base : recurNextAfter(base, r, addInterval(day,{n:-1,u:"d"},1));
-  await store.updateAction(id, {due:withDay(dueOf(a), d), pp:0, rvx:null, slot: d===base && a.slot ? a.slot : null, noPP:true});
+  await store.updateAction(id, {due:withDay(regDue(a), d), pp:0, rvx:null, slot: d===base && a.slot ? a.slot : null, slotT:null, noPP:true});
   setUndo({kind:"fields", id, data:prev});
   toast("מושהית. חוזרת ב־"+new Date(d+"T12:00:00").toLocaleDateString("he-IL",{weekday:"short", day:"numeric", month:"short"}));
 }
@@ -5310,12 +5338,12 @@ function pickDay(x, rect, title, fn){
   el.append(box); placeMenu();
 }
 /* book a slot in Google Calendar (the connector); without it, Google Calendar opens with the slot filled in */
-async function calBook(title, d, t, mins){
+async function calBook(title, d, t, mins, desc){
   const [h,m]=t.split(":").map(Number), st=new Date(d+"T"+t+":00"), en=new Date(st.getTime()+mins*60000);
   const loc=x=>isoDay(x)+"T"+pad2(x.getHours())+":"+pad2(x.getMinutes())+":00";
-  try{ await mcpNs.callTool("Google Calendar","create_event",{summary:title, startTime:loc(st), endTime:loc(en)},{cache:false}); return true; }
-  catch(e){ console.warn("calendar", e);
-    const g=x=>loc(x).replace(/[-:]/g,""); const q=new URLSearchParams({action:"TEMPLATE", text:title, dates:g(st)+"/"+g(en)});
+  try{ if (!mcpNs) throw new Error("no connector"); await mcpNs.callTool("Google Calendar","create_event",{summary:title, startTime:loc(st), endTime:loc(en), ...(desc ? {description:desc} : {})},{cache:false}); return true; }
+  catch(e){ if (mcpNs) console.warn("calendar", e);
+    const g=x=>loc(x).replace(/[-:]/g,""); const q=new URLSearchParams({action:"TEMPLATE", text:title, dates:g(st)+"/"+g(en)}); if (desc) q.set("details", desc);
     try{ open("https://calendar.google.com/calendar/render?"+q, "_blank"); }catch(e2){}
     return false; }
 }
@@ -6099,7 +6127,7 @@ async function ppBsApply(){
 
 /* ---------- Add ---------- */
 async function addProject(name, chosen, kind="project"){
-  const id=newId();
+  const id=newId(); hintOnce(kind, [...projects.values()].some(p=>kindOf(p)===kind));
   if (chosen) try{ learnWords(name, {["a:"+chosen]:2}); }catch(e){}
   const data={name, kind, area: chosen || learnArea(name) || guessArea(name, areasList()), areaAuto: !chosen, icon: (kind==="list" && guessIcon(name)===ICONS.star) ? ICONS.list : guessIcon(name), iconBy:"auto", createdAt: Date.now()};
   try{
@@ -6776,7 +6804,10 @@ function whenParse(text){
   let s=" "+String(text||"").replace(/[׳`]/g,"'").replace(/״/g,'"').replace(/־/g,"-").replace(/\s+/g," ").trim()+" ";
   const andDay=/\Sו(?:ב?כל|בימי|ימי)\s/.test(s.replace(/\s+ו(?=(?:ב?כל|בימי|ימי)\s)/g, "\u0001ו"));   // "מחר ובכל שני": tomorrow first, as said, then the Mondays
   s=s.replace(/(\s)ו(?=(?:ב?כל|בימי|ימי)\s)/g, "$1");
-  if (!s.trim()) return null;
+  // "כל ד וגם מחר" (8 Dec 2026, מתיתיה): the words after "וגם" are one more time of its own (extra), the rest is read as usual
+  let extra=null;
+  { const x=/(?:^|\s)ו?גם\s+(\S.*)$/.exec(s); if (x){ const r=whenParse(x[1]); if (r && r.due && !r.recur && !r.extra){ extra=r.due; s=s.slice(0,x.index)+" "; } } }
+  if (!s.trim()) return extra ? {due:null, recur:null, show:null, extra} : null;
   if (/^\s*(?:בלי|ללא|אין|למחוק(?:\s+את)?)(?:\s+(?:תאריך|מועד|זמן))?\s*$/.test(s)) return {clear:true};
   const out={due:null, recur:null, show:null}; let m;
   const cut = re => { const x=re.exec(s); if (x) s=s.slice(0,x.index)+" "+s.slice(x.index+x[0].length); return x; };
@@ -6831,7 +6862,8 @@ function whenParse(text){
   if (rc && !d) d=recurFirst(rc);
   if (tm.t && !d){ const n=new Date(); d = tm.t>pad2(n.getHours())+":"+pad2(n.getMinutes()) ? todayStr() : dayPlus(1); }   // only an hour: today, or tomorrow when it has passed
   if (d) out.due={d, ...(tm.t ? {t:tm.t} : {})};
-  if (!out.due && !out.recur && !out.show) return null;
+  if (extra) out.extra=extra;
+  if (!out.due && !out.recur && !out.show && !extra) return null;
   return out;
 }
 /* when the local reading finds nothing (or to check it): Claude (quick), the same shape back */
@@ -6844,7 +6876,8 @@ Today is ${isoDay(now)} (${HE_WD[now.getDay()]}), the time is ${pad2(now.getHour
 Phrase: "${String(text).replace(/"/g,"'").slice(0,200)}"
 "recur": n = every how many, u = "d"|"w"|"m"|"y"; wd = days of the week 0-6 (Sunday=0) for a weekly repeat; nth (1-4 or -1 = last) + dow for "the first Monday of the month"; last:true = the last day of the month; heb:true = by the Hebrew calendar; from:"done" = counted from the day it was done; end = {"d":"YYYY-MM-DD"} or {"c":N times}.
 With a repeat, "d" is its first time. "show": "date" when the phrase says it should appear only from its date, "always" when it says always, else null.
-Reply with JSON only: {"d":"YYYY-MM-DD"|null, "t":"HH:MM"|null, "recur":{...}|null, "show":"date"|"always"|null, "none":true|false}
+"extra": one more single time besides the repeat, when the phrase adds one with "וגם"/"גם" ("כל ד וגם מחר" = every Wednesday, and once more tomorrow): {"d":"YYYY-MM-DD","t":"HH:MM"|null}; then d/t/recur describe the repeat only (null when the phrase says only the extra time). Else null.
+Reply with JSON only: {"d":"YYYY-MM-DD"|null, "t":"HH:MM"|null, "recur":{...}|null, "show":"date"|"always"|null, "extra":{...}|null, "none":true|false}
 Use "none":true if the phrase holds no time at all.${ex.length ? "\nPhrases this user confirmed before (answers as of today):\n"+ex.join("\n") : ""}`;
   const r=await sample.json(prompt, {modelTier:"quick", cache:false});
   if (!r || r.none) return null;
@@ -6852,7 +6885,8 @@ Use "none":true if the phrase holds no time at all.${ex.length ? "\nPhrases this
   const out={due:null, recur:recurClean(r.recur), show: r.show==="date" || r.show==="always" ? r.show : null};
   if (okD(r.d)) out.due={d:r.d, ...(okT(r.t) ? {t:r.t} : {})};
   else if (out.recur) out.due={d:recurFirst(out.recur), ...(okT(r.t) ? {t:r.t} : {})};
-  if (!out.due && !out.recur && !out.show) return null;
+  if (r.extra && okD(r.extra.d)) out.extra={d:r.extra.d, ...(okT(r.extra.t) ? {t:r.extra.t} : {})};
+  if (!out.due && !out.recur && !out.show && !out.extra) return null;
   return out;
 }
 /* a repeat that came from outside (Claude, the catcher): only what the app knows */
@@ -8032,7 +8066,7 @@ Actions.setDue = (id, o) => {
   const a=actions.get(id); if (!a) return Promise.resolve();
   const r=recurObj(o.recur), due=o.due && DAY_RE.test(o.due.d) ? {d:o.due.d, ...(o.due.t?{t:o.due.t}:{})} : (r ? {d:recurFirst(r)} : null);
   const e=dueOf(a), moved=!due || !e || due.d!==e.d || (due.t||"")!==(e.t||"");
-  return store.updateAction(id, {due, recur:r||null, show: due && (o.show==="date" || o.show==="always") ? o.show : null, ...(moved ? {event:null} : {}), ...("slot" in o ? {slot:o.slot} : {})});
+  return store.updateAction(id, {due, recur:r||null, show: due && (o.show==="date" || o.show==="always") ? o.show : null, ...(moved ? {event:null} : {}), ...("slot" in o ? {slot:o.slot} : {}), ...("slotT" in o ? {slotT:o.slotT} : {})});
 };
 /* "הפעם והבאות": the rule moves with the date – the weekday that was moved becomes the new one ("כל רביעי" → "כל חמישי"),
    the Nth weekday follows the new day; a plain rule counts from the new date anyway (its slot is cleared) */
@@ -8046,6 +8080,7 @@ function recurShift(r, from, to){
 }
 /* follow-up: waiting on someone, checked again on a day (a week on unless one is given) */
 Actions.setFollow = (id, who, d) => { const a=actions.get(id)||{}, w=String(who||"").trim().slice(0,60);
+  if (!a.follow) hintOnce("follow", allActions().some(x=>x.follow && !x.done && x.id!==id));
   return (w ? ensurePerson(w).catch(()=>{}) : Promise.resolve()).then(()=>store.updateAction(id, {follow:true, waiting:w||null, due: d ? {d} : (dueOf(a) || {d:dayPlus(7)}), show:null, idea:null, ref:null})); };
 const unFollow = () => ({follow:null, waiting:null, show:null});
 /* an event leaves the app: it opens Google Calendar with a ready event */
@@ -8102,7 +8137,7 @@ function openDatePicker(aid, rect, x, draft){
   const dayOnly = !!(draft && draft.dayOnly), today=todayStr(), plus=dayPlus;
   const D = d => new Date(d+"T12:00:00");
   const e0=dueOf(a);
-  const st={d:e0 ? e0.d : null, t:e0 && e0.t ? e0.t : "", rc:recurObj(a), show:a.show==="date" || a.show==="always" ? a.show : null};
+  const st={d:e0 ? e0.d : null, t:e0 && e0.t ? e0.t : "", rc:recurObj(a), show:a.show==="date" || a.show==="always" ? a.show : null, extra:null};   // extra: "וגם <יום>"
   const defShow = isFollow(a) ? "date" : "always";
   let part = dpOpenK==="recur" ? "recur" : dpOpenK==="remind" ? "remind" : null; dpOpenK=null;
   let focusFree = !!(draft && draft.focusFree);
@@ -8116,27 +8151,49 @@ function openDatePicker(aid, rect, x, draft){
 
   /* saving: close=false keeps the window open (an hour, the switch); the learned words count only what was saved */
   const out = () => ({due: st.d ? {d:st.d, ...(st.t && !dayOnly ? {t:st.t} : {})} : null, recur: dayOnly ? null : st.rc, show: dayOnly ? null : st.show});
-  /* a repeat whose date moved by hand: only this time, or this time and the ones after it (7 Dec 2026, מתיתיה – as in Google Calendar; no "all": nothing backwards) */
+  const o0 = JSON.stringify(out());   // as it opened: an extra time alone leaves the action itself untouched
+  /* a repeat whose date or hour moved by hand: only this time, or this time and the ones after it (7 Dec 2026, מתיתיה – as in Google Calendar; no "all": nothing backwards).
+     8 Dec 2026 (מתיתיה: "תעתיק פה את הממשק של קלנדר"): asked in a small window of its own on top – "הפעם הזו" (chosen) / "הפעם הזו והבאות", ביטול · אישור;
+     ביטול goes back to the date window with the edit kept. Not asked when the rule itself changed, the date is only removed, for "מאז שעשיתי", or with "וגם" */
   const rc0 = !draft ? recurObj(a) : null, reg0 = rc0 ? regularDay(a) : null;
   let scope=null;
-  const askScope = () => !draft && rc0 && rc0.from!=="done" && !scope && st.d && e0 && st.d!==e0.d && st.rc && JSON.stringify(recurObj(st.rc))===JSON.stringify(rc0);
+  const tMoved = () => !dayOnly && !!e0 && (st.t||"")!==(e0.t||"");
+  const askScope = () => !draft && rc0 && rc0.from!=="done" && !scope && !st.extra && st.d && e0 && (st.d!==e0.d || tMoved()) && st.rc && JSON.stringify(recurObj(st.rc))===JSON.stringify(rc0);
   const scopeBox = () => {
-    const w=document.createElement("div"); w.className="dp-body dp-scope";
-    const h=document.createElement("p"); h.className="dp-scope-h"; h.textContent="פעולה חוזרת. לשנות ל"+fmtDay(st.d)+":"; w.append(h);
-    const nxt=recurShift(rc0, reg0||e0.d, st.d);
-    w.append(icoBtn("dp-q", null, "רק הפעם", "הבאות נשארות: ↻ "+recurLabel(rc0), undefined, ()=>{ scope="one"; commit(); }),
-      icoBtn("dp-q", null, "הפעם והבאות", "↻ "+recurLabel(nxt), undefined, ()=>{ scope="next"; st.rc=nxt; commit(); }));
-    const no=document.createElement("button"); no.type="button"; no.className="quiet-link"; no.textContent="ביטול"; no.addEventListener("click", ()=>{ st.d=e0.d; paint(); }); w.append(no);
-    body.replaceWith(w); body=w; placeMenu();
+    const nxt = st.d!==e0.d ? recurShift(rc0, reg0||e0.d, st.d) : rc0;
+    const ov=document.createElement("div"); ov.className="dp-ask-scrim";
+    const f=document.createElement("form"); f.className="dp-ask"; f.setAttribute("role","dialog"); f.setAttribute("aria-modal","true"); f.setAttribute("aria-labelledby","dpAskH");
+    const h=document.createElement("p"); h.className="pop-h"; h.id="dpAskH"; h.textContent="עריכת פעולה חוזרת"; f.append(h);
+    const g=document.createElement("div"); g.className="dp-ask-opts"; g.setAttribute("role","radiogroup");
+    const opt=(v, l, hint)=>{ const lb=document.createElement("label"); lb.className="dp-ask-o"; const i=document.createElement("input"); i.type="radio"; i.name="dpScope"; i.value=v; i.checked=v==="one";
+      const t=document.createElement("span"); t.textContent=l; lb.append(i, t);
+      if (hint){ const hh=document.createElement("span"); hh.className="dp-hint"; hh.textContent=hint; t.append(document.createElement("br"), hh); }
+      g.append(lb); return i; };
+    const first=opt("one", "הפעם הזו"); opt("next", "הפעם הזו והבאות", recurLabel(nxt)!==recurLabel(rc0) ? "↻ "+recurLabel(nxt) : "");
+    const row=document.createElement("div"); row.className="dp-ask-row";
+    const no=document.createElement("button"); no.type="button"; no.className="quiet-link"; no.textContent="ביטול";
+    const yes=document.createElement("button"); yes.type="submit"; yes.className="pop-yes ok"; yes.textContent="אישור";
+    row.append(no, yes); f.append(g, row); ov.append(f);
+    const shut=()=>{ document.removeEventListener("keydown", onKey, true); ov.remove(); };
+    const onKey=e=>{ if (e.key==="Escape"){ e.preventDefault(); e.stopImmediatePropagation(); back(); } };
+    document.addEventListener("keydown", onKey, true);
+    const back=()=>{ shut(); paint(); };   // back to the date window, the edit kept
+    no.addEventListener("click", back);
+    ov.addEventListener("pointerdown", e=>{ if (e.target===ov){ e.preventDefault(); back(); } });
+    f.addEventListener("submit", e=>{ e.preventDefault(); const v=f.elements.dpScope.value; shut(); scope=v; if (v==="next") st.rc=nxt; commit(); });
+    el.append(ov); setTimeout(()=>{ try{ first.focus(); }catch(e){} }, 0);
   };
   const commit = (close=true) => {
     if (close && askScope()){ scopeBox(); return; }
-    if (freeSaid && freeRead){ try{ const fin=whenRel(freeSaid, out()); whenLearnPut(freeSaid, fin, JSON.stringify(fin)!==JSON.stringify(freeRead)); }catch(e){ console.warn("whenLearn", e); } freeSaid=""; }
+    if (freeSaid && freeRead && !st.extra){ try{ const fin=whenRel(freeSaid, out()); whenLearnPut(freeSaid, fin, JSON.stringify(fin)!==JSON.stringify(freeRead)); }catch(e){ console.warn("whenLearn", e); } freeSaid=""; }
     if (close) closeMenu();
     const o=out();
     if (draft){ draft.onSave(o); return; }
     const rmv = rm && rm.d && rm.t ? rm.d+"T"+rm.t : null;
-    if (scope==="next") o.slot=null;
+    if (st.extra){ const ex=st.extra; st.extra=null;
+      if (o.due && ex.d===o.due.d && (ex.t||"")===(o.due.t||"")) toast("זה כבר היום שלה"); else extraTime(aid, ex).catch(report); if (JSON.stringify(o)===o0 && rmv===rm0) return; }   // "וגם <יום>": a copy, the action stays
+    if (scope==="next"){ o.slot=null; o.slotT=null; }
+    else if (scope==="one" && tMoved() && a.slotT==null) o.slotT=e0.t||"";   // an hour for this time only: the next times keep theirs
     Actions.setDue(aid, o).then(()=> rmv!==rm0 ? store.updateAction(aid, {remind: rmv ? {at:rmv} : null, noPP:true}) : null)
       .then(()=>{ if (rmv && rmv!==rm0) toast("תזכורת ב"+remindLabel(rmv)+" (בלוכד)"); }).catch(report);
   };
@@ -8145,13 +8202,13 @@ function openDatePicker(aid, rect, x, draft){
   /* the line of words. Read as you type – what was learned, else the local reading; Claude after a pause, when nothing local understood,
      or behind the local reading (the teacher checks the student): when Claude reads it otherwise, its reading takes over while the words stay the same */
   let freeRead=null, freeSaid="", freeSrc="", freeMsg="", liveT=null, askT=null, freeBusy=false;
-  const apply = r => { if (r.clear){ st.d=null; st.t=""; st.rc=null; return; }
+  const apply = r => { st.extra = r.extra && !draft ? {...r.extra} : null; if (r.clear){ st.d=null; st.t=""; st.rc=null; return; }
     if (r.due || r.recur){ st.d = r.due ? r.due.d : null; st.t = r.due && r.due.t ? r.due.t : ""; st.rc = r.recur || null; }   // the words say the date anew
     if (r.show) st.show = r.show===defShow ? null : r.show; align(); if (st.d) month=st.d.slice(0,7); };
   let base=null;   // the window before the words were read: each new reading starts from it
   const snap = () => JSON.stringify(st), back = s => Object.assign(st, JSON.parse(s));
   const readNow = (v, r, src) => { if (base===null) base=snap(); back(base); apply(r); freeRead=whenRel(v, out()); freeSaid=v; freeSrc=src; freeMsg=""; paint(); };
-  const local = v => whenLearnGet(v) ? [whenLearnGet(v), "learn"] : whenParse(v) ? [whenParse(v), "local"] : [null, ""];
+  const local = v => !/(?:^|\s)ו?גם\s/.test(v) && whenLearnGet(v) ? [whenLearnGet(v), "learn"] : whenParse(v) ? [whenParse(v), "local"] : [null, ""];   // "וגם" is never learned
   const live = v => { v=v.trim(); if (!v){ if (base!==null){ back(base); base=null; } freeRead=null; freeSaid=""; freeMsg=""; paint(); return; }
     const [r, src]=local(v); if (r) readNow(v, r, src); else { freeRead=null; freeSaid=""; freeMsg = sample ? "" : "לא הבנתי מתי. למשל: מחר, יום ה׳, 15/12, כל שני, בעוד שבועיים"; paint(); } };
   const ask = async (v, enter) => {
@@ -8179,10 +8236,11 @@ function openDatePicker(aid, rect, x, draft){
 
   /* what is set, in words: "מחר · 10:00 · ↻ כל שבוע, ביום ה׳" */
   const said = () => {
-    if (!st.d && !st.rc) return "בלי תאריך";
+    if (!st.d && !st.rc) return st.extra ? "וגם: "+fmtDue(st.extra.d, st.extra.t||null)+" (פעם אחת)" : "בלי תאריך";
     const p=[]; if (st.rc) p.push("↻ "+recurLabel(st.rc));
     if (st.d) p.push((st.rc ? "הבאה: " : "")+fmtDue(st.d,null)+(st.d>plus(1) && st.d<=plus(6) ? "" : st.d>plus(6) ? " ("+wd(st.d)+")" : ""));
     if (st.t && !dayOnly) p.push(st.t);
+    if (st.extra) p.push("וגם: "+fmtDue(st.extra.d, st.extra.t||null)+" (פעם אחת)");
     return p.join(" · ");
   };
   const icoBtn = (cls, ico, label, hint, on, fn) => { const b=document.createElement("button"); b.type="button"; b.className=cls; if (ico){ const i=svgIcon(ico); b.append(i); }
@@ -8284,7 +8342,7 @@ function openDatePicker(aid, rect, x, draft){
     ti.addEventListener("change", ()=>{ st.t=ti.value; if (st.t && !st.d){ const n=new Date(); st.d = st.t>pad2(n.getHours())+":"+pad2(n.getMinutes()) ? today : plus(1); } paintRead(); });
     const r=document.createElement("div"); r.className="dp-crow"; r.append(ti);
     for (const t of ["09:00","13:00","18:00"]) r.append(chip(t, st.t===t, ()=>{ st.t=t; if (!st.d) st.d=today; commit(); }));
-    if (st.t) r.append(chip("בלי שעה", false, ()=>{ st.t=""; commit(false); part=null; paint(); }));
+    if (st.t) r.append(chip("בלי שעה", false, ()=>{ st.t=""; if (askScope()) return commit(); commit(false); part=null; paint(); }));
     const ok=document.createElement("button"); ok.type="button"; ok.className="pop-yes ok"; ok.textContent="שמירה"; ok.addEventListener("click", ()=>{ st.t=ti.value; if (st.t && !st.d) st.d=today; commit(); });
     w.append(r, ok); setTimeout(()=>{ try{ ti.focus(); }catch(e){} }, 0); return w;
   }
@@ -8534,7 +8592,14 @@ const actDlg=$("#actDlg"); let actId=null;
 backdropClose(actDlg, ()=>actDlg.close());
 actDlg.addEventListener("close", ()=>{ actId=null; });
 let adMore=null;   // the kind switch's open part: "follow" (with whom) or "item" (which list)
-const AD_KINDS=[["action","פעולה"],["follow","ממתין"],["item","פריט ברשימה"],["project","פרויקט"],["idea","רעיון"],["ref","חומר עזר"]];
+const AD_KINDS=[["action","פעולה"],["follow","ממתין"],["item","פריט ברשימה"],["project","פרויקט"],["event","אירוע"],["idea","רעיון"],["ref","חומר עזר"]];
+/* "זו לא פעולה, זה אירוע" (7 Dec 2026, מתיתיה): from–to out of the text ("09:00–11:00", "9:00-11"), and the title without it */
+function eventRange(text){
+  const m=/(?:^|\s)(?:בין\s+|מ-?)?([01]?\d|2[0-3])(?::([0-5]\d))?\s*(?:[-–—]|עד)\s*([01]?\d|2[0-3])(?::([0-5]\d))?(?=\s|$|[,.])/.exec(String(text||""));
+  if (!m || (m[2]==null && m[4]==null)) return null;
+  const s=pad2(+m[1])+":"+(m[2]||"00"), e=pad2(+m[3])+":"+(m[4]||"00");
+  return e>s ? {s, e, rest:(text.slice(0,m.index)+" "+text.slice(m.index+m[0].length)).replace(/\s+/g," ").trim()} : null;
+}
 function adKindBox(id, a){
   const conts=actionProjects(a), cont=conts[0]||null, inList = !!(cont && !isAreaKey(cont) && projects.get(cont) && kindOf(projects.get(cont))==="list");
   const areaId = cont ? (isAreaKey(cont) ? cont.slice(5) : projects.get(cont)?.area) : null;
@@ -8548,10 +8613,11 @@ function adKindBox(id, a){
     try{ await store.updateAction(id, {idea:k==="idea"||null, ref:k==="ref"||null, ...(cur==="follow"?unFollow():{}), ...(k==="action"?outOfList():{})}); setUndo({kind:"fields", id, data:was});
       toast(k==="idea" ? "נגנז כרעיון" : k==="ref" ? "עבר לחומר עזר" : "עכשיו זו פעולה"); }catch(e){ report(e); } };
   for (const [k,l] of AD_KINDS){
+    if (k==="event" && recurObj(a)) continue;   // a repeat stays an action (the event would need its rule too)
     const b=document.createElement("button"); b.type="button"; b.className="qs-chip"; b.setAttribute("role","radio"); b.setAttribute("aria-checked",String(k===cur)); b.setAttribute("aria-pressed",String(k===cur)); if (k===adMore && k!==cur) b.classList.add("open");
     const t=document.createElement("span"); t.textContent=l; b.append(t);
     b.addEventListener("click", ()=>{
-      if (k==="follow" || k==="item"){ adMore = adMore===k ? null : k; renderActDlg(); return; }
+      if (k==="follow" || k==="item" || k==="event"){ adMore = adMore===k ? null : k; renderActDlg(); return; }
       adMore=null; if (k===cur){ renderActDlg(); return; }
       if (k==="project") return actionToProject(id, areaId);
       toAction(k); });
@@ -8569,6 +8635,26 @@ function adKindBox(id, a){
     const f=document.createElement("form"); f.className="step-add"; f.autocomplete="off";
     const pi=document.createElement("input"); pi.id="adWho"; pi.className="qs-in"; pi.maxLength=40; pi.placeholder=people.length?"או שם חדש":"שם"; pi.setAttribute("aria-label","אצל מי");
     f.append(pi); f.addEventListener("submit", e=>{ e.preventDefault(); setWho(pi.value); }); w.append(f);
+  }
+  if (adMore==="event"){   // [הצעה – לאשר עם מתיתיה] (8 Dec 2026): a day and from–to (from its date or its text), "ליומן" puts it in Google Calendar and the action goes (undo brings it back)
+    const rg=eventRange(a.text), pe=parseEventText(rg ? rg.rest : a.text), e=dueOf(a);
+    const plus1=t=>{ const [h,mi]=t.split(":").map(Number); return pad2(Math.min(23,h+1))+":"+pad2(mi); };
+    const f0 = rg ? rg.s : e && e.t ? e.t : pe.e && pe.e.t ? pe.e.t : "09:00";
+    const ev=document.createElement("div"); ev.className="st-slot ad-ev";
+    const r=document.createElement("div"); r.className="st-row";
+    const di=document.createElement("input"); di.type="date"; di.min=todayStr(); di.value=(e && e.d>=todayStr() ? e.d : pe.e ? pe.e.d : dayPlus(1)); di.setAttribute("aria-label","יום");
+    const ts=document.createElement("input"); ts.type="time"; ts.value=f0; ts.setAttribute("aria-label","משעה");
+    const te=document.createElement("input"); te.type="time"; te.value=rg ? rg.e : plus1(f0); te.setAttribute("aria-label","עד שעה");
+    ts.addEventListener("change", ()=>{ if (ts.value && (!te.value || te.value<=ts.value)) te.value=plus1(ts.value); });
+    const dash=document.createElement("span"); dash.className="dp-cap"; dash.textContent="–";
+    const go=document.createElement("button"); go.type="button"; go.className="pop-yes ok"; go.textContent="ליומן";
+    go.addEventListener("click", async ()=>{ if (!di.value || !ts.value) return; go.disabled=true;
+      const [h1,m1]=ts.value.split(":").map(Number), [h2,m2]=(te.value||plus1(ts.value)).split(":").map(Number), mins=Math.max(15, (h2*60+m2)-(h1*60+m1)) || 60;
+      const title=(pe.title||a.text).trim()||a.text, data=actions.get(id);
+      const booked=await calBook(title, di.value, ts.value, mins, (a.note||"").trim());
+      try{ await store.deleteAction(id); setUndo({kind:"restore", id, data}); adMore=null; actDlg.close();
+        toast((booked ? "ביומן: " : "נפתח היומן של Google: ")+fmtDue(di.value, ts.value+"–"+(te.value||plus1(ts.value)))+" · הפעולה נמחקה"); }catch(err){ report(err); go.disabled=false; } });
+    const r2=document.createElement("div"); r2.className="st-row"; r.append(di); r2.append(ts, dash, te); ev.append(r, r2, go); w.append(ev);
   }
   if (adMore==="item"){   // which list: the lists of its area first
     const lists=projectList().filter(p=>kindOf(p)==="list").sort((x,y)=>(y.area===areaId)-(x.area===areaId));
