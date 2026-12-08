@@ -5372,6 +5372,19 @@ async function calBook(title, d, t, mins, desc){
     try{ open("https://calendar.google.com/calendar/render?"+q, "_blank"); }catch(e2){}
     return false; }
 }
+/* the bucket's "אירוע" (8 Dec, the sorting card): like the action card's – into Google Calendar with the connector (create_event),
+   Google Calendar filled in without it; the item leaves the bucket, "בטל" brings it back. With no hour in the words, Google Calendar opens to finish it */
+async function bucketToCal(id, txt){
+  const data=actions.get(id); if (!data) return;
+  const rg=eventRange(txt), pe=parseEventText(rg ? rg.rest : txt), e=pe.e, title=(pe.title||txt).trim()||txt, t0=rg ? rg.s : e && e.t;
+  let booked=false, lab="";
+  if (t0){ const [h1,m1]=t0.split(":").map(Number), end=rg ? rg.e : pad2(Math.min(23,h1+1))+":"+pad2(m1), [h2,m2]=end.split(":").map(Number);
+    const n=new Date(), d=e && e.d || (t0>pad2(n.getHours())+":"+pad2(n.getMinutes()) ? todayStr() : dayPlus(1));
+    booked=await calBook(title, d, t0, Math.max(15, (h2*60+m2)-(h1*60+m1)) || 60, (data.note||"").trim()); lab=fmtDue(d, t0+"–"+end); }
+  else window.open(gcalUrl({text:txt, note:data.note}, e, title), "_blank", "noopener");
+  await store.deleteAction(id); setUndo({kind:"restore", id, data});
+  toast((booked ? "ביומן: " : "נפתח היומן של Google"+(lab ? ": " : ""))+lab+" · יצא מהדלי");
+}
 function slotForm(title, mins0, onDone){
   const f=document.createElement("div"); f.className="st-slot";
   const r=document.createElement("div"); r.className="st-row";
@@ -6505,7 +6518,8 @@ function buildSortPanel(panel, S, getText, repaint, opts={}){
     panel.append(tg);
     if (S.tagsOpen) panel.append(tagEditor(()=>S.tags, ts=>{ S.tags=ts; }, getText));
   }
-  if (k==="event"){
+  if (k==="event" && opts.book){ const b=document.createElement("button"); b.type="button"; b.className="qs-cal"; b.textContent="ליומן ←"; b.addEventListener("click", ()=>opts.book()); panel.append(b); }   // a bucket item: booked like the action card's (8 Dec)
+  else if (k==="event"){
     const a=document.createElement("a"); a.className="qs-cal"; a.target="_blank"; a.rel="noopener noreferrer"; a.textContent="פתיחה ביומן גוגל ←";
     const upd=()=>{ const t=getText(), pe=parseEventText(t); a.href=gcalUrl({text:t}, pe.e, pe.title); }; upd(); a.addEventListener("pointerdown", upd);
     a.addEventListener("click", ()=>{ upd(); setTimeout(()=>opts.onEvent && opts.onEvent(), 0); });
@@ -7930,7 +7944,7 @@ function sortCard(card, S, ctx){
     o.addEventListener("click", ()=>{ S.newOn=true; S.newName=S.newSug; S.dest=null; S.touched=true; S.auto?.delete("dest"); S.edit="area"; ctx.repaint(); });
     card.append(o);
   }
-  const ok=document.createElement("button"); ok.type="button"; ok.className="btn sg-ok"; ok.textContent = S.kind==="event" ? "✓ ליומן" : "✓ אישור"; ok.disabled=!sortComplete(S);
+  const ok=document.createElement("button"); ok.type="button"; ok.className="btn sg-ok"; ok.textContent = S.kind==="event" ? "✓ ליומן" : "✓ אישור"; ok.disabled=S.kind!=="event" && !sortComplete(S);   // an event needs nothing more (8 Dec: "✓ ליומן" stayed grey)
   ok.addEventListener("click", ()=>ctx.save(S, ok)); card.append(ok);
 }
 
@@ -7952,11 +7966,11 @@ function renderSortItem(box, a){
   const quick=document.createElement("div"); quick.className="sg-quick";
   const more=document.createElement("div"); more.className="sg-more";
   const txt=()=>item.value.trim().replace(/\s+/g," ")||a.text;
-  // an event leaves for Google Calendar, and the item leaves the bucket (the undo icon brings it back)
-  const onEvent=()=>{ triClose(); setUndo({kind:"action", id}); store.updateAction(id,{done:true, doneAt:Date.now()}).catch(report); };
+  // an event goes into Google Calendar, and the item leaves the bucket (the undo icon brings it back)
+  const book=()=>{ const t=txt(); triClose(); bucketToCal(id, t).catch(report); };
   const del=()=>{ const data=actions.get(id); triClose(); store.deleteAction(id).then(()=>setUndo({kind:"restore", id, data})).catch(report); };
   const save=async(S2, btn)=>{
-    if (S2.kind==="event"){ const pe=parseEventText(txt()); window.open(gcalUrl({text:txt()}, pe.e, pe.title), "_blank", "noopener"); onEvent(); return; }
+    if (S2.kind==="event"){ book(); return; }
     if (!sortComplete(S2)) return;
     const snap=actions.get(id) ? {...actions.get(id)} : null;
     if (btn) btn.disabled=true;
@@ -7976,9 +7990,9 @@ function renderSortItem(box, a){
     const fu=document.createElement("button"); fu.type="button"; fu.className="quiet-link"; fu.textContent=S.full?"▴ פחות":"▾ מיון מפורט"; fu.setAttribute("aria-expanded",String(!!S.full)); fu.addEventListener("click", ()=>{ S.full=!S.full; repaint(); });
     more.append(un, fu);
     panel.hidden=!S.full;
-    if (S.full) buildSortPanel(panel, S, ()=>item.value.trim(), ()=>{ S.touched=true; S.auto=new Set(); repaint(); }, {onEvent});
+    if (S.full) buildSortPanel(panel, S, ()=>item.value.trim(), ()=>{ S.touched=true; S.auto=new Set(); repaint(); }, {book});
   };
-  repaint.light=()=>{ const ok=card.querySelector(".sg-ok"); if (ok) ok.disabled=!sortComplete(S); };
+  repaint.light=()=>{ const ok=card.querySelector(".sg-ok"); if (ok) ok.disabled=S.kind!=="event" && !sortComplete(S); };
   tri.repaint=repaint;
   repaint();
   box.append(item, card, quick, more, panel);
@@ -11036,7 +11050,7 @@ function dkNextAfter(id){ const its=inboxItems(), i=its.findIndex(x=>x.id===id);
 async function dkSaveSort(id, S, text, btn){
   const a=actions.get(id); if (!a) return;
   const txt=(text||a.text).trim().replace(/\s+/g," ")||a.text;
-  if (S.kind==="event"){ const pe=parseEventText(txt); window.open(gcalUrl({text:txt}, pe.e, pe.title), "_blank", "noopener"); dkNextAfter(id); setUndo({kind:"action", id}); store.updateAction(id,{done:true, doneAt:Date.now()}).catch(report); return; }
+  if (S.kind==="event"){ dkNextAfter(id); bucketToCal(id, txt).catch(report); return; }
   if (!sortComplete(S)) return;
   const snap={...a}; if (btn) btn.disabled=true;
   dkNextAfter(id);
