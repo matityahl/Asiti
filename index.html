@@ -4721,11 +4721,12 @@ const PRIO_TAG={p1:"דחוף", p2:"חשוב"};
 const tdDue = t => { const v=[t.dueDate, t.due && t.due.datetime, t.due && t.due.date, typeof t.due==="string" ? t.due : null].find(x=>typeof x==="string" && DAY_RE.test(x.slice(0,10)));
   if (!v) return null; const tm=/T(\d\d:\d\d)/.exec(v); return {d:v.slice(0,10), ...(tm && tm[1]!=="00:00" ? {t:tm[1]} : {})}; };
 const tdDueKey = d => d && d.d ? d.d+(d.t ? " "+d.t : "") : "";
-async function tdTasks(pid){
+/* opts.subs: sub-tasks too (the simple sync, 8 Dec: a task made a sub-task there was taken as done here); the old engine keeps the top ones only */
+async function tdTasks(pid, opts={}){
   const tasks=[]; let cursor;
   for (let i=0;i<10;i++){ const r=syncParse((await mcpNs.callTool("Todoist","find-tasks",{projectId:pid, limit:100, responsibleUserFiltering:"all", ...(cursor?{cursor}:{})},{cache:false})).payload);
     tasks.push(...(Array.isArray(r&&r.tasks)?r.tasks:[])); if (r&&r.hasMore&&r.nextCursor) cursor=r.nextCursor; else break; }
-  return new Map(tasks.filter(t=>t&&t.id&&!t.parentId&&!t.checked).map(t=>[String(t.id), t]));
+  return new Map(tasks.filter(t=>t&&t.id&&(opts.subs||!t.parentId)&&!t.checked).map(t=>[String(t.id), t]));
 }
 /* what a task brings with it: the note, the date, the other labels and the priority as tags */
 function tdFields(t, key, roleOf=()=>"tag"){
@@ -4845,7 +4846,7 @@ async function syncFolder(name, s){
 const TD_MINE="ממתיתיה";
 const tdSimple = s => !!(s && s.mode==="simple");
 async function syncSimple(name, s){
-  const T=await tdTasks(s.id), stamp=Date.now(), mem=folderMembers("lists", name), ids=mem.map(p=>p.id);
+  const T=await tdTasks(s.id, {subs:true}), stamp=Date.now(), mem=folderMembers("lists", name), ids=mem.map(p=>p.id);
   const all=[...actions.entries()].map(([id,a])=>({id, ...a}));
   // the first time: an item already linked to a task of this project keeps it (also one sorted into a project, like "לקנות נעלים ליערי")
   for (const a of all) if (!a.ts && !a.tsWas && a.todoistId && T.has(String(a.todoistId))){ a.ts=String(a.todoistId); await store.updateAction(a.id, {ts:a.ts}); }
@@ -4858,7 +4859,7 @@ async function syncSimple(name, s){
   // (3) done or deleted there → done here. Nothing there at all while items are linked: taken as a bad answer, nothing is closed
   if (T.size || !linked.some(a=>!a.done)) for (const a of linked) if (!a.done && !T.has(a.ts)) await store.updateAction(a.id, {done:true, doneAt:stamp, ts:null, tsWas:a.ts});
   // (2) new there → the bucket (a task with TD_MINE was made here: not brought back)
-  for (const [tid,t] of T){ if (known.has(tid)) continue; const text=syncText(t.content); if (!text) continue;
+  for (const [tid,t] of T){ if (known.has(tid) || t.parentId) continue; const text=syncText(t.content); if (!text) continue;   // a new sub-task stays there, as before
     if ((t.labels||[]).some(l=>normTxt(l)===normTxt(TD_MINE))) continue;
     await store.setAction(newActionId(), {projects:[], ord:{}, inbox:true, text, done:false, createdAt:stamp, ts:tid, ...(t.description?{note:String(t.description).slice(0,2000)}:{})}); known.add(tid); }
   // (1) new here → there, with TD_MINE and the names of its lists
