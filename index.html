@@ -4460,14 +4460,33 @@ const regularDay = a => a.slot && dueOf(a) && a.slot!==a.due.d ? a.slot : minDue
 const withDay = (e, d) => ({d, ...(e && e.t ? {t:e.t} : {})});
 /* the hour of the next times: an hour moved for this time only (slotT = the regular hour, "" = none; 8 Dec 2026) does not go on */
 const regDue = a => a.slotT==null ? dueOf(a) : a.slotT ? {t:a.slotT} : null;
-async function spawnRecurrence(id, cur){
+/* 8 Dec 2026: self-healing repeats. A repeating action marked done outside the app (Claude writing the data, a skill, a sync)
+   has no next copy; the app makes it with its own rule. Only actions finished from today on (older history is left alone),
+   and only after a minute and a half, so the normal "done" path (which makes the copy itself) is never doubled. The copy's id
+   is fixed per action, so two devices healing at once write the same document. */
+const HEAL_FROM = 1796740000000;
+let healBusy=false;
+async function healRecur(){
+  if (healBusy || !db || !actionsReady) return; healBusy=true;
+  try{
+    const now=Date.now();
+    for (const [id,a] of [...actions]){
+      if (!a || !a.done || a.recurNext || !recurObj(a)) continue;
+      if (!a.doneAt || a.doneAt < HEAL_FROM || now - a.doneAt < 90000) continue;
+      const fid="rh"+id;
+      if (actions.has(fid)){ await store.updateAction(id,{recurNext:fid}); continue; }
+      await spawnRecurrence(id, a, fid);
+    }
+  }catch(e){ console.warn(e); } finally{ healBusy=false; }
+}
+async function spawnRecurrence(id, cur, fixedId){
   let r=recurObj(cur); if (!r) return;
   const today=todayStr(), base=regularDay(cur);
   if ((r.u==="m"||r.u==="y") && !r.dom && base && !recurFancy(r)) r={...r, dom:+base.slice(8,10)};   // 8 Dec: the 31st stays the 31st (not the 28th after February)
   // "מאז שעשיתי": counted from the day it was actually done; otherwise the next time of the rule after today
   const d = r.from==="done" ? recurStep(today, r) : base ? recurNextAfter(recurStep(base, r), r, today) : recurStep(today, r);
   if (recurEnded(r, cur, d)){ toast("זו הייתה הפעם האחרונה – החזרה הסתיימה"); return; }
-  const nid=newId();
+  const nid=fixedId||newId();
   const copy={...cur, done:false, doneAt:null, createdAt:Date.now(), due:withDay(regDue(cur), d), event:cur.event||null, recur:r, recurNext:null, slot:null, slotT:null, rn:(cur.rn||1)+1, pp:0, rvx:null, stuckOk:null, ts:null, tsWas:null, cl:null,   // 8 Dec: ts – not the same task in Todoist (the simple sync would close it again and again)
     subs:(Array.isArray(cur.subs)?cur.subs:[]).map(x=>({...x, d:false}))};
   delete copy.dates; delete copy.hide;
@@ -6891,6 +6910,8 @@ function whenStrip(text){
    with "החל מ…", "עד …" (the last time), "10 פעמים", "מאז שעשיתי"; "רק מהתאריך" / "תמיד" = when it shows up; "בלי תאריך" clears. ---------- */
 function whenParse(text){
   let s=" "+String(text||"").replace(/[׳`]/g,"'").replace(/״/g,'"').replace(/־/g,"-").replace(/\s+/g," ").trim()+" ";
+  // "ביום שני הקרוב, ולאחר מכן בכל יום רביעי" (8 Dec 2026, מתיתיה): "then" between a day and a repeat = that day first, then the repeat (like "מחר ובכל שני") – one action
+  s=s.replace(/\s*,?\s*(?:ו?לאחר\s+מכן|ו?אחר\s+כך|ו?אחרי\s+(?:זה|כן)|ומשם(?:\s+והלאה)?|ומאז|ואז|ומעכשיו)\s*,?\s+(?=(?:ב?כל|בימי|ימי)\s)/g, " ו");
   const andDay=/\Sו(?:ב?כל|בימי|ימי)\s/.test(s.replace(/\s+ו(?=(?:ב?כל|בימי|ימי)\s)/g, "\u0001ו"));   // "מחר ובכל שני": tomorrow first, as said, then the Mondays
   s=s.replace(/(\s)ו(?=(?:ב?כל|בימי|ימי)\s)/g, "$1");
   // "כל ד וגם מחר" (8 Dec 2026, מתיתיה): the words after "וגם" are one more time of its own (extra), the rest is read as usual
@@ -6965,6 +6986,7 @@ Today is ${isoDay(now)} (${HE_WD[now.getDay()]}), the time is ${pad2(now.getHour
 Phrase: "${String(text).replace(/"/g,"'").slice(0,200)}"
 "recur": n = every how many, u = "d"|"w"|"m"|"y"; wd = days of the week 0-6 (Sunday=0) for a weekly repeat; nth (1-4 or -1 = last) + dow for "the first Monday of the month"; last:true = the last day of the month; heb:true = by the Hebrew calendar; from:"done" = counted from the day it was done; end = {"d":"YYYY-MM-DD"} or {"c":N times}.
 With a repeat, "d" is its first time. "show": "date" when the phrase says it should appear only from its date, "always" when it says always, else null.
+A day and then a repeat ("ביום שני הקרוב, ולאחר מכן בכל יום רביעי", "מחר ובכל שני") is ONE item: "d" is that day (its first time) and recur is the repeat – not an extra.
 "extra": one more single time besides the repeat, when the phrase adds one with "וגם"/"גם" ("כל ד וגם מחר" = every Wednesday, and once more tomorrow): {"d":"YYYY-MM-DD","t":"HH:MM"|null}; then d/t/recur describe the repeat only (null when the phrase says only the extra time). Else null.
 Reply with JSON only: {"d":"YYYY-MM-DD"|null, "t":"HH:MM"|null, "recur":{...}|null, "show":"date"|"always"|null, "extra":{...}|null, "none":true|false}
 Use "none":true if the phrase holds no time at all.${ex.length ? "\nPhrases this user confirmed before (answers as of today):\n"+ex.join("\n") : ""}`;
@@ -10643,7 +10665,7 @@ async function boot(){
   }, err=>console.warn(err));
   col("actions").onSnapshot(snap=>{
     actions = new ActMap(snap.docs.map(d=>[d.id, d.data()])); actionsReady=true; rawKeep("actions", snap);
-    render(); renderDialog(); legacyCleanup(); maybeAutoImport(); clSoon();
+    render(); renderDialog(); legacyCleanup(); maybeAutoImport(); clSoon(); setTimeout(healRecur, 100000);
   }, err=>console.warn(err));
   col("areas").onSnapshot(snap=>{
     storedAreas = snap.empty ? null : snap.docs.map(d=>({id:d.id, ...d.data()})); rawKeep("areas", snap);
