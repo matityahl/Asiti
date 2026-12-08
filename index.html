@@ -1816,7 +1816,7 @@ body.desk2 .nf-btn{display:none}
     <div class="actions">
       <button class="ghost" id="peopleBtn" type="button" hidden>אנשים</button>
       <button class="ghost" id="birdBtn" type="button" hidden>הכל</button>
-      <button class="ghost icon-qr" id="qrBtn" type="button" aria-label="סקירה מהירה" title="סקירה מהירה"></button>
+      <button class="ghost icon-qr" id="qrBtn" type="button" aria-label="סקירה" title="סקירה" aria-haspopup="menu"></button>
       <button class="btn icon-add" id="addBtn" type="button" aria-label="הוספה מהירה"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
   </header>
@@ -6179,7 +6179,7 @@ async function addProject(name, chosen, kind="project"){
 }
 
 $("#addBtn").addEventListener("click", ()=>{ const q=isDesk() && !rvOn && document.querySelector("#deskAdd, #dkpAdd, #inboxNew"); if (q){ q.focus(); return; } openSheet(); });   // the computer: the line at the top of the list
-$("#qrBtn").addEventListener("click", ()=>{ if (!rvOn && rvDesk()) openBirdPick(); else openQuickReview(); });
+$("#qrBtn").addEventListener("click", ()=>{ if (!rvOn) openBirdPick($("#qrBtn")); });   // the phone too (8 Dec, Matityahu): the bird's menu – the quick review first, then the full one, the tour, backup
 $("#homeTog").addEventListener("click", ()=>setHomeMode(homeIsMap() ? "tiles" : "map"));
 
 /* ---------- Inbox + quick add ----------
@@ -11442,7 +11442,7 @@ const TOUR_LS="gtd-tour";
 const tourNav = k => desk2() ? document.querySelector(`#deskNav [data-k="${k}"]`) : (k==="review" ? $("#qrBtn") : document.querySelector(`#tabs [data-t="${k}"]`));
 const TOUR_N=14;
 /* the bird's menu (and the tour in it) is on the computer only: on a phone the bird opens the quick review, so the copy says where (8 Dec) */
-const tourMenu = () => rvDesk() ? "תפריט הציפור" : "תפריט הציפור במחשב";
+const tourMenu = () => "תפריט הציפור";   // the phone has it too (8 Dec)
 const TOUR=[
   {t:"סיור באפליקציה", h:"", say:["ברוכים הבאים. האפליקציה בנויה בהשראת השיטה של דייוויד אלן לניהול הפעולות, והשחף יראה בכל תחנה את המקום האמיתי באפליקציה.","יש שני סיורים: קצר – 5 תחנות, רק מה שצריך כדי להתחיל לעבוד. מקיף – "+TOUR_N+" תחנות: עקרונות השיטה, איך האפליקציה בנויה ולמה, ובאיזה סדר כדאי לעבוד.","אפשר לצאת בכל שלב (×) ולחזור לאותה תחנה מ"+tourMenu()+". גם אחרי הקצר, המקיף מחכה שם."]},
   {t:"עקרונות היסוד", h:"", say:["השיטה עומדת על חמישה שלבים, וכל מה שבאפליקציה משרת אחד מהם:","1. לכידה – כל מה שמעסיק אותך נרשם מיד, במקום אחד, ויוצא מהראש.","2. הבהרה – על כל פריט מחליטים: מה זה, והאם צריך לעשות עם זה משהו. אם כן – מה הצעד הפיזי הבא.","3. ארגון – כל דבר עובר למקום שלו: פרויקט, פעולה הבאה, ממתין, יומן, רעיון או חומר עזר.","4. סקירה – חוזרים לרשימות בקביעות, כדי שיהיו מעודכנות ואפשר יהיה לסמוך עליהן.","5. עשייה – בכל רגע בוחרים מה לעשות לפי המקום, הזמן, הכוח והחשיבות, ועובדים בלי לחשוב על כל השאר.","ושני רעיונות שעוברים לאורך כל הדרך: לכל דבר פתוח יש פעולה הבאה – צעד מוחשי שאפשר לקום ולעשות; ולכל פרויקט יש תוצאה ברורה – יודעים איך נראה \"גמור\"."]},
