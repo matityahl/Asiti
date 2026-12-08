@@ -3420,7 +3420,8 @@ function openPick(mode){
       const row=document.createElement("div"); row.className="tag-filter pick-bundle";
       for (const t of tags.slice(0,14)){ const b=document.createElement("button"); b.type="button"; b.className="tag-chip"; b.textContent="#"+t+" · "+bundleList(t).length;
         b.addEventListener("click", async ()=>{ pickDlg.close(); const cur=focusNow(), first=bundleNext(t); if (!first) return;
-          const later=cur.later.filter(i=>i!==first); if (cur.main && cur.main!==first && !(focus.bundle && tagsOf(actions.get(cur.main)).includes(focus.bundle))) later.unshift(cur.main);
+          const all=bundleList(t), rest=all.slice(1);   // the whole bundle goes into the queue, in its order (8 Dec 2026, Matityahu: not one at a time)
+          const later=[...rest, ...cur.later.filter(i=>!all.includes(i))]; if (cur.main && !all.includes(cur.main) && !(focus.bundle && tagsOf(actions.get(cur.main)).includes(focus.bundle))) later.splice(rest.length, 0, cur.main);
           await saveFocus({main:first, later, bundle:t}); });
         row.append(b); }
       list.append(row); } }
@@ -3524,7 +3525,7 @@ function renderNow(view, areas, rows){
     if (!mom && focus.bundle && tagsOf(a).includes(focus.bundle)){ const n=bundleList(focus.bundle).filter(i=>i!==aid).length;
       const bl=document.createElement("p"); bl.className="now-bundle"; bl.textContent = "#"+focus.bundle+" · "+(n ? "עוד "+n : "האחרונה");
       const end=document.createElement("button"); end.type="button"; end.className="cfg-link"; end.textContent="לסיים את החבילה";
-      end.addEventListener("click", ()=>saveFocus({...focusNow(), bundle:null})); bl.append(" ", end); body.append(bl); }
+      end.addEventListener("click", ()=>{ const cur=focusNow(), tb=focus.bundle; saveFocus({main:cur.main, later:cur.later.filter(i=>!tagsOf(actions.get(i)).includes(tb)), bundle:null}); }); bl.append(" ", end); body.append(bl); }
     if (!mom){
       const info=document.createElement("p"); info.className="now-info";
       const put=(txt,cls)=>{ if (!txt) return; if (info.childNodes.length){ info.append(document.createTextNode(" · ")); } const sp=document.createElement("span"); if (cls) sp.className=cls; sp.textContent=txt; info.append(sp); };
