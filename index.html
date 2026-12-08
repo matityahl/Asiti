@@ -7139,7 +7139,7 @@ function sgParts(S){
       if (S.newOn) add("dest", (S.kind==="item"?"רשימה חדשה: ":"פרויקט חדש: ")+S.newName, {conn:"ב", need:!S.newName.trim(), hue:S.area && S.kind!=="item" ? areaById(S.area)?.hue : null});
       else { const l=sgDestLabel(S.dest) ? [sgDestLabel(S.dest), ...sgAlso(S).map(l=>projects.get(l).name)].join(" + ") : "";
         if (l) add("dest", S.kind==="item" ? "רשימת "+l : heIn(l), {conn:"ב", hue:S.kind==="item" ? null : hueOf(S.dest)}); else add("dest", S.kind==="item" ? "לאיזו רשימה?" : "לאן?", {need:true}); }
-      if (S.newOn && !S.area && S.kind!=="item") add("area", "באיזה תחום?", {need:true});
+      if (S.newOn && S.kind!=="item"){ const n=S.area ? areaById(S.area)?.name||"" : ""; add("area", n ? heIn(n) : "באיזה תחום?", {conn:n ? "ב" : "", need:!n, hue:S.area ? areaById(S.area)?.hue : null}); }   // a guessed area is trusted and stays in the sentence (8 Dec, Matityahu: "לסמוך על הניחוש, בלי לשאול שוב")
     }
     if (sgNxShow(S)) add("nx", sgNxOn(S) ? "הבאה" : "בהמשך");   // after "לאן": what comes and goes is last, the buttons before it stay put (Yoav, 7 Dec 2026)
     if (S.kind==="project"){ const n=S.area ? areaById(S.area)?.name||"" : ""; add("area", n ? heIn(n) : "באיזה תחום?", {conn:n ? "ב" : "", need:!n, hue:S.area ? areaById(S.area)?.hue : null}); }
@@ -7840,7 +7840,7 @@ function sgDestPicker(S, done, opts={}){
     // 7 Dec 2026 (Yoav): a new project/list is the first row, always; with nothing typed it asks for the name
     if (!opts.noNew){ const b=document.createElement("button"); b.type="button"; b.className="sg-prow new"; b.textContent=(k==="item"?"+ רשימה חדשה":"+ פרויקט חדש")+(q ? ": "+q : "…");
       b.addEventListener("click", ()=>{ if (!q){ inp.placeholder = k==="item" ? "שם הרשימה החדשה" : "שם הפרויקט החדש"; inp.focus(); return; }
-        S.newOn=true; S.newName=q; S.dest=null; S.touched=true; S.auto?.delete("dest"); S.edit = k==="item" ? null : "area"; done(); }); list.append(b); }
+        S.newOn=true; S.newName=q; S.dest=null; S.touched=true; S.auto?.delete("dest"); S.edit = k==="item" || S.area ? null : "area"; done(); }); list.append(b); }
     if (!q){ const rec=sortRecent().filter(id=>c.some(x=>x.id===id)); const first=[...new Set([S.dest, ...rec].filter(id=>id && c.some(x=>x.id===id)))];
       rows=[...first.map(id=>c.find(x=>x.id===id)), ...c.filter(x=>!first.includes(x.id) && (S.area && k!=="item" ? x.area===S.area : true))].slice(0,8); }
     else { const ws=normTxt(q).split(" ").filter(Boolean); rows=c.filter(x=>{ const h=" "+normTxt(x.name+" "+x.sub); return ws.every(w=>h.includes(" "+w) || h.includes(" "+sgStrip(w)) || h.includes(w)); }).slice(0,12); }
@@ -7948,7 +7948,7 @@ function sortCard(card, S, ctx){
   // "פרויקט חדש: …?" – offered, never chosen alone
   if (S.newSug && !S.newOn && sgNeedsDest(S) && S.kind!=="item" && !(S.dest && !isAreaKey(S.dest))){
     const o=document.createElement("button"); o.type="button"; o.className="sg-offer"; o.append(sparkMark(), document.createTextNode("פרויקט חדש: "+S.newSug+"?"));
-    o.addEventListener("click", ()=>{ S.newOn=true; S.newName=S.newSug; S.dest=null; S.touched=true; S.auto?.delete("dest"); S.edit="area"; ctx.repaint(); });
+    o.addEventListener("click", ()=>{ S.newOn=true; S.newName=S.newSug; S.dest=null; S.touched=true; S.auto?.delete("dest"); S.edit = S.area ? null : "area"; ctx.repaint(); });
     card.append(o);
   }
   const ok=document.createElement("button"); ok.type="button"; ok.className="btn sg-ok"; ok.textContent = S.kind==="event" ? "✓ ליומן" : "✓ לאשר"; ok.disabled=S.kind!=="event" && !sortComplete(S);   // an event needs nothing more (8 Dec: "✓ ליומן" stayed grey)
