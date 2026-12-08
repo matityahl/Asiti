@@ -6786,14 +6786,14 @@ function whenRecur(s){
     else {
       // "כל שבועיים בשני", "כל שבוע ביום ג' וה'": the days of the week after the weeks (the old reading lost them)
       if (U[0]==="w"){ const wm=/^\s*(?:ב|ביום\s+|בימי\s+|ימי\s+)((?:(?:ו|,\s*)?(?:ב|ה)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|[אבגדהוש](?:'|(?=\s|,|$)))\s*)+)/.exec(t.slice(m.index+m[0].length));
-        if (wm){ const wd=new Set(); for (const w of wm[1].split(/[\s,]+/)){ const x=w.replace(/^ו/,"").replace(/^[הב](?=\S{2,})/,""); let i=HE_WD.indexOf(x); if (i<0 && /^[אבגדהוש]'?$/.test(x)) i=HE_WD_L.indexOf(x[0]); if (i>=0) wd.add(i); }
+        if (wm){ const wd=new Set(); for (const w of wm[1].split(/[\s,]+/)){ const x=w.replace(/^ו(?=[^'])/,"").replace(/^[הב](?=\S{2,})/,""); let i=HE_WD.indexOf(x); if (i<0 && /^[אבגדהוש]'?$/.test(x)) i=HE_WD_L.indexOf(x[0]); if (i>=0) wd.add(i); }
           if (wd.size) return {n, u:"w", wd:[...wd].sort(), ...from}; } }
       return {n, u:U[0], ...from};
     }
   }
-  // "כל שני ורביעי", "כל יום ב' וה'", "בימי א' וג'"
+  // "כל שני ורביעי", "כל יום ב' וה'", "בימי א' וג'". A leading "ו" is "and" – not the letter ו' itself ("כל יום ו'" read as one Friday, 8 Dec)
   const dm=/(?:^|\s)(?:כל|בימי|בכל)\s+(?:יום\s+)?((?:(?:ו|,\s*)?(?:ה|ב)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|[אבגדהוש](?:'|(?=\s|,|$)))\s*)+)/.exec(t);
-  if (dm){ const wd=new Set(); for (const w of dm[1].split(/[\s,]+/)){ const x=w.replace(/^ו/,"").replace(/^[הב](?=\S{2,})/,""); let i=HE_WD.indexOf(x); if (i<0 && /^[אבגדהוש]'?$/.test(x)) i=HE_WD_L.indexOf(x[0]); if (i<0 && x==="שבת") i=6; if (i>=0) wd.add(i); }
+  if (dm){ const wd=new Set(); for (const w of dm[1].split(/[\s,]+/)){ const x=w.replace(/^ו(?=[^'])/,"").replace(/^[הב](?=\S{2,})/,""); let i=HE_WD.indexOf(x); if (i<0 && /^[אבגדהוש]'?$/.test(x)) i=HE_WD_L.indexOf(x[0]); if (i<0 && x==="שבת") i=6; if (i>=0) wd.add(i); }
     if (wd.size) return {n:1, u:"w", wd:[...wd].sort(), ...from}; }
   return null;
 }
@@ -6857,7 +6857,7 @@ function whenParse(text){
       const until=tail(/(?:^|\s)(?:ו)?עד\s+(?:ה-?)?/); if (until) rc.end={d:until};
       const from=tail(/(?:^|\s)(?:ו)?(?:החל\s+(?:מ|ב)-?|מתחיל(?:ה)?\s+(?:מ|ב)-?|החל\s+)/); if (from) out.due={d:from};
       // the words of the repeat itself go
-      s=s.replace(/(?:^|\s)(?:ב)?(?:כל|בימי|ימי)\s+(?:(?:\d+\s+)?(?:יום|יומיים|ימים|שבוע|שבועיים|שבועות|חודש|חודשיים|חודשים|שנה|שנתיים|שנים)(?=\s)|(?:(?:ו|,\s*)?(?:יום\s+)?(?:ה|ב)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|חול|[אבגדהוש](?:'|(?=\s|,)))\s*)+)/g, " ")
+      s=s.replace(/(?:^|\s)(?:ב)?(?:כל|בימי|ימי)\s+(?:(?:(?:ו|,\s*)?(?:יום\s+)?(?:ה|ב)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת|חול|[אבגדהוש](?:'|(?=\s|,)))\s*)+|(?:\d+\s+)?(?:יום|יומיים|ימים|שבוע|שבועיים|שבועות|חודש|חודשיים|חודשים|שנה|שנתיים|שנים)(?=\s))/g, " ")   // the days first: "כל יום ב'" left "ב'" behind (8 Dec)
         .replace(/(?:^|\s)(?:ב)?סוף\s+כל\s+חודש|כל\s+סוף\s+חודש/g," ");
     }
   }
