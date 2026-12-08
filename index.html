@@ -9117,9 +9117,15 @@ Reply with JSON only: {"title":"...","items":["..."],"list":"<id>"|null,"newList
    (מתיתיה: "לא להעביר דברים מהדלי הלאה בלי אישור"). Under the screenshot: "פורק ל־N · ל״קניות״ · ✓ לאשר הכל" –
    the items go into the list, and the screenshot with them as reference material ("חומר עזר").
    An item already open in the list is not made again. The list is created only on approval. */
+/* the same thing with or without its amount (8 Dec, Matityahu: "'בננות' ו'2 קילו בננות' – פריט אחד, ונשאר המפורט"):
+   the words left after numbers and units; one item per core, the longer text wins – in the photo, and against what is open in the list */
+const QTY_W=new Set("קג קילו קילוגרם גרם גר מג ליטר ליטרים ל מל סמ מ יח יחידה יחידות חבילה חבילות חבילת בקבוק בקבוקים בקבוקי קופסה קופסת קופסאות קופסות שקית שקיות מגש מגשים ארגז צרור צרורות פחית פחיות זוג זוגות חצי רבע אחד אחת שני שתי שניים שתיים שלוש שלושה ארבע ארבעה חמש חמישה שש שישה שבע שבעה שמונה תשע עשר עשרה כמה של".split(" "));   // and any single letter (ק"ג, L)
+const itemCore = t => normTxt(t).split(" ").map(w=>w.replace(/^\d+/,"")).filter(w=>w.length>1 && !QTY_W.has(w)).map(w=>w.length>3 && w.startsWith("ה") ? w.slice(1) : w).join(" ");
+const moreDetail = (a, b) => normTxt(a).length > normTxt(b).length;
 async function shotToList(id, j){
   const a=actions.get(id); if (!a || !isInbox(a) || a.done) return;   // sorted meanwhile: that is the answer
   let items=(Array.isArray(j.items)?j.items:[]).map(x=>String(x||"").replace(/["״`*]+/g,"").replace(/^\s*(?:[-–•·*]+|\d+[.)])\s*/,"").replace(/\s+/g," ").trim().slice(0,140)).filter(Boolean);
+  { const by=new Map(); for (const x of items){ const c=itemCore(x)||normTxt(x), y=by.get(c); if (y===undefined || moreDetail(x, y)) by.set(c, x); } items=[...new Set(items.map(x=>by.get(itemCore(x)||normTxt(x))))]; }
   items=items.filter((x,i)=>items.findIndex(y=>sameText(x,y))===i).slice(0,40);
   if (items.length<2) return;
   let l = j.list && projects.has(j.list) && kindOf(projects.get(j.list))==="list" ? j.list : null;
@@ -9127,7 +9133,8 @@ async function shotToList(id, j){
   if (!l) l=projectList().find(p=>kindOf(p)==="list" && sameText(p.name, nm))?.id || null;
   const base=a.createdAt||Date.now(), ids=[]; let had=0;
   for (const t of items){
-    if (l && findDup(t, l)){ had++; continue; }
+    const same = l && itemCore(t) ? openActions(l).find(x=>itemCore(x.text)===itemCore(t)) : null;   // the one in the list says as much: nothing new; says less – the detailed one waits in the bucket and replaces it on approval
+    if (same ? !moreDetail(t, same.text) : (l && findDup(t, l))){ had++; continue; }
     const nid=await Actions.add(null, t, {noSplit:true});
     await store.updateAction(nid, {fromShot:id, createdAt:base+1+ids.length}); ids.push(nid);
   }
@@ -9153,7 +9160,10 @@ async function shotAccept(id){
   if (!dest) return;
   const list=[]; let n=0;
   for (const i of sl.ids||[]){ const x=actions.get(i); if (!x || !isInbox(x) || x.done) continue;
-    list.push({id:i, data:{...x}}); await store.updateAction(i, {projects:[dest], ord:{[dest]:nextOrd(dest)}, inbox:false}); n++; }
+    list.push({id:i, data:{...x}});
+    const same = itemCore(x.text) ? openActions(dest).find(y=>y.id!==i && !(sl.ids||[]).includes(y.id) && itemCore(y.text)===itemCore(x.text)) : null;
+    if (same){ list.push({id:same.id, data:{...same}}); if (moreDetail(x.text, same.text)) await Actions.rename(same.id, x.text); await store.deleteAction(i); n++; continue; }   // one item, the detailed text
+    await store.updateAction(i, {projects:[dest], ord:{[dest]:nextOrd(dest)}, inbox:false}); n++; }
   list.push({id, data:{...a}});
   await store.updateAction(id, {projects:[dest], ord:{[dest]:nextOrd(dest)}, inbox:false, ref:true, teach:null});
   setUndo({kind:"shotList", list, made:made?dest:null});
