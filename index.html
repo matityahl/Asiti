@@ -3475,6 +3475,8 @@ function openPick(mode){
 let nowLastPid=null;
 function nowProposal(){
   const f=focusNow(), taken=new Set(f.later), okA=a=>a && !a.idea && !a.ref && !a.agenda && !a.milestone && focusOk(a.id) && !isFollow(a);
+  // a repeat done today: its next time (the copy) is not offered before its day (8 Dec 2026, מתיתיה: "אחרי שלוחצים עשיתי היא נעלמת משם")
+  { const t=todayStr(); for (const a of actions.values()) if (a.done && a.recurNext && a.doneAt && isoDay(new Date(a.doneAt))===t){ const nx=actions.get(a.recurNext), d=nx && minDue(nx); if (!d || d>t) taken.add(a.recurNext); } }
   const rows=(lastRows||[]).filter(r=>!taken.has(r.a.id) && okA({...r.a, id:r.a.id}));
   if (nowLastPid){ const r=rows.find(x=>x.pid===nowLastPid); if (r) return {...r.a, id:r.a.id}; }
   const s=suggestions().find(x=>rows.includes(x.r)); if (s) return {...s.r.a, id:s.r.a.id};
