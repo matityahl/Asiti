@@ -2084,7 +2084,9 @@ const areaById = id => areasList().find(a=>a.id===id);
 
 const LS = "gtd-projects-local-v1";
 function lsLoad(){ try{ const j = JSON.parse(localStorage.getItem(LS)||"null"); if (j){ projects = new Map(Object.entries(j.projects||{})); actions = new ActMap(Object.entries(j.actions||{})); storedAreas = j.areas||null; } }catch(e){} }
-function lsSave(){ try{ localStorage.setItem(LS, JSON.stringify({projects:Object.fromEntries(projects), actions:Object.fromEntries(actions), areas:storedAreas})); }catch(e){} }
+function lsSave(){ if (loadErr) return;   // 8 Dec: the db failed – nothing quietly onto this device instead
+  try{ localStorage.setItem(LS, JSON.stringify({projects:Object.fromEntries(projects), actions:Object.fromEntries(actions), areas:storedAreas})); lsSave.warned=false; }
+  catch(e){ console.warn(e); if (!lsSave.warned){ lsSave.warned=true; toast("לא הצלחתי לשמור במכשיר – אין מקום. מה שנוסף עכשיו לא נשמר."); } } }
 const newId = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 
 /* an old-shaped date that still comes in (the catcher, an old undo): turned into today's shape on its way to the store */
@@ -2116,10 +2118,13 @@ const store = {
     if (db) await Promise.all(ch.map(([id,i,sub])=>col("projects").doc(id).update({order:i, sub})));
     else lsSave();
   },
-  async setAction(id,data){ data=dueNorm(data, data); actions.set(id,data); refreshActions(); if (db) await col("actions").doc(id).set(data); else lsSave(); tdSoon(data); },
+  async setAction(id,data){ data=dueNorm(data, data);
+    if (data.ts && tdClosedHere.has(data.ts)){ tdClosedHere.delete(data.ts); data={...data, ts:null, tsWas:null}; }   // back after a delete that closed it there: a new task there
+    actions.set(id,data); refreshActions(); if (db) await col("actions").doc(id).set(data); else lsSave(); tdSoon(data); },
   async updateAction(id,patch){
     const cur=actions.get(id); if(!cur) return; patch=dueNorm(cur, patch);
     // undo of a finished repeating action: the copy that was made for next time goes away
+    if (patch.done===false && cur.done && !cur.ts && cur.tsWas) patch={...patch, tsWas:null};   // reopened after it was closed there: goes there again as new (8 Dec)
     if (patch.done===false && cur.done && cur.recurNext){ const nx=cur.recurNext; patch={...patch, recurNext:null}; if (actions.has(nx)) await store.deleteAction(nx); }
     // a repeat moved by hand moves only this time (7 Dec 2026, מתיתיה): slot = its regular date, which the next time is counted from.
     // The automatic moves (skip, pause, the next copy) pass noPP and set slot themselves; a new rule clears it
@@ -2139,10 +2144,12 @@ const store = {
   async deleteAction(id){
     // an item of a list synced with Todoist (8 Dec 2026): deleted here = gone there too, or the next sync brings it back
     const a=actions.get(id);
-    const tid = a && !a.done && !tdSyncDepth && (a.ts || (a.todoistId && tdSyncedAct(a) ? a.todoistId : null));   // a.ts: the simple way (from the bucket too)
+    // 8 Dec: a.ts (the simple way) always – no sync deletes items; a failure there → done here, and the sync closes it later
+    const tid = a && !a.done && (a.ts || (!tdSyncDepth && a.todoistId && tdSyncedAct(a) ? a.todoistId : null));
     if (tid){
       if (!mcpNs) return store.updateAction(id, {done:true, doneAt:Date.now()});   // no Todoist now: done, and the sync closes it there
-      await mcpNs.callTool("Todoist","complete-tasks",{ids:[tid]},{cache:false}).catch(e=>console.warn(e)); }
+      try{ await mcpNs.callTool("Todoist","complete-tasks",{ids:[tid]},{cache:false}); if (a.ts) tdClosedHere.add(a.ts); }
+      catch(e){ console.warn(e); return store.updateAction(id, {done:true, doneAt:Date.now()}); } }
     actions.delete(id); refreshActions(); if (db) await col("actions").doc(id).delete(); else lsSave(); },
   async deleteProject(id){
     await Promise.all(actionsOf(id).map(a=>Actions.removeFrom(a.id,id)));
@@ -4363,20 +4370,21 @@ const recurEnded = (r, a, first) => !!(r && r.end && ((r.end.d && first>r.end.d)
 function addInterval(iso, r, times=1){
   const d=new Date(iso+"T12:00:00"), k=r.n*times;
   if (r.u==="d") d.setDate(d.getDate()+k); else if (r.u==="w") d.setDate(d.getDate()+7*k);
-  else { const day=d.getDate(); d.setDate(1); if (r.u==="m") d.setMonth(d.getMonth()+k); else d.setFullYear(d.getFullYear()+k); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth()+1, 0).getDate())); }
+  else { const day=r.dom||d.getDate(); d.setDate(1); if (r.u==="m") d.setMonth(d.getMonth()+k); else d.setFullYear(d.getFullYear()+k); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth()+1, 0).getDate())); }
   return isoDay(d);
 }
 /* the date as it would be without a move by hand (slot): what the next time is counted from */
 const regularDay = a => a.slot && dueOf(a) && a.slot!==a.due.d ? a.slot : minDue(a);
 const withDay = (e, d) => ({d, ...(e && e.t ? {t:e.t} : {})});
 async function spawnRecurrence(id, cur){
-  const r=recurObj(cur); if (!r) return;
+  let r=recurObj(cur); if (!r) return;
   const today=todayStr(), e=dueOf(cur), base=regularDay(cur);
+  if ((r.u==="m"||r.u==="y") && !r.dom && base && !recurFancy(r)) r={...r, dom:+base.slice(8,10)};   // 8 Dec: the 31st stays the 31st (not the 28th after February)
   // "מאז שעשיתי": counted from the day it was actually done; otherwise the next time of the rule after today
   const d = r.from==="done" ? recurStep(today, r) : base ? recurNextAfter(recurStep(base, r), r, today) : recurStep(today, r);
   if (recurEnded(r, cur, d)){ toast("זו הייתה הפעם האחרונה – החזרה הסתיימה"); return; }
   const nid=newId();
-  const copy={...cur, done:false, doneAt:null, createdAt:Date.now(), due:withDay(e, d), event:cur.event||null, recur:r, recurNext:null, slot:null, rn:(cur.rn||1)+1, pp:0, rvx:null, stuckOk:null,
+  const copy={...cur, done:false, doneAt:null, createdAt:Date.now(), due:withDay(e, d), event:cur.event||null, recur:r, recurNext:null, slot:null, rn:(cur.rn||1)+1, pp:0, rvx:null, stuckOk:null, ts:null, tsWas:null, cl:null,   // 8 Dec: not the same task in Todoist (the simple sync would close it again and again)
     subs:(Array.isArray(cur.subs)?cur.subs:[]).map(x=>({...x, d:false}))};
   delete copy.dates; delete copy.hide;
   await store.setAction(nid, copy);
@@ -4801,7 +4809,11 @@ async function syncSimple(name, s){
     if ((t.labels||[]).some(l=>normTxt(l)===normTxt(TD_MINE))) continue;
     await store.setAction(newActionId(), {projects:[], ord:{}, inbox:true, text, done:false, createdAt:stamp, ts:tid, ...(t.description?{note:String(t.description).slice(0,2000)}:{})}); known.add(tid); }
   // (1) new here → there, with TD_MINE and the names of its lists
-  const fresh=[...new Set(ids.flatMap(p=>openActions(p).map(a=>a.id)))].map(id=>({id, ...actions.get(id)})).filter(a=>!a.ts && !a.tsWas && !a.done);
+  let fresh=[...new Set(ids.flatMap(p=>openActions(p).map(a=>a.id)))].map(id=>({id, ...actions.get(id)})).filter(a=>!a.ts && !a.tsWas && !a.done);
+  // another device of mine already sent it (a task with TD_MINE, same text, linked to nothing here): link, don't send twice
+  const orphans=[...T.values()].filter(t=>!known.has(String(t.id)) && (t.labels||[]).some(l=>normTxt(l)===normTxt(TD_MINE)));
+  for (const a of [...fresh]){ const k=orphans.findIndex(t=>syncText(t.content)===syncText(a.text)); if (k<0) continue;
+    await store.updateAction(a.id, {ts:String(orphans[k].id)}); known.add(String(orphans[k].id)); orphans.splice(k,1); fresh=fresh.filter(x=>x.id!==a.id); }
   for (let i=0;i<fresh.length;i+=50){ const part=fresh.slice(i,i+50);
     const labs=a=>[TD_MINE, ...actionProjects(a).filter(c=>ids.includes(c)).map(c=>projects.get(c)?.name).filter(Boolean)];
     const r=syncParse((await mcpNs.callTool("Todoist","add-tasks",{tasks:part.map(a=>({content:a.text, projectId:s.id, labels:[...new Set(labs(a))]}))},{cache:false})).payload);
@@ -4959,6 +4971,7 @@ async function listSync(lid, opts={}){
 /* Right away, and every few minutes (8 Dec 2026, the shopping list shared with Moriah through Todoist): a change here to an item of a
    synced list goes there within seconds (not only when the list is opened), and while the app is open the synced lists are fetched
    every 5 minutes, so what was added there shows up here. tdSyncDepth: the sync's own writes do not start another sync. */
+const tdClosedHere=new Set();   // tasks closed there by a delete here (an undo brings the item back unlinked)
 let tdSyncDepth=0; const tdSoonT=new Map(), tdLast=new Map();   // tdLast: when each synced list/folder was last fetched on this device
 const tdSyncedOf = pid => { const p=projects.get(pid); return !p ? null : p.fsync && folderOf(p) ? {k:"f:"+folderOf(p), go:o=>folderSync(folderOf(p), o)} : p.sync && p.sync.kind==="todoist" ? {k:pid, go:o=>listSync(pid, o)} : null; };
 const tdSyncedAct = a => actionProjects(a).some(pid=>tdSyncedOf(pid));
@@ -10398,7 +10411,8 @@ async function boot(){
   claude.use("mcp").then(m=>{ mcpNs=m; renderInbox(); maybeAutoImport(); loadCal(); clearInterval(calTimer); calTimer=setInterval(loadCal,5*60000);
     document.addEventListener("visibilitychange",()=>{ if(!document.hidden) loadCal(); }); }).catch(()=>{});
   let dbNs=null;
-  try{ dbNs = await claude.use("db"); }catch(e){}
+  let dbErr=null; try{ dbNs = await claude.use("db"); }catch(e){ dbErr=e; }
+  if (!dbNs && dbErr){ console.warn(dbErr); mode="ready"; loadErr=true; render(); return; }   // 8 Dec: the platform failed – say so, not an empty app on this device
   if (!dbNs){ startLocal(""); return; }
   /* the owner → the artifact's collections; someone it is shared with → their own private area; no way to tell who → this device only */
   let me=null; try{ me = await claude.use("user"); }catch(e){}
@@ -11229,9 +11243,10 @@ function dkMarkSel(){
   dkSelBar.hidden = !desk2() || !dkSel.size; if (dkSelBar.hidden) return;
   const n=dkSel.size, ids=()=>[...dkSel].filter(i=>actions.get(i));
   const q=(l, fn, cls)=>{ const b=dkEl("button","quiet-link"+(cls?" "+cls:""),l); b.addEventListener("click", fn); return b; };
-  const done=q("✓ עשיתי", ()=>{ const l=ids(); dkSel.clear(); dkMarkSel(); Promise.all(l.map(i=>store.updateAction(i,{done:true, doneAt:Date.now()}))).then(()=>toast(l.length===1 ? "סומן כבוצע" : l.length+" סומנו כבוצעו")).catch(report); });
+  const snap=l=>l.map(i=>{ const {id:_x, ...data}=actions.get(i); return {id:i, data:JSON.parse(JSON.stringify(data))}; });   // 8 Dec: undo, as everywhere else
+  const done=q("✓ עשיתי", ()=>{ const l=ids(), was=snap(l); dkSel.clear(); dkMarkSel(); Promise.all(l.map(i=>store.updateAction(i,{done:true, doneAt:Date.now()}))).then(()=>{ setUndo({kind:"cl", list:was}); toast(l.length===1 ? "סומן כבוצע" : l.length+" סומנו כבוצעו"); }).catch(report); });
   const mv=q("לאן…", e=>dkMovePop(ids(), mv.getBoundingClientRect(), e.clientX));
-  const del=q("מחיקה", ()=>{}, "dr-del"); sureClick(del, "בטוח? למחוק "+(n===1?"אחת":n), ()=>{ const l=ids(); dkSel.clear(); dkMarkSel(); Promise.all(l.map(i=>store.deleteAction(i))).then(()=>toast("נמחקו "+l.length)).catch(report); });
+  const del=q("מחיקה", ()=>{}, "dr-del"); sureClick(del, "בטוח? למחוק "+(n===1?"אחת":n), ()=>{ const l=ids(); dkSel.clear(); dkMarkSel(); const was=snap(l); Promise.all(l.map(i=>store.deleteAction(i))).then(()=>{ setUndo({kind:"many", list:was}); toast("נמחקו "+l.length); }).catch(report); });
   const x=q("ביטול (Esc)", ()=>{ dkSel.clear(); dkMarkSel(); });
   dkSelBar.replaceChildren(dkEl("span","dk-seln",n===1 ? "נבחרה אחת" : n+" נבחרו"), done, mv, del, x);
 }
