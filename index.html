@@ -818,7 +818,7 @@ body.rv-running .icon-qr{visibility:hidden}
 .inboxview .step.bucket{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px 10px}
 .inboxview .step-add{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px 10px}
 .inboxview .inbox-box{flex:1;min-height:0;max-height:none;box-shadow:none;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:2px 2px 12px}
-.sheet-scrim{position:fixed;inset:0;z-index:24;background:color-mix(in oklab,var(--ink) 38%,transparent)}
+.sheet-scrim{position:fixed;inset:0;z-index:24;background:var(--scrim)}   /* 8 Dec: dims in dark mode too */
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:25;margin:0 auto;max-width:560px;background:var(--raised); /* three layers: page, card, what floats above (the brother-in-law) */color:var(--ink);border-radius:24px 24px 0 0;padding:0 16px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -12px 40px -12px rgba(0,0,0,.45);transition:transform .15s}
 .sheet-handle{display:grid;place-items:center;height:26px;cursor:grab;touch-action:none}
 .sheet-handle span{width:40px;height:4px;border-radius:2px;background:var(--line)}
