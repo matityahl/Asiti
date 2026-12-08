@@ -187,9 +187,10 @@ dialog::backdrop{background:var(--scrim);backdrop-filter:blur(2px)}   /* --scrim
 .outcome:focus{outline:none;border-color:var(--accent);background:var(--bg);color:var(--ink)}
 #dlg{width:min(780px,calc(100vw - 24px));overflow:visible;background:transparent;box-shadow:none}
 .proj-dlg{position:relative;gap:12px;padding:26px 26px 26px;background:var(--surface);border-radius:22px;box-shadow:0 30px 80px -20px rgba(0,0,0,.45);max-height:calc(100dvh - 120px - var(--kb,0px));overflow:auto;min-height:min(60dvh,520px,calc(100dvh - 120px - var(--kb,0px)))}
-.dlg-x{position:absolute;top:-46px;right:0;width:36px;height:36px;border:0;border-radius:10px;background:var(--surface);color:var(--ink);font-size:22px;line-height:1;cursor:pointer;display:grid;place-items:center;box-shadow:0 6px 20px -8px rgba(0,0,0,.5)}
-.dlg-x:hover{background:var(--bg)}
-.proj-dlg .title{display:block;text-align:center;font-size:clamp(24px,5vw,32px);line-height:1.25;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;padding:4px 10px;margin:0;width:100%}
+.x.dlg-x{position:absolute;top:16px;left:16px;right:auto;z-index:21;background:var(--surface)}   /* every window's × (8 Dec, Matityahu: "בתוך החלון, למעלה משמאל – כמו בחלון הפעולה"): the action window's .x, inside the top-left corner; the surface under it keeps it readable over what scrolls */
+.x.dlg-x:hover{background:var(--bg)}
+.tri-box>:first-child,.rel-box>h2{margin-inline-end:30px}   /* room for the × (above the sticky title) */
+.proj-dlg .title{display:block;text-align:center;font-size:clamp(24px,5vw,32px);line-height:1.25;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;padding:4px 10px;padding-inline-end:36px;margin:0;width:100%}
 .proj-dlg .outcome{text-align:center;font-size:17px;padding:4px 10px;margin:0;width:100%;overflow:hidden}
 .art.drawing svg{animation:pulse 1.1s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.art.drawing svg{animation:none}}
@@ -1352,7 +1353,7 @@ dialog.pp-dlg[open]{display:block}
 #actDlg.side{border:1px solid var(--line);box-shadow:var(--side-sh);overflow:hidden}
 #dlg.side,#triageDlg.side{overflow:visible;background:transparent;box-shadow:none;border:0}
 #dlg.side>.proj-dlg,#triageDlg.side>.tri-box{flex:1;min-height:0;max-height:none;border:1px solid var(--line);box-shadow:var(--side-sh);padding-top:46px}
-#dlg.side .dlg-x,#triageDlg.side .dlg-x{top:8px;right:auto;left:8px;box-shadow:none;z-index:1}
+#dlg.side .dlg-x,#triageDlg.side .dlg-x{top:8px;left:8px}
 body.side-open .app{max-width:none;margin:0;padding-left:calc(var(--side-w) + 32px)}
 body.side-open .undo-fab,body.side-open .cq-fab{left:calc(var(--side-w) + 30px)}
 body.side-open .toast{left:calc(50% + var(--side-w)/2 + 8px)}
@@ -5531,7 +5532,7 @@ function renderDialog(fresh){
   const held = k => (keep&&keep.id===k) ? keep.v : null;
 
   const box=document.createElement("div"); box.className="dlg proj-dlg"; box.style.setProperty("--c",`var(--${a.hue})`);
-  const x=document.createElement("button"); x.type="button"; x.className="dlg-x"; x.setAttribute("aria-label","לסגור"); x.textContent="×"; x.addEventListener("click", closeDialog);
+  const x=document.createElement("button"); x.type="button"; x.className="x dlg-x"; x.setAttribute("aria-label","לסגור"); x.textContent="×"; x.addEventListener("click", closeDialog);
   const clip = refsIn(id).length ? refClip(id) : null; if (clip) clip.classList.add("in-dlg");
 
   const title=document.createElement("textarea"); title.className="title"; title.id="dlgTitle"; title.rows=1; title.maxLength=120; title.setAttribute("aria-label","שם הפרויקט");
@@ -6052,7 +6053,7 @@ function ppBsOpen(pid){
 function ppBsClose(){ if (ppBs?.el) ppBs.el.remove(); ppBs=null; }
 function ppBsPaint(){
   const B=ppBs; if (!B) return; const pid=B.pid, el=B.el;
-  const top=ppEl("div","bs-top"); top.append(ppEl("h2","bs-h","סיעור מוחות · "+(projects.get(pid)?.name||"")), ppBtn("dlg-x bs-x","×", ppBsClose));
+  const top=ppEl("div","bs-top"); top.append(ppEl("h2","bs-h","סיעור מוחות · "+(projects.get(pid)?.name||"")), ppBtn("x dlg-x bs-x","×", ppBsClose));
   if (B.phase==="write"){
     const ta=document.createElement("textarea"); ta.className="bs-ta"; ta.id="bsText"; ta.value=B.text; ta.placeholder="כל שורה – דבר אחד. פעולות, שאלות, חששות, חלקים, אנשים, רעיונות. בלי לסנן."; ta.setAttribute("aria-label","סיעור מוחות");
     ta.addEventListener("input", ()=>{ B.text=ta.value; });
@@ -6716,10 +6717,10 @@ triageDlg.addEventListener("click", e=>{ if (e.target===triageDlg) triClose(); }
 
 function renderTriage(){
   if (!tri) return;
-  if (tri.mode==="multi"){ const box=document.createElement("div"); box.className="tri-box"; const x=document.createElement("button"); x.type="button"; x.className="dlg-x"; x.setAttribute("aria-label","לסגור"); x.textContent="×"; x.addEventListener("click", ()=>{ deskTriOff=true; triClose(); }); renderMulti(box); if (tri) triageDlg.replaceChildren(box,x); return; }
+  if (tri.mode==="multi"){ const box=document.createElement("div"); box.className="tri-box"; const x=document.createElement("button"); x.type="button"; x.className="x dlg-x"; x.setAttribute("aria-label","לסגור"); x.textContent="×"; x.addEventListener("click", ()=>{ deskTriOff=true; triClose(); }); renderMulti(box); if (tri) triageDlg.replaceChildren(box,x); return; }
   const a=actions.get(tri.id); if(!a){ triClose(); return; }
   const box=document.createElement("div"); box.className="tri-box";
-  const x=document.createElement("button"); x.type="button"; x.className="dlg-x"; x.setAttribute("aria-label","לסגור"); x.textContent="×"; x.addEventListener("click", ()=>{ deskTriOff=true; triClose(); });
+  const x=document.createElement("button"); x.type="button"; x.className="x dlg-x"; x.setAttribute("aria-label","לסגור"); x.textContent="×"; x.addEventListener("click", ()=>{ deskTriOff=true; triClose(); });
   if (tri.mode==="sort") renderSortItem(box, a); else renderAssign(box, a);
   // the practical round: the bird stays with you while sorting (Yoav, 7 Dec 2026) – one line over the card
   if (tourPrac && tri.mode==="sort"){ const h=document.createElement("p"); h.className="tri-prac"; h.textContent="סבב מעשי · פריט "+Math.min(tourPrac.sorted+1, PRAC_N)+" מתוך "+PRAC_N+": מה זה, ולאן? מה שסומן – ניחוש, אפשר לשנות. ואז \"לאשר\"."; box.prepend(h); }
@@ -7757,7 +7758,7 @@ const relDlg=document.createElement("dialog"); relDlg.id="relDlg"; relDlg.dir="r
 relDlg.addEventListener("click", e=>{ if (e.target===relDlg) relDlg.close(); });
 const REL_F={kind:"סוג", dest:"לאן", area:"תחום", who:"למי ממתין", date:"תאריך", tags:"תגיות", area_p:"תחום פרויקט", art:"איור"};
 async function openReliability(){
-  const box=document.createElement("div"); box.className="rel-box"; const x=document.createElement("button"); x.type="button"; x.className="dlg-x"; x.textContent="×"; x.setAttribute("aria-label","לסגור"); x.addEventListener("click", ()=>relDlg.close());
+  const box=document.createElement("div"); box.className="rel-box"; const x=document.createElement("button"); x.type="button"; x.className="x dlg-x"; x.textContent="×"; x.setAttribute("aria-label","לסגור"); x.addEventListener("click", ()=>relDlg.close());
   const h=document.createElement("h2"); h.textContent="אמינות המיון"; const st=document.createElement("p"); st.className="rel-note"; st.textContent="קורא את היומן…";
   box.append(h, st); relDlg.replaceChildren(box, x); showDlg(relDlg);
   let rows=[];
