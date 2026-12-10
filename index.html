@@ -9643,6 +9643,9 @@ function openBirdPick(anchor){
   box.append(pick); el.append(box); placeMenu();
 }
 let rvResumed=false;
+/* what a button opens in the review's bubble scrolls into sight (11 Dec 2026, Matityahu: "לא רואים את האפשרויות שנפתחות, רק כשגוללים") */
+let rvReveal=false;
+const rvShowIn = el => setTimeout(()=>{ try{ el.scrollIntoView({block:"nearest", behavior:"smooth"}); }catch(e){} }, 60);
 function openReview(mode, from){
   if (rvOn) return;
   rvUse(mode==="quick" ? "quick" : "weekly");
@@ -10140,7 +10143,7 @@ function renderReview(){
     }
     // the titles never to ask about, open to see and edit (only once there are any)
     if (reviewSkip.length){
-    const det=rvEl("details","rv-skip"); if (rvCal._skipOpen) det.open=true; det.addEventListener("toggle", ()=>{ if (rvCal) rvCal._skipOpen=det.open; });
+    const det=rvEl("details","rv-skip"); if (rvCal._skipOpen) det.open=true; det.addEventListener("toggle", ()=>{ if (rvCal) rvCal._skipOpen=det.open; if (det.open) rvShowIn(det); });
     det.append(rvEl("summary","", "לא שואלים על כותרות כאלה · "+reviewSkip.length));
     const chips=rvEl("div","rv-chips");
     for (const t of reviewSkip){ const c=rvEl("span","rv-chip"); c.append(rvEl("span","",t)); const x=rvBtn("×", ()=>{ reviewSkip=reviewSkip.filter(z=>z!==t); saveSkip(); renderReview(); }, "rm-s"); x.setAttribute("aria-label","להסיר"); c.append(x); chips.append(c); }
@@ -10172,7 +10175,7 @@ function renderReview(){
       row.append(rvBtn("טופל", async()=>{ try{ await Actions.complete(a.id); }catch(e){ report(e); } rvWaitMore=null; rvHandle("w:"+a.id); }, "btn"),
         rvBtn("אין חדש", ()=>{ rvWaitMore=null; rvHandle("w:"+a.id); }),
         rvBtn("צריך להזכיר לו", async()=>{ try{ await store.updateAction(a.id, {...unFollow(), due:{d:todayStr()}}); toast("לביצוע היום"); }catch(e){ report(e); } rvWaitMore=null; rvHandle("w:"+a.id); }),
-        rvBtn("לבדוק שוב בעוד…", ()=>{ rvWaitMore=more ? null : a.id; renderReview(); }, "ghost"+(more ? " on" : "")));
+        rvBtn("לבדוק שוב בעוד…", ()=>{ rvWaitMore=more ? null : a.id; rvReveal=!more; renderReview(); }, "ghost"+(more ? " on" : "")));
       if (rvLate(a)) row.append(rvBtn("עכשיו", ()=>rvToNow(a.id, "w:"+a.id)));
       if (rvMode==="quick") row.append(rvBtn("להוסיף לתור", ()=>rvAddQ(a.id, "w:"+a.id)));
       row.append(rvDel(a, "w:"+a.id));
@@ -10186,11 +10189,12 @@ function renderReview(){
           rvBtn("בעוד חודש", ()=>{ const d=new Date(), m=d.getMonth()+1; d.setMonth(m); if (d.getMonth()!==m%12) d.setDate(0);   // the same day next month (or its last day)
             refollow(isoDay(d)); }), man);
         body.append(r2);
+        if (rvReveal){ rvReveal=false; rvShowIn(r2); }   // 11 Dec 2026, Matityahu: what opens is seen without scrolling
       }
       // the far ones are not gone over one by one: a quiet line, open to see them
       const far=rvMode==="quick" ? [] : rvWaitFar();
       if (far.length){
-        const det=rvEl("details","rv-skip rv-far"); if (rvWaitMore==="far") det.open=true; det.addEventListener("toggle", ()=>{ if (det.open) rvWaitMore="far"; else if (rvWaitMore==="far") rvWaitMore=null; });
+        const det=rvEl("details","rv-skip rv-far"); if (rvWaitMore==="far") det.open=true; det.addEventListener("toggle", ()=>{ if (det.open){ rvWaitMore="far"; rvShowIn(det); } else if (rvWaitMore==="far") rvWaitMore=null; });
         det.append(rvEl("summary","", "ועוד "+far.length+" "+(far.length===1 ? "ממתין רחוק" : "ממתינים רחוקים")));
         const ul=rvEl("ul","rv-far-list"); for (const f of far){ const li=rvEl("li"); li.append(rvEl("span","",f.text||""), rvEl("span","rv-far-d", fmtDue(followDay(f),null))); ul.append(li); }
         det.append(ul); body.append(det);
