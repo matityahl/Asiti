@@ -9623,15 +9623,17 @@ function openBirdPick(anchor){
   }
   const pick=document.createElement("div"); pick.className="bird-pick";
   const opt=(label, sub, fn)=>{ const bt=document.createElement("button"); bt.type="button"; const l=document.createElement("span"); l.textContent=label; const s2=document.createElement("small"); s2.textContent=sub; bt.append(l, s2); bt.addEventListener("click", fn); return bt; };
-  pick.append(opt("סקירה מהירה", "בערך "+rvEstimate("quick")+" דק'", ()=>{ closeMenu(); openQuickReview(); }),
-    opt("סקירה מלאה", "בערך "+mins+" דק'", going ? ()=>askResume() : fullGo));
-  // 11 Dec 2026, Matityahu: only "סקירה מלאה" in the menu; a half-done one asks – from where it stopped, or from the start
-  const askResume=()=>{ const was=rvMode; rvUse("weekly"); const n=rvGroups().length; rvUse(was);
+  const qGoing=reviewQ.step!==null && reviewQ.step!==undefined && reviewQ.step>0;
+  const quickGo=()=>{ closeMenu(); openQuickReview(); };
+  pick.append(opt("סקירה מהירה", "בערך "+rvEstimate("quick")+" דק'", qGoing ? ()=>askResume("quick") : quickGo),
+    opt("סקירה מלאה", "בערך "+mins+" דק'", going ? ()=>askResume("weekly") : fullGo));
+  // 11 Dec 2026, Matityahu: only "סקירה מלאה" / "סקירה מהירה" in the menu; a half-done one asks – from where it stopped, or from the start
+  const askResume=m=>{ const was=rvMode; rvUse(m); const n=rvGroups().length, at=rvGroupOf(review.step)+1; rvUse(was);
     const q=document.createElement("div"); q.className="bird-ask";
-    const t=document.createElement("p"); t.textContent="הסקירה המלאה נעצרה בשלב "+(rvGroupOf(reviewW.step)+1)+" מתוך "+n+".";
+    const t=document.createElement("p"); t.textContent=(m==="quick" ? "הסקירה המהירה" : "הסקירה המלאה")+" נעצרה בשלב "+at+" מתוך "+n+".";
     const r=document.createElement("div"); r.className="st-row";
-    const go=document.createElement("button"); go.type="button"; go.className="pop-yes ok"; go.textContent="להמשיך מאיפה שעצרתי"; go.addEventListener("click", fullGo);
-    const fresh=document.createElement("button"); fresh.type="button"; fresh.className="ghost"; fresh.textContent="להתחיל מחדש"; fresh.addEventListener("click", ()=>{ closeMenu(); restartReview(); });
+    const go=document.createElement("button"); go.type="button"; go.className="pop-yes ok"; go.textContent="להמשיך מאיפה שעצרתי"; go.addEventListener("click", m==="quick" ? quickGo : fullGo);
+    const fresh=document.createElement("button"); fresh.type="button"; fresh.className="ghost"; fresh.textContent="להתחיל מחדש"; fresh.addEventListener("click", ()=>{ closeMenu(); if (m==="quick"){ rvUse("quick"); reviewQ=review={lastAt:review.lastAt||0, prevStart:review.prevStart||0, step:null}; saveReview(); rvUse("weekly"); openQuickReview(); } else restartReview(); });
     r.append(go, fresh); q.append(t, r); box.replaceChildren(q); placeMenu(); setTimeout(()=>go.focus(), 30); };
   { const ts=tourSaved(); pick.append(opt(ts.step ? "להמשיך את הסיור" : "סיור באפליקציה", ts.step ? "תחנה "+(ts.step+1)+" מתוך "+(ts.mode==="short" ? TOUR_SHORT : TOUR).length : "קצר או מקיף", ()=>{ closeMenu(); openTour(b.getBoundingClientRect()); }));
   }
