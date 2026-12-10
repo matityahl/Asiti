@@ -717,6 +717,7 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .bird-pick{display:flex;flex-direction:column;gap:6px}
 .bird-pick button{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:9px 12px;font:inherit;font-size:15px;cursor:pointer;text-align:start}
 .bird-pick button:hover{border-color:var(--accent)}
+.bird-ask p{margin:2px 4px 12px}
 .bird-pick small{color:var(--muted);font-size:12px}
 .pl-here{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
 .pl-here .dt-chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
@@ -9623,7 +9624,15 @@ function openBirdPick(anchor){
   const pick=document.createElement("div"); pick.className="bird-pick";
   const opt=(label, sub, fn)=>{ const bt=document.createElement("button"); bt.type="button"; const l=document.createElement("span"); l.textContent=label; const s2=document.createElement("small"); s2.textContent=sub; bt.append(l, s2); bt.addEventListener("click", fn); return bt; };
   pick.append(opt("סקירה מהירה", "בערך "+rvEstimate("quick")+" דק'", ()=>{ closeMenu(); openQuickReview(); }),
-    opt(going ? "להמשיך את הסקירה המלאה" : "סקירה מלאה", going ? "שלב "+(rvGroupOf(reviewW.step)+1)+" מתוך "+(()=>{ const was=rvMode; rvUse("weekly"); const n=rvGroups().length; rvUse(was); return n; })() : "בערך "+mins+" דק'", fullGo));
+    opt("סקירה מלאה", "בערך "+mins+" דק'", going ? ()=>askResume() : fullGo));
+  // 11 Dec 2026, Matityahu: only "סקירה מלאה" in the menu; a half-done one asks – from where it stopped, or from the start
+  const askResume=()=>{ const was=rvMode; rvUse("weekly"); const n=rvGroups().length; rvUse(was);
+    const q=document.createElement("div"); q.className="bird-ask";
+    const t=document.createElement("p"); t.textContent="הסקירה המלאה נעצרה בשלב "+(rvGroupOf(reviewW.step)+1)+" מתוך "+n+".";
+    const r=document.createElement("div"); r.className="st-row";
+    const go=document.createElement("button"); go.type="button"; go.className="pop-yes ok"; go.textContent="להמשיך מאיפה שעצרתי"; go.addEventListener("click", fullGo);
+    const fresh=document.createElement("button"); fresh.type="button"; fresh.className="ghost"; fresh.textContent="להתחיל מחדש"; fresh.addEventListener("click", ()=>{ closeMenu(); restartReview(); });
+    r.append(go, fresh); q.append(t, r); box.replaceChildren(q); placeMenu(); setTimeout(()=>go.focus(), 30); };
   { const ts=tourSaved(); pick.append(opt(ts.step ? "להמשיך את הסיור" : "סיור באפליקציה", ts.step ? "תחנה "+(ts.step+1)+" מתוך "+(ts.mode==="short" ? TOUR_SHORT : TOUR).length : "קצר או מקיף", ()=>{ closeMenu(); openTour(b.getBoundingClientRect()); }));
   }
   // 11 Dec 2026, Matityahu ("מסך עמוס מדי. אני רוצה פה רק את הסקירות והסיור"): no practical round of its own ("זה הרי חלק מהסיור"),
@@ -10338,7 +10347,6 @@ function renderReview(){
   if (review.step===RV_STEPS.length-1 && k!=="done" && nextLabel==="הבא") nextLabel="לסיים";
   if (!mini){
     if ((review.step>0 || (review.hist||[]).length) && !tourPrac) foot.prepend(rvBtn("לחזור", rvBack));
-    if (rvResumed && rvMode==="weekly") foot.prepend(rvBtn("להתחיל מחדש", ()=>{ rvResumed=false; rvStop(); restartReview(); }));
     if (!noNext){ const nb=rvBtn(nextLabel, nextFn, "btn rv-next-btn"); nb.disabled=!canNext; foot.append(nb); }
   }
 
