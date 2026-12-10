@@ -9626,7 +9626,7 @@ function openBirdPick(anchor){
     opt(going ? "להמשיך את הסקירה המלאה" : "סקירה מלאה", going ? "שלב "+(rvGroupOf(reviewW.step)+1)+" מתוך "+(()=>{ const was=rvMode; rvUse("weekly"); const n=rvGroups().length; rvUse(was); return n; })() : "בערך "+mins+" דק'", fullGo));
   { const ts=tourSaved(); pick.append(opt(ts.step ? "להמשיך את הסיור" : "סיור באפליקציה", ts.step ? "תחנה "+(ts.step+1)+" מתוך "+(ts.mode==="short" ? TOUR_SHORT : TOUR).length : "קצר או מקיף", ()=>{ closeMenu(); openTour(b.getBoundingClientRect()); }));
   }
-  // 11 Dec 2026, Matityahu ("מסך עמוס מדי. אני רוצה פה רק את הסקירות והסיור"): the practical round moved to the tour's welcome,
+  // 11 Dec 2026, Matityahu ("מסך עמוס מדי. אני רוצה פה רק את הסקירות והסיור"): no practical round of its own ("זה הרי חלק מהסיור"),
   // Todoist is on the lists screen ("⇄ מ־Todoist…"), the backups have no button – they run by themselves; a restore is asked of Claude
   if (plan>now){ const p=document.createElement("p"); p.className="st-why"; p.textContent="משוריינת ביומן: "+fmtDue(isoDay(new Date(plan)),null)+" "+pad2(new Date(plan).getHours())+":"+pad2(new Date(plan).getMinutes()); pick.append(p); }
   box.append(pick); el.append(box); placeMenu();
@@ -11675,9 +11675,6 @@ function tourPaint(){
     ch("סיור מקיף · "+TOUR.length, "full", "ghost");
     nx=ch("סיור קצר · "+TOUR_SHORT.length, "short", "btn rv-next-btn");
     if (tourMode==="full") nx=foot.querySelector(".ghost");
-    // the practical round, again (7 Dec 2026; here since 11 Dec, out of the bird menu): once the tour was seen
-    { const ts=tourSaved(); if (ts.done || ts.seen || ts.prac){ const pr=document.createElement("button"); pr.type="button"; pr.className="quiet-link tour-prac"; pr.textContent="או סבב מעשי: ריקון הראש, מיון בדלי, ועכשיו";
-      pr.addEventListener("click", ()=>{ tourOn=false; clearTimeout(tourT); tourLayer.hidden=true; tourLayer.remove(); render(); tourMind(); }); body.append(pr); } }
   } else {
     nx=document.createElement("button"); nx.type="button"; nx.className="btn rv-next-btn"; nx.textContent = tourI===n-1 ? (tourToMind() ? "לרוקן את הראש" : "לסיים") : "הלאה";
     nx.addEventListener("click", ()=>{ if (tourI===n-1) tourClose(true); else tourGo(tourI+1); }); foot.append(nx);
