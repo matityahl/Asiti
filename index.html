@@ -377,6 +377,11 @@ dialog:focus{outline:none}
 .now-cal span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .now-cal svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 a.now-cal:hover{color:var(--ink);border-color:var(--muted)}
+.shab-band{position:absolute;inset-inline:0;z-index:0;pointer-events:none;background:repeating-linear-gradient(-45deg,color-mix(in oklab,var(--a4,#c9a227) 12%,transparent) 0 6px,transparent 6px 12px)}
+.shab-line{position:absolute;inset-inline:0;z-index:2;pointer-events:none;border-top:1.5px dashed var(--a4,#c9a227)}
+.shab-line .shab-t{position:absolute;inset-inline-end:2px;top:-9px;font-size:10.5px;font-weight:700;line-height:16px;padding:0 5px;border-radius:6px;background:var(--surface);color:var(--a4,#c9a227);white-space:nowrap;max-width:calc(100% - 4px);overflow:hidden;text-overflow:ellipsis}
+.shab-t small,.now-shab small,.shab-why small{font-weight:400;opacity:.75;font-size:.9em}
+.now-shab{gap:4px}
 /* "what now": the current action is the only thing in the world */
 .nowview{max-width:560px}
 .now-scroll{align-items:stretch;gap:18px}
@@ -3635,6 +3640,8 @@ function renderNow(view, areas, rows){
   { const ad=document.createElement("button"); ad.type="button"; ad.className="later-add"; ad.textContent="+ להוסיף"; ad.addEventListener("click", ()=>openPick("later")); later.append(ad); }
   if (nowLaterOpen) scroll.append(later);
   { const am=amPending(); if (am) scroll.append(amButton(am)); }
+  // Friday until Shabbat comes in, Saturday until it goes out: the time, quietly (11 Dec 2026)
+  { const sh=shabbatOf(new Date()), t=sh && (sh.in||sh.out); if (t && t>new Date()){ const sb=document.createElement("div"); sb.className="now-cal now-shab"; sb.append(shabEl(sh)); scroll.append(sb); } }
   if (nowLaterOpen && calEv){ const ca=document.createElement(calEv.url?"a":"div"); ca.className="now-cal";
     if (calEv.url){ ca.href=calEv.url; ca.target="_blank"; ca.rel="noopener noreferrer"; }
     ca.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>';
@@ -5457,12 +5464,47 @@ async function bucketToCal(id, txt){
   await store.deleteAction(id); setUndo({kind:"restore", id, data});
   toast((booked ? "ביומן: " : "נפתח היומן של Google"+(lab ? ": " : ""))+lab+" · יצא מהדלי");
 }
+/* ---------- Shabbat in the calendar (11 Dec 2026, Matityahu: "בכל המקומות בהם מופיע היומן, בשישי שבת... סימון בכניסת ובצאת השבת";
+   Jerusalem, said in small). Worked out here, no service: sunset by the sun's place (the NOAA sunrise equation), candle lighting
+   40 minutes before it (Jerusalem's custom), Shabbat out when the sun is 8.5° below the horizon. ---------- */
+const SHAB={city:"ירושלים", lat:31.778, lon:35.235, candle:40};
+function sunDown(y, m, d, alt){ const R=Math.PI/180, lat=SHAB.lat, lon=SHAB.lon;
+  const jd=Date.UTC(y,m,d,12)/86400000+2440587.5, n=Math.round(jd-2451545.0+0.0008), J=n-lon/360;
+  const M=(357.5291+0.98560028*J)%360, C=1.9148*Math.sin(M*R)+0.02*Math.sin(2*M*R)+0.0003*Math.sin(3*M*R);
+  const L=(M+C+180+102.9372)%360, Jt=2451545+J+0.0053*Math.sin(M*R)-0.0069*Math.sin(2*L*R);
+  const sd=Math.sin(L*R)*Math.sin(23.4397*R), cd=Math.cos(Math.asin(sd));
+  const w=Math.acos((Math.sin(alt*R)-Math.sin(lat*R)*sd)/(Math.cos(lat*R)*cd))/R;
+  return new Date((Jt+w/360-2440587.5)*86400000); }
+// a day (a Date or "YYYY-MM-DD"): Friday – {in}, Saturday – {out}, any other day – null
+function shabbatOf(day){ const d = typeof day==="string" ? new Date(day+"T12:00:00") : day, w=d.getDay(); if (w!==5 && w!==6) return null;
+  const y=d.getFullYear(), m=d.getMonth(), dd=d.getDate();
+  return w===5 ? {in:new Date(+sunDown(y,m,dd,-0.833)-SHAB.candle*60000)} : {out:sunDown(y,m,dd,-8.5)}; }
+const shabHM = d => pad2(d.getHours())+":"+pad2(d.getMinutes());
+const shabText = sh => sh.in ? "כניסת שבת "+shabHM(sh.in) : "צאת שבת "+shabHM(sh.out);
+// the words, with the city in small
+function shabEl(sh, cls){ const e=document.createElement("span"); e.className=cls||"shab-t"; e.append(document.createTextNode(shabText(sh)+" "), Object.assign(document.createElement("small"),{textContent:"· "+SHAB.city})); return e; }
+// on an hours grid (a column of one day, h0..h1 at ph px an hour): the line at the time, and Shabbat itself shaded
+function shabPaint(col, day, h0, h1, ph){ const sh=shabbatOf(day); if (!sh) return;
+  const t=sh.in||sh.out, h=t.getHours()+t.getMinutes()/60, y=Math.max(0, Math.min(h1-h0, h-h0))*ph;
+  const band=document.createElement("div"); band.className="shab-band"; band.setAttribute("aria-hidden","true");
+  Object.assign(band.style, sh.in ? {top:y+"px", height:Math.max(0,(h1-h0)*ph-y)+"px"} : {top:"0px", height:y+"px"});
+  const line=document.createElement("div"); line.className="shab-line"; line.style.top=y+"px"; line.append(shabEl(sh));
+  col.append(band, line); }
+// the last hour a grid must show for that day, so the line is in it
+const shabH1 = (day, h1) => { const sh=shabbatOf(day); if (!sh) return h1; const t=sh.in||sh.out; return Math.max(h1, Math.ceil(t.getHours()+t.getMinutes()/60+0.5)); };
+
 function slotForm(title, mins0, onDone){
   const f=document.createElement("div"); f.className="st-slot";
   const r=document.createElement("div"); r.className="st-row";
   const di=document.createElement("input"); di.type="date"; di.value=dayPlus(1); di.min=todayStr(); di.setAttribute("aria-label","יום");
   const ti=document.createElement("input"); ti.type="time"; ti.value="09:00"; ti.setAttribute("aria-label","שעה");
   r.append(di, ti); f.append(r);
+  // Shabbat (11 Dec 2026): a time chosen in it is said
+  const sw=document.createElement("p"); sw.className="st-why shab-why"; sw.hidden=true; f.append(sw);
+  const shabCheck=()=>{ const sh=di.value && ti.value ? shabbatOf(di.value) : null; let on=false;
+    if (sh){ const [hh,mm]=ti.value.split(":").map(Number), at=hh+mm/60, t=sh.in||sh.out, th=t.getHours()+t.getMinutes()/60; on = sh.in ? at>=th : at<th; }
+    sw.hidden=!on; if (on){ sw.replaceChildren(document.createTextNode(sh.in ? "זה כבר בשבת – " : "זה עוד בשבת – "), shabEl(sh)); } };
+  di.addEventListener("input", shabCheck); ti.addEventListener("input", shabCheck); shabCheck();
   let mins=mins0; const lc=document.createElement("div"); lc.className="st-chips";
   const paintL=()=>{ lc.replaceChildren(); for (const n of [...new Set([15,30,60, mins0])].sort((a,b)=>a-b)){ const c=document.createElement("button"); c.type="button"; c.className="dt-chip"; c.textContent=n<60 ? n+" דק'" : n===60 ? "שעה" : Math.round(n/6)/10+" שעות"; c.setAttribute("aria-pressed",String(n===mins)); c.addEventListener("click", ()=>{ mins=n; paintL(); }); lc.append(c); } };
   paintL(); f.append(lc);
@@ -10464,6 +10506,7 @@ function rvWeekPaint(c, cur){
   const timed=inWeek.filter(({x})=>!x.all), alld=inWeek.filter(({x})=>x.all);
   const hr=d=>d.getHours()+d.getMinutes()/60;
   let h0=c.free ? 7 : 8, h1=c.free ? 23 : 20; for (const {x} of timed){ h0=Math.min(h0, Math.floor(hr(x.s))); h1=Math.max(h1, Math.ceil(dayIx(x.e)>dayIx(x.s) ? 24 : hr(x.e))); }
+  for (const d of days) h1=Math.min(24, shabH1(d, h1));   // Shabbat's line inside the hours (11 Dec 2026)
   const PH=34;   // px per hour
   const box=document.createElement("div"); box.className="rvw-box";
   const head=document.createElement("div"); head.className="rvw-head";
@@ -10492,6 +10535,7 @@ function rvWeekPaint(c, cur){
       const w=100/lanes.length; Object.assign(b.style,{top:top+"px", height:Math.max(16,(end-hr(x.s))*PH-2)+"px", insetInlineStart:(it.L*w)+"%", width:"calc("+w+"% - 2px)"});
       col.append(b); }
     if (c.free) freePaintCol(col, iso10(d), h0, PH);
+    shabPaint(col, d, h0, h1, PH);
     grid.append(col);
   });
   if (c.free){ grid.classList.add("free-on"); grid.classList.toggle("drawing", !!c.draw); }
@@ -11438,7 +11482,7 @@ function dkCalStrip(){
   for (const e of calAllDay) s.append(dkEl("p","dk-allday",e.t));
   const evs=calDay;
   const H=44, now=new Date(), hr=d=>d.getHours()+d.getMinutes()/60;
-  const h0=Math.min(8, ...evs.map(e=>Math.floor(hr(e.s)))), h1=Math.max(20, ...evs.map(e=>Math.ceil(hr(e.e)||0)));
+  const h0=Math.min(8, ...evs.map(e=>Math.floor(hr(e.s)))), h1=shabH1(now, Math.max(20, ...evs.map(e=>Math.ceil(hr(e.e)||0))));
   const g=dkEl("div","dk-grid"); g.style.height=((h1-h0)*H)+"px";
   for (let h=h0; h<h1; h++){ const l=dkEl("div","dk-hr"); l.style.top=((h-h0)*H)+"px"; l.append(dkEl("span","",pad2(h)+":00")); g.append(l); }
   const hm=d=>pad2(d.getHours())+":"+pad2(d.getMinutes());
@@ -11452,6 +11496,7 @@ function dkCalStrip(){
       if (n){ const m=dkEl("button","dk-evp","מוזכר ב־"+n); m.title=pm.name; m.addEventListener("click", ev=>{ ev.preventDefault(); ev.stopPropagation(); dkGo("u:"+pm.id); }); b.append(m); } }
     g.append(b);
   }
+  shabPaint(g, now, h0, h1, H);   // Shabbat (11 Dec 2026)
   const nh=hr(now); if (nh>=h0 && nh<=h1){ const nl=dkEl("div","dk-now"); nl.style.top=((nh-h0)*H)+"px"; g.append(nl); }
   if (!evs.length) s.append(dkEl("p","dk-calnone","אין פגישות היום"));
   s.append(g);
