@@ -222,7 +222,7 @@ dialog:focus{outline:none}
 .created{color:var(--muted);font-size:13px}
 .toast[popover]{top:auto;right:auto;margin:0;border:0;overflow:visible}   /* the top layer (8 Dec): only bottom/left place it */
 .toast.two{white-space:pre-line;border-radius:14px;text-align:start;line-height:1.45}
-.toast{z-index:45!important;position:fixed;bottom:calc(20px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;box-shadow:var(--shadow);z-index:20;max-width:calc(100vw - 32px)}
+.toast{z-index:45!important;position:fixed;bottom:calc(20px + env(safe-area-inset-bottom,0px) + var(--kb,0px));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;box-shadow:var(--shadow);z-index:20;max-width:calc(100vw - 32px)}
 
 .tile.placeholder{opacity:.35}
 .tile.ghost{position:fixed;z-index:50;pointer-events:none;margin:0;transform:scale(1.03);box-shadow:0 18px 44px -14px rgba(0,0,0,.45)}
@@ -650,6 +650,9 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 }
 .undo-fab{position:fixed;left:14px;bottom:calc(56px + env(safe-area-inset-bottom,0px));z-index:20;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center;padding:0;cursor:pointer;box-shadow:0 4px 14px -6px rgba(0,0,0,.3)}
 .undo-fab[hidden]{display:none}
+/* the on-screen keyboard is up (11 Dec 2026): the page ends above it – a field at the bottom of a screen (the bucket's "להוסיף פריט") stays in sight; the tab bar and the floating buttons step aside */
+html.kb-on .app{padding-bottom:calc(18px + var(--kb,0px))}
+html.kb-on .tabs,html.kb-on .undo-fab,html.kb-on .cq-fab{display:none}
 .cq-fab{position:fixed;left:14px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:20;border:1px solid var(--line);background:var(--surface);color:var(--muted);font:inherit;font-size:13px;padding:7px 12px;border-radius:999px;cursor:pointer;box-shadow:0 4px 14px -6px rgba(0,0,0,.25)}
 .cq-fab[hidden],body.rv-running .cq-fab{display:none}
 .undo-fab:not([hidden]) ~ .cq-fab{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
@@ -692,6 +695,8 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .ad-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .ad-del{color:var(--a6)}
 #actDlg[open]{display:flex;flex-direction:column}
+#areaDlg[open]{display:flex;flex-direction:column}   /* as the action window: with the keyboard up the content scrolls inside the window instead of running under the keyboard (11 Dec 2026) */
+#areaDlg .dlg{overflow:auto;min-height:0}
 #actDlg .dlg{overflow:auto;min-height:0}
 .due.today{color:var(--accent);border-color:color-mix(in oklab,var(--accent) 45%,var(--line))}
 .pop-keep{display:block;width:100%;margin-top:8px;font-size:13px}
@@ -895,7 +900,7 @@ body.rv-running .icon-qr{visibility:hidden}
 .tri-new-f input{flex:1;min-width:0;font:inherit;font-size:15px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
 #triageDlg{width:min(520px,calc(100vw - 24px));overflow:visible;background:transparent;box-shadow:none;border:0;padding:0}
 #triageDlg::backdrop{background:var(--scrim);backdrop-filter:blur(2px)}
-.tri-box{background:var(--surface);color:var(--ink);border-radius:22px;box-shadow:0 30px 80px -20px rgba(0,0,0,.45);padding:22px 20px 18px;max-height:calc(100dvh - 120px);overflow:auto;display:flex;flex-direction:column;gap:14px}
+.tri-box{background:var(--surface);color:var(--ink);border-radius:22px;box-shadow:0 30px 80px -20px rgba(0,0,0,.45);padding:22px 20px 18px;max-height:min(calc(100dvh - 120px),calc(100dvh - 48px - var(--kb,0px)));   /* with the keyboard up: the card scrolls above it (11 Dec 2026) */overflow:auto;display:flex;flex-direction:column;gap:14px}
 .tri-item{font:inherit;font-size:15px;color:var(--ink);text-align:center;background:transparent;border:1px solid transparent;border-radius:10px;padding:4px 8px;width:100%;text-overflow:ellipsis}   /* ink + … (8 Dec): the item being sorted was the faintest text on the card, and cut mid-word */
 .tri-item:focus{outline:none;border-color:var(--accent);background:var(--bg);color:var(--ink)}
 .tri-q{margin:0;text-align:center;font-family:var(--display);font-weight:600;font-size:26px;line-height:1.2}
@@ -3086,7 +3091,7 @@ function memShow(inp, list, onPick){
   const r=inp.getBoundingClientRect(); memBox.style.right=(innerWidth-r.right)+"px"; memBox.style.width=Math.max(180, r.width)+"px"; memPlace();
 }
 /* below the field, or above it when there is no room (the bucket's field sits at the bottom, over the tab bar) */
-function memPlace(){ if (!memBox || !memFor) return; const r=memFor.getBoundingClientRect(), h=memBox.offsetHeight, vh=(visualViewport?.height||innerHeight);
+function memPlace(){ if (!memBox || !memFor) return; const r=memFor.getBoundingClientRect(), h=memBox.offsetHeight, vh=innerHeight-kbH();   // above the keyboard, also where the frame does not shrink (11 Dec 2026)
   memBox.style.top = (r.bottom+2+h > vh-8 && r.top-2-h > 8 ? r.top-2-h : r.bottom+2)+"px"; }
 /* "@" and "#" while typing, as in Todoist (8 Dec 2026, Matityahu: "@לתגית #לפרויקט"): "@" offers the tags and the people, "#" the projects and lists;
    a pick writes "@שם " / "#שם " (spaces become "_"), and the text is read when the item is sorted or added to a project (tdSyntax) */
@@ -4015,8 +4020,9 @@ function kbH(){
   return Math.max(m, kbGuess);
 }
 function kbApply(){
-  document.documentElement.style.setProperty("--kb", kbH()+"px");
+  document.documentElement.style.setProperty("--kb", kbH()+"px"); document.documentElement.classList.toggle("kb-on", kbH()>0 && isTextField(document.activeElement));   // a zoomed page is not a keyboard
   if (pop) placeMenu();
+  memPlace();
   if (typeof sheetOpen!=="undefined" && sheetOpen) positionSheet();
   const ae=document.activeElement;
   if (kbH() && isTextField(ae)) setTimeout(()=>{ const r=ae.getBoundingClientRect(); if (r.bottom>innerHeight-kbH()-8 || r.top<0) try{ ae.scrollIntoView({block:"center"}); }catch(e){} }, 180);   // after the dialog has moved up
@@ -4029,7 +4035,7 @@ document.addEventListener("focusin", e=>{ if (!isTextField(e.target) || !matchMe
     const shrunk = innerHeight<h0-120 || (window.visualViewport && visualViewport.height<v0-120) || innerHeight<kbBase-120;
     kbGuess = shrunk ? 0 : Math.round(innerHeight*0.42); kbApply(); }, 350);
   kbApply(); });
-document.addEventListener("focusout", ()=>{ setTimeout(()=>{ if (!isTextField(document.activeElement) && kbGuess){ kbGuess=0; kbApply(); } }, 60); });
+document.addEventListener("focusout", ()=>{ setTimeout(()=>{ if (!isTextField(document.activeElement)){ kbGuess=0; kbApply(); } }, 60); });
 function placeMenu(){
   if(!pop) return; const el=pop.el, r=pop.rect, pad=8;
   const vv=window.visualViewport, vt=vv?Math.max(0,vv.offsetTop):0, vb=innerHeight-kbH();
