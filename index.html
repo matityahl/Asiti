@@ -718,7 +718,7 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .bird-pick button{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:9px 12px;font:inherit;font-size:15px;cursor:pointer;text-align:start}
 .bird-pick button:hover{border-color:var(--accent)}
 .bird-ask p{margin:2px 4px 12px}
-.rvb.kbon .rvb-foot{display:none}.rv-wopen{margin-top:12px}.rv-wopen .rv-note{margin:0 0 6px}.rv-wopen .rv-in{flex:1 1 100%}.rv-quiet{margin-top:8px}
+.rvb.kbon .rvb-foot{display:none}.wa-box{display:flex;flex-direction:column;gap:8px;margin:6px 0}.wa-q{margin:0;font-weight:600}.wa-sub{margin:2px 0 0;font-size:13px;color:var(--muted)}.wa-row{display:flex;flex-wrap:wrap;gap:8px}.wa-row .ghost.on{background:color-mix(in oklab,var(--accent) 14%,transparent);border-color:var(--accent)}.rv-wopen{margin-top:12px}.rv-wopen .rv-note{margin:0 0 6px}.rv-wopen .rv-in{flex:1 1 100%}.rv-quiet{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:6px}
 .bird-pick small{color:var(--muted);font-size:12px}
 .pl-here{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
 .pl-here .dt-chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
@@ -3592,7 +3592,9 @@ function renderNow(view, areas, rows){
     const rm=document.createElement("button"); rm.type="button"; rm.className="ghost now-swap now-rm"; rm.textContent="להסיר"; rm.title="להוריד מהמסך בלי לסמן כבוצע";
     // off the screen, not done and not replaced: it stays in its lists; the screen goes back to "מה עושים עכשיו?"
     rm.addEventListener("click", ()=>{ const cur=focusNow(); if (nowPin===aid) nowPin=null; setUndo({kind:"focus", main:aid, later:cur.later}); saveFocus({main:null, later:cur.later.filter(x=>x!==aid), idle:true}); toast("הוסר מהמסך – נשאר ברשימות"); });
-    acts.append(done, sw, rm);
+    // a follow-up on "עכשיו" (11 Dec 2026): "איפה זה עומד?" instead of "עשיתי"; answered – off the screen
+    if (!mom && isFollow(a)){ card.append(waitBox(a, {id:aid, after:()=>nowOff(aid)})); acts.append(sw, rm); }
+    else acts.append(done, sw, rm);
     if (rvPark && rvPark.id===aid && !rvPark.ask){ const pb=document.createElement("button"); pb.type="button"; pb.className="now-perch"; pb.setAttribute("aria-label","לחזור לסקירה"); pb.title="לחזור לסקירה";
       pb.append(reviewBirdSvg()); pb.addEventListener("click", ()=>{ rvPark.ask=true; render(); }); acts.append(pb); }
     card.append(acts);
@@ -8880,7 +8882,8 @@ function renderActDlg(fresh){
 
   // actions
   const row=document.createElement("div"); row.className="ad-row";
-  if (!a.done){ const dn=document.createElement("button"); dn.type="button"; dn.className="btn"; dn.textContent="עשיתי ✓"; dn.addEventListener("click", ()=>{ actDlg.close(); Actions.complete(id).catch(report); }); row.append(dn); }
+  if (!a.done && isFollow(a)) box.append(waitBox(a, {id, before:()=>actDlg.close(), after:()=>{ if (actDlg.open) actDlg.close(); }}));   // a follow-up: "איפה זה עומד?" instead of "עשיתי" (11 Dec 2026)
+  else if (!a.done){ const dn=document.createElement("button"); dn.type="button"; dn.className="btn"; dn.textContent="עשיתי ✓"; dn.addEventListener("click", ()=>{ actDlg.close(); Actions.complete(id).catch(report); }); row.append(dn); }
   const side=document.createElement("div"); side.className="ad-side";
   const mv=document.createElement("button"); mv.type="button"; mv.className="ghost"; mv.textContent="להעביר"; mv.addEventListener("click", ()=>{ actDlg.close(); openTriage(id,{mode:"assign", back:true}); });
   const del=document.createElement("button"); del.type="button"; del.className="ghost ad-del"; del.textContent="למחוק";
@@ -9424,12 +9427,12 @@ const RV_WEEKLY=[
   {k:"mind", part:"clear", title:"ריקון הראש", line:"מה עוד לא נרשם?", fin:"הראש רוקן"},
   {k:"inbox", part:"clear", title:"הדלי", line:"לכל פריט – החלטה ומקום.", fin:"הדלי ריק"},
   {k:"dups", part:"clear", title:"כפילויות", quiet:true, fin:"הכפילויות"},   // only when there are duplicates; otherwise passed over without a word
-  {k:"next", part:"current", title:"הפעולות הבאות", line:"מה כבר בוצע, ומה כבר לא רלוונטי?", fin:"הפעולות הבאות"},
+  {k:"next", part:"current", title:"הפעולות הבאות", fin:"הפעולות הבאות"},
   {k:"calBack", part:"current", title:"יומן אחורה", line:"נשאר משהו פתוח מאז הסקירה הקודמת?", fin:"היומן אחורה"},
   {k:"calFwd", part:"current", title:"יומן קדימה", line:"למה צריך להתכונן בשבועיים הקרובים?", fin:"היומן קדימה"},
   {k:"waiting", part:"current", title:"ממתינים", fin:"הממתינים"},
-  {k:"projects", part:"current", title:"פרויקטים", line:"יש לכל פרויקט פעולה הבאה?", fin:"הפרויקטים"},
-  {k:"ideas", part:"creative", title:"רעיונות", line:"משהו כאן בשל להתחלה? משהו אפשר למחוק?", fin:"הרעיונות"},
+  {k:"projects", part:"current", title:"פרויקטים", fin:"הפרויקטים"},
+  {k:"ideas", part:"creative", title:"רעיונות", fin:"הרעיונות"},
   {k:"done", part:"creative", title:"פוקוס", line:"על מה לשים את הדגש השבוע?"},
 ];
 /* the quick review (6 Dec 2026): short enough for once or twice a day. No emptying of the head.
@@ -9439,7 +9442,7 @@ const RV_QUICK=[
   {k:"inbox", part:"q", title:"הדלי", line:"לכל פריט – החלטה ומקום.", fin:"הדלי ריק"},
   {k:"waiting", part:"q", title:"ממתינים", fin:"הממתינים"},
   {k:"calSoon", part:"q", title:"היומן", line:"למה צריך להתכונן היום?", fin:"היומן"},   // before the dates (8 Dec, Matityahu): first when I am free, then what fills that time
-  {k:"dated", part:"q", title:"להיום", line:"מה עוד נכון, ומה צריך לזוז?", fin:"התאריכים"},
+  {k:"dated", part:"q", title:"להיום", fin:"התאריכים"},
   {k:"fill", part:"q", title:"התור", line:"מה נכנס היום לתור של ״עכשיו״?", fin:"התור"},
 ];
 let RV_STEPS=RV_WEEKLY;
@@ -9644,21 +9647,48 @@ function openBirdPick(anchor){
   box.append(pick); el.append(box); placeMenu();
 }
 let rvResumed=false;
-/* "דורש פעולה מצדי" in the waiting stop (11 Dec 2026, Matityahu: "שזה פשוט יפתח את ממשק הוספת הפעולה עם המיון והכל"): a new item opens in the
-   sorting card, its project already chosen and "להזכיר ל־X" as its words. Sorted – the waiting one is done (his part is over) and the review goes on;
-   closed without sorting – the new item goes away and nothing changed */
-async function rvWaitMine(a){
+/* a follow-up: "איפה זה עומד?" – the same three answers wherever one is met (11 Dec 2026, Matityahu: the review's waiting stop first,
+   then everywhere – the action window, "עכשיו" on the phone and the computer, the open row on the computer).
+   "דורש פעולה מצדי" ("שזה פשוט יפתח את ממשק הוספת הפעולה עם המיון והכל"): a new item opens in the sorting card, its project already chosen,
+   "להזכיר ל־X" as its words, as the next action. Sorted – the waiting one is done (his part is over); closed without sorting – the new item
+   goes away and nothing changed. after(true) once it went through. */
+async function waitMine(a, after){
   const pid=actionProjects(a)[0]||null, p=pid && projects.get(pid);
   const t0=a.waiting ? "להזכיר "+waitFor(a.waiting) : (a.text||"");
   let nid; try{ nid=await Actions.add(null, t0, {noSplit:true}); }catch(e){ report(e); return; }
-  openTriage(nid, {seed: p ? {area:p.area||null, kind:"action", dest:pid, nx:true} : {kind:"action"}});
+  openTriage(nid, {seed: p ? {area:p.area||null, kind:"action", dest:pid, nx:true} : {kind:"action"}});   // it takes the waiting one's place as the next action
   if (!matchMedia("(pointer:coarse)").matches) setTimeout(()=>{ const i=document.getElementById("triText"); if (i){ i.focus(); i.select(); } }, 120);
   triageDlg.addEventListener("close", async()=>{
     const n=actions.get(nid); if (!n) return;   // deleted in the card: the waiting one stays as it was
     if (isInbox(n) && !n.done){ try{ await store.deleteAction(nid); }catch(e){ report(e); } return; }
     try{ await Actions.complete(a.id); }catch(e){ report(e); }
-    if (rvOn){ rvWaitMore=null; rvHandle("w:"+a.id); }
+    after?.(true);
   }, {once:true});
+}
+// the check-again days, one row: מחר · עוד 3 ימים · בשבוע הבא · בעוד חודש · תאריך…
+function waitDays(a, set, mk){
+  const day=dayPlus, out=[];
+  out.push(mk("מחר", ()=>set(day(1))), mk("עוד 3 ימים", ()=>set(day(3))), mk("בשבוע הבא", ()=>set(day(7))),
+    mk("בעוד חודש", ()=>{ const d=new Date(), m=d.getMonth()+1; d.setMonth(m); if (d.getMonth()!==m%12) d.setDate(0); set(isoDay(d)); }));   // the same day next month (or its last day)
+  const man=mk("תאריך…", e=>{ const r=man.getBoundingClientRect(); const cur=datesOf(a).find(x=>x.k==="follow")?.d || day(7);
+    openDatePicker(null, r, e.clientX || r.left+r.width/2, {due:{d:cur}, kind:"follow", dayOnly:true, title:"מתי לבדוק שוב?", onSave:o=>{ if (o.due) set(o.due.d); }}); });
+  out.push(man); return out;
+}
+// outside the review: the question and the three answers in one box. opts.before() – before the sorting card opens; opts.after(kind) – once answered
+function waitBox(a, opts={}){
+  if (opts.id) a={...a, id:opts.id};   // the stored action has no id in it
+  const box=document.createElement("div"); box.className="wa-box";
+  const q=document.createElement("p"); q.className="wa-q"; q.textContent="איפה זה עומד?"; box.append(q);
+  const mk=(l, fn, cls="ghost")=>{ const b=document.createElement("button"); b.type="button"; b.className=cls; b.textContent=l; b.addEventListener("click", fn); return b; };
+  const row=document.createElement("div"); row.className="wa-row";
+  const days=document.createElement("div"); days.className="wa-row wa-days"; days.hidden=true;
+  const ask=document.createElement("p"); ask.className="wa-sub"; ask.textContent="מתי לבדוק שוב?"; ask.hidden=true;
+  const again=async d=>{ try{ await store.updateAction(a.id, {due:{d}}); toast("לבדוק שוב "+fmtDue(d,null)); }catch(e){ report(e); } opts.after?.("wait"); };
+  const still=mk("עדיין ממתין", ()=>{ days.hidden=!days.hidden; ask.hidden=days.hidden; still.classList.toggle("on", !days.hidden); if (!days.hidden) setTimeout(()=>{ try{ days.scrollIntoView({block:"nearest", behavior:"smooth"}); }catch(e){} }, 60); });
+  row.append(mk("טופל", async()=>{ try{ await Actions.complete(a.id); }catch(e){ report(e); } opts.after?.("done"); }, "btn"),
+    mk("דורש פעולה מצדי", ()=>{ opts.before?.(); waitMine(a, ()=>opts.after?.("mine")); }), still);
+  days.append(...waitDays(a, again, mk));
+  box.append(row, ask, days); return box;
 }
 /* what a button opens in the review's bubble scrolls into sight (11 Dec 2026, Matityahu: "לא רואים את האפשרויות שנפתחות, רק כשגוללים") */
 let rvReveal=false;
@@ -9737,6 +9767,8 @@ function rvGoNow(step, auto){
 let rvPark=null, nowPin=null;
 const nowHM = () => { const d=new Date(); return pad2(d.getHours())+":"+pad2(d.getMinutes()); };
 function rvLate(a){ const t=todayStr(); return datesOf(a).some(e=>e.d<t || (e.d===t && e.k!=="follow" && e.t && e.t<=nowHM())); }
+/* a follow-up answered on "עכשיו": off the screen (not "idle" – the next one may be offered) */
+function nowOff(aid){ const cur=focusNow(); if (cur.main!==aid) return; if (nowPin===aid) nowPin=null; saveFocus({main:null, later:cur.later.filter(x=>x!==aid)}); }
 function rvToNow(id, key){
   const mode=rvMode; saveReview();
   rvStop(); rvPark={mode, id, key, ask:false}; nowPin=id;
@@ -10192,22 +10224,15 @@ function renderReview(){
       say("איפה זה עומד?");
       body.append(rvEl("p","rv-note",[a.waiting ? "ממתין "+waitFor(a.waiting) : "", dueLabel(a), (doneW+1)+"/"+totalW].filter(Boolean).join(" · ")));
       const row=rvEl("div","rv-row");
-      const day=dayPlus;
       const refollow=async d=>{ try{ await store.updateAction(a.id, {due:{d}}); }catch(e){ report(e); } rvWaitMore=null; rvHandle("w:"+a.id); };
       const more=rvWaitMore===a.id;
       row.append(rvBtn("טופל", async()=>{ try{ await Actions.complete(a.id); }catch(e){ report(e); } rvWaitMore=null; rvHandle("w:"+a.id); }, "btn"),
-        rvBtn("דורש פעולה מצדי", ()=>rvWaitMine(a)),
+        rvBtn("דורש פעולה מצדי", ()=>waitMine(a, ()=>{ if (rvOn){ rvWaitMore=null; rvHandle("w:"+a.id); } })),
         rvBtn("עדיין ממתין", ()=>{ rvWaitMore=more ? null : a.id; rvReveal=!more; renderReview(); }, "ghost"+(more ? " on" : "")));
       body.append(row);
       if (more){
         const box=rvEl("div","rv-wopen"); box.append(rvEl("p","rv-note","מתי לבדוק שוב?"));
-        const r2=rvEl("div","rv-row");
-        const man=rvBtn("תאריך…", e=>{ const r=man.getBoundingClientRect(); const cur=datesOf(a).find(x=>x.k==="follow")?.d || day(7);
-          openDatePicker(null, r, e.clientX || r.left+r.width/2, {due:{d:cur}, kind:"follow", dayOnly:true, title:"מתי לבדוק שוב?",
-            onSave:o=>{ if (o.due) refollow(o.due.d); }}); });
-        r2.append(rvBtn("מחר", ()=>refollow(day(1))), rvBtn("עוד 3 ימים", ()=>refollow(day(3))), rvBtn("בשבוע הבא", ()=>refollow(day(7))),
-          rvBtn("בעוד חודש", ()=>{ const d=new Date(), m=d.getMonth()+1; d.setMonth(m); if (d.getMonth()!==m%12) d.setDate(0);   // the same day next month (or its last day)
-            refollow(isoDay(d)); }), man);
+        const r2=rvEl("div","rv-row"); r2.append(...waitDays(a, refollow, (l, fn)=>rvBtn(l, fn)));
         box.append(r2); body.append(box);
         if (rvReveal){ rvReveal=false; rvShowIn(box); }   // what opens is seen without scrolling
       }
@@ -10254,16 +10279,19 @@ function renderReview(){
         const a=x.a;
         {
         body.append(rvEl("p","rv-note",[dueLabel(a), (doneD+1)+"/"+totalD].filter(Boolean).join(" · ")));
-        const ch=rvBtn("תאריך…", e=>{ const r=ch.getBoundingClientRect(); openDatePicker(a.id, r, e.clientX || r.left+r.width/2); });
-        // the quick review (8 Dec, Matityahu): "להוסיף לתור" is the main button – the day's time is filled from here; "נכון" leaves it as it is
-        const qk=rvMode==="quick" && x.d<=todayStr(), qb=rvBtn("להוסיף לתור", ()=>rvAddQ(a.id, x.key), qk ? "btn" : "ghost");   // today (or past): the queue first; tomorrow: "נכון" first
-        if (qk) row.append(qb);
-        row.append(rvBtn("נכון", ()=>rvHandle(x.key), qk ? "ghost" : "btn"), ch,
+        const ch=rvBtn("תאריך אחר…", e=>{ const r=ch.getBoundingClientRect(); openDatePicker(a.id, r, e.clientX || r.left+r.width/2); });
+        // the quick review (8 Dec, Matityahu): "להוסיף לתור" is the main button – the day's time is filled from here; "נכון" leaves it as it is.
+        // 11 Dec 2026 (Matityahu, as in the waiting stop): three answers – the main one, "תאריך אחר…", "בוצע"; the rest quiet links below
+        const qk=rvMode==="quick" && x.d<=todayStr();   // today (or past): the queue first; tomorrow: "נכון" first
+        const ok=()=>rvHandle(x.key), toQ=()=>rvAddQ(a.id, x.key);
+        row.append(rvBtn(qk ? "להוסיף לתור" : "נכון", qk ? toQ : ok, "btn"), ch,
           rvBtn("בוצע", async()=>{ try{ await Actions.complete(a.id); }catch(e){ report(e); } rvHandle(x.key); }));
-        if (rvLate(a)) row.append(rvBtn("עכשיו", ()=>rvToNow(a.id, x.key)));
-        if (rvMode==="quick" && !qk) row.append(qb);
-        row.append(rvDel(a, x.key));
-        if (isStuck(a)){ body.append(row); body.append(stuckBox(a.id, ()=>rvHandle(x.key))); }
+        const qr=rvEl("div","rv-quiet"), ql=(l, fn)=>{ const b=rvBtn(l, fn, "quiet-link"); qr.append(b); };
+        if (qk) ql("נכון, להשאיר", ok); else if (rvMode==="quick") ql("להוסיף לתור", toQ);
+        if (rvLate(a)) ql("עכשיו", ()=>rvToNow(a.id, x.key));
+        { const del=rvDel(a, x.key); del.className="quiet-link"+(rvConfirm==="adel:"+a.id ? " rv-warn" : ""); qr.append(del); }
+        body.append(row, qr); 
+        if (isStuck(a)) body.append(stuckBox(a.id, ()=>rvHandle(x.key)));
       }
       }
       if (!row.parentNode) body.append(row);
@@ -10996,6 +11024,7 @@ function dkCard(a){
   const fit=()=>{ nt.style.height="auto"; nt.style.height=nt.scrollHeight+"px"; }; nt.addEventListener("input", fit); requestAnimationFrame(fit);
   nt.addEventListener("change", ()=>{ const v=nt.value.replace(/\s+$/,""); if (v!==(actions.get(id)?.note||"")) store.updateAction(id,{note:v||null}).catch(report); });
   c.append(ti, nt);
+  if (!a.done && isFollow(a)) c.append(waitBox(a, {before:()=>{ dkOpen=null; }, after:()=>{ dkOpen=null; render(); }}));   // a follow-up (11 Dec 2026)
   if (/^https:\/\/\S+$/.test((a.note||"").trim())){ const l=dkEl("a","dr-link","לפתוח את הקישור ←"); l.href=a.note.trim(); l.target="_blank"; l.rel="noopener noreferrer"; c.append(l); }
   const info=dkEl("div","dr-info");
   const lk=(cap, val, fn, cls)=>{ const w=dkEl("span","dr-f"+(cls?" "+cls:"")); w.append(dkEl("span","dr-cap",cap)); const b=dkEl("button","dr-v",val); b.addEventListener("click", fn); w.append(b); info.append(w); return b; };
@@ -11372,6 +11401,7 @@ function renderDeskToday(view){
     if ((sample || artLib.length) && !a.art && !nowArtBusy.has(aid) && !nowArtFailed.has(aid)) setTimeout(()=>drawNowArt(aid), 0);
     fx.append(dkRow({...a, id:aid}, {pname:pl.name, pid:pl.pid, hue:pl.area?.hue, cls:"dk-fx"}));   // the stored action has no id in it (Noa: ✓ here did nothing)
   }
+  if (a && isFollow(a) && !isMoment(aid)) fx.append(waitBox({...a, id:aid}, {after:()=>nowOff(aid)}));   // a follow-up (11 Dec 2026)
   if (a){ const ft=dkEl("div","dk-fxfoot");
     const q=(l, fn)=>{ const b=dkEl("button","quiet-link",l); b.addEventListener("click", fn); ft.append(b); };
     q("להחליף", ()=>openPick("main"));
