@@ -824,6 +824,12 @@ dialog.sa-dlg::backdrop{background:var(--scrim);backdrop-filter:none}
 .step.done{opacity:.75}
 .done-text{flex:1;min-width:0;text-decoration:line-through;color:var(--muted);overflow-wrap:anywhere;padding:6px 8px}
 .done-list{margin-top:2px}
+.dn-row{align-items:center}.dn-row .chk{border-color:var(--c,var(--muted))}.dn-row .chk.on{background:var(--c,var(--muted))}
+.dn-m{flex:none;font-size:12.5px;color:var(--muted);max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dn-tail{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:4px}
+.dn-reset.top{align-self:flex-start;margin:0 0 4px;padding:4px 8px}
+.now-done{display:flex;flex-direction:column}
+.reuse-tg{font-size:13px}
 .chk:hover{background:color-mix(in oklab,var(--c) 22%,transparent);color:var(--c)}
 .chk svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .later-toggle{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--muted);cursor:pointer;font-size:14px;padding:2px 4px;border-radius:8px}
@@ -2741,6 +2747,7 @@ function renderArea(view, a, list){
         l.append(row); }
       listEl.append(l); }
   }
+  listEl.append(...doneSection("area:"+a.id, recentDone(x=>!inListOnly(x) && placeOf(x).area?.id===a.id), {where:true}));
   view.replaceChildren(back, head, form, listEl);
 }
 
@@ -2863,6 +2870,7 @@ function renderNext(view, areas, rows){
     }
     frag.append(g);
   }
+  if (!rvOn) frag.append(...doneSection("next", recentDone(a=>!isInbox(a) && !inListOnly(a)), {where:true}));
   view.replaceChildren(frag);
 }
 
@@ -3675,6 +3683,7 @@ function renderNow(view, areas, rows){
   });
   { const ad=document.createElement("button"); ad.type="button"; ad.className="later-add"; ad.textContent="+ להוסיף"; ad.addEventListener("click", ()=>openPick("later")); later.append(ad); }
   if (nowLaterOpen) scroll.append(later);
+  if (nowLaterOpen && !rvOn){ const dn=doneSection("now", recentDone(a=>!inListOnly(a), 1), {where:true}); if (dn.length){ const w=document.createElement("div"); w.className="now-done"; w.append(...dn); scroll.append(w); } }
   { const am=amPending(); if (am) scroll.append(amButton(am)); }
   // Friday until Shabbat comes in, Saturday until it goes out: the time, quietly (11 Dec 2026)
   { const sh=shabbatOf(new Date()), t=sh && (sh.in||sh.out); if (t && t>new Date()){ const sb=document.createElement("div"); sb.className="now-cal now-shab"; sb.append(shabEl(sh)); scroll.append(sb); } }
@@ -4132,7 +4141,7 @@ async function deleteProjectUndoable(pid, msg){
 /* ---------- Project window: title, one-sentence outcome, rest left empty for now ---------- */
 const dlg = $("#dlg");
 function openProject(id){ if (desk2() && projects.has(id)){ for (const d of [actDlg, triageDlg, pickDlg]) if (d.open) d.close(); dkGo("p:"+id); return; }   // the new shell: the project's page
-  openId=id; laterOpen=false; doneOpen=false; renderDialog(true); showDlg(dlg); autosizeDlg(); requestAnimationFrame(autosizeDlg); }
+  openId=id; laterOpen=false; renderDialog(true); showDlg(dlg); autosizeDlg(); requestAnimationFrame(autosizeDlg); }
 function closeDialog(){ openId=null; if (dlg.open) dlg.close(); }
 dlg.addEventListener("close", ()=>{ openId=null; });
 backdropClose(dlg, closeDialog);
@@ -4222,6 +4231,68 @@ function foldBtn(text, open, onClick){
   const b=document.createElement("button"); b.type="button"; b.className="later-toggle"; b.setAttribute("aria-expanded", String(!!open));
   const tx=document.createElement("span"); tx.textContent=text; b.append(svgIcon("chev"), tx); b.addEventListener("click", onClick); return b;
 }
+/* "בוצעו" everywhere (11 Dec 2026, Matityahu: "תן אפשרות להציג פריטים שהושלמו בכל חלקי האפליקציה"): a fold at the bottom of
+   each screen, open or shut as last left on that screen (localStorage gtd-done-open: "k" open, "-k" shut). ✓ on a row = back to not done.
+   Outside a project or a list: what was done in the last DONE_DAYS days (at most 40) */
+const DONE_DAYS=14;
+let doneOpenSet=new Set(); try{ const j=JSON.parse(localStorage.getItem("gtd-done-open")||"null"); if (Array.isArray(j)) doneOpenSet=new Set(j); }catch(e){}
+const doneOpenAt = (k, def) => doneOpenSet.has(k) ? true : doneOpenSet.has("-"+k) ? false : !!def;
+function doneToggle(k, def){ const v=!doneOpenAt(k, def); doneOpenSet.delete(k); doneOpenSet.delete("-"+k); doneOpenSet.add(v ? k : "-"+k); try{ localStorage.setItem("gtd-done-open", JSON.stringify([...doneOpenSet].slice(-300))); }catch(e){} }
+const inListOnly = a => { const c=actionProjects(a); return c.length>0 && c.every(isListId); };
+function recentDone(pred, days=DONE_DAYS){ const from=days===1 ? new Date(todayStr()+"T00:00:00").getTime() : Date.now()-days*864e5;
+  return allActions().filter(a=>a.done && !a.idea && !a.ref && !a.milestone && (a.doneAt||0)>=from && pred(a)).sort((x,y)=>(y.doneAt||0)-(x.doneAt||0)).slice(0,40); }
+/* back to not done; an item of a list synced with Todoist goes there again as a new task (the one there was closed) */
+const REOPEN={done:false, doneAt:null, tsWas:null, tdWas:null};
+function reopenOne(id){ const a=actions.get(id); if (!a) return Promise.resolve();
+  setUndo({kind:"fields", id, data:{done:true, doneAt:a.doneAt??null, tsWas:a.tsWas??null, tdWas:a.tdWas??null}}); return store.updateAction(id, REOPEN); }
+function doneRow(a, o={}){
+  const row=document.createElement("div"); row.className="step done dn-row"; row.dataset.id=a.id;
+  if (o.hue) row.style.setProperty("--c", `var(--${o.hue})`);
+  const chk=document.createElement("button"); chk.type="button"; chk.className="chk on"; chk.title="להחזיר – לא בוצע"; chk.setAttribute("aria-label","להחזיר – לא בוצע: "+a.text); chk.append(checkIcon());
+  chk.addEventListener("click", e=>{ e.stopPropagation(); reopenOne(a.id).catch(report); });
+  const t=document.createElement("span"); t.className="done-text"; t.textContent=a.text;
+  row.append(chk, t);
+  const bits=[o.where, o.when===false || !a.doneAt ? "" : fmtDue(isoDay(new Date(a.doneAt)), null)].filter(Boolean);
+  if (bits.length){ const m=document.createElement("span"); m.className="dn-m"; m.textContent=bits.join(" · "); row.append(m); }
+  if (o.rm){ const rm=document.createElement("button"); rm.type="button"; rm.className="rm-s"; rm.setAttribute("aria-label","למחוק"); rm.textContent="×"; rm.addEventListener("click", o.rm); row.append(rm); }
+  return row;
+}
+/* key: the screen; items: done actions; o: {def (open at first), rerender, where (true: the project or area of each), tail, rowOpts, desk} */
+function doneSection(key, items, o={}){
+  if (!items.length) return [];
+  const open=doneOpenAt(key, o.def);
+  const b=foldBtn("בוצעו · "+items.length, open, ()=>{ doneToggle(key, o.def); (o.rerender||render)(); }); b.classList.add("done-fold"); if (o.desk) b.classList.add("dk-fold");
+  if (!open) return [b];
+  const l=document.createElement("div"); l.className="later-list done-list";
+  for (const a of items){ const pl=o.where ? placeOf(a) : null; l.append(doneRow(a, {...(pl ? {where:pl.name||pl.area?.name, hue:pl.area?.hue} : {}), ...(o.rowOpts ? o.rowOpts(a) : {})})); }
+  if (o.tail && o.tail.length){ const w=document.createElement("div"); w.className="dn-tail"; w.append(...o.tail); l.append(w); }
+  return [b, l];
+}
+/* a list (Google Keep, 11 Dec 2026 – "ברשימת אריזה, אני צריך שמה שאני מסמן עליו וי יישאר ברשימה, לפעם הבאה"): what was checked
+   stays, crossed out under the rest, in the list's own order; "↺ לבטל את כל הסימונים" brings it all back. A reused list
+   (project.reuse; packing, checklists) never offers "לנקות", and has the ↺ at the top */
+const REUSE_RE=/אריז|ציוד|צ'?קליסט|checklist|לפני יציאה|לטיסה/i;
+const listReuse = p => !!p && (p.reuse ?? REUSE_RE.test(p.name||""));
+const projDoneOf = id => actionsOf(id).filter(a=>a.done && !a.milestone).sort((x,y)=>(y.doneAt||0)-(x.doneAt||0)).slice(0,40);
+const listDoneOf = id => actionsOf(id).filter(a=>a.done && !a.milestone).sort((x,y)=>ordKey(x,id)-ordKey(y,id));
+function uncheckAll(id){
+  const done=listDoneOf(id); if (!done.length) return;
+  setUndo({kind:"many", list:done.map(a=>({id:a.id, data:{...actions.get(a.id)}}))});
+  Promise.all(done.map(a=>store.updateAction(a.id, REOPEN))).then(()=>toast(done.length===1 ? "הסימון בוטל" : done.length+" סימונים בוטלו")).catch(report);
+}
+function uncheckAllBtn(id, top){ const b=document.createElement("button"); b.type="button"; b.className="import-btn dn-reset"+(top?" top":""); b.textContent="↺ לבטל את כל הסימונים"; b.title="כל הפריטים חוזרים ללא בוצעו"; b.addEventListener("click", ()=>uncheckAll(id)); return b; }
+function listDoneParts(id, rerender, desk){
+  const p=projects.get(id), done=listDoneOf(id); if (!done.length) return [];
+  const reuse=listReuse(p), tail=[];
+  if (!reuse) tail.push(uncheckAllBtn(id));
+  if (!reuse){ const clr=document.createElement("button"); clr.type="button"; clr.className="import-btn"; clr.textContent="לנקות את הרשימה"; clr.title="למחוק את מה שסומן";
+    clr.addEventListener("click", ()=>{ Promise.all(done.map(a=>Actions.removeFrom(a.id, id))).catch(report); }); tail.push(clr); }   // an item in several lists stays in the others
+  return doneSection("p:"+id, done, {def:true, rerender, desk, tail, rowOpts:a=>({when:false, rm:()=>Actions.removeFrom(a.id,id).catch(report)})});
+}
+function reuseToggle(id){ const p=projects.get(id), on=listReuse(p);
+  const b=document.createElement("button"); b.type="button"; b.className="qs-chip reuse-tg"; b.setAttribute("aria-pressed", String(on)); b.textContent="↺ רשימה חוזרת";
+  b.title="רשימה לשימוש חוזר (אריזה, צ'קליסט): מה שמסומן נשאר, ו\"לבטל את כל הסימונים\" למעלה";
+  b.addEventListener("click", ()=>store.updateProject(id, {reuse:!on}).catch(report)); return b; }
 /* reference material ("חומר עזר"): kept with a project or an area, never worked on; folded away behind a paperclip */
 const refShown=new Set();   // containers whose reference section is open
 function refRow(it){
@@ -5764,10 +5835,10 @@ function hiddenSection(id, rerender){
 }
 const hideBackLabel = a => { const u=hideUntil(a); return u ? "מופיע מ־"+(u===dayPlus(1)?"מחר":new Date(u+"T12:00:00").toLocaleDateString("he-IL",{weekday:"short", day:"numeric", month:"short"})) : ""; };
 
-let doneOpen=false;
 function listSection(id){
   const sec=document.createElement("div"); sec.className="steps-sec";
-  const open=shownActions(id), done=actionsOf(id).filter(a=>a.done);
+  const open=shownActions(id);
+  if (listReuse(projects.get(id)) && listDoneOf(id).length) sec.append(uncheckAllBtn(id, true));
   if (open.length){ const list=document.createElement("div"); list.className="later-list"; for(const a of open) list.append(stepRow(id,a,"later")); sec.append(list); }
   const form=document.createElement("form"); form.className="step-add"; form.autocomplete="off";
   const ni=document.createElement("input"); ni.id="stepNew"; ni.maxLength=140; ni.placeholder="להוסיף פריט…"; ni.dataset.mem="1"; ni.setAttribute("aria-label","פריט חדש");
@@ -5775,22 +5846,7 @@ function listSection(id){
   form.append(ni);
   form.addEventListener("submit", e=>{ e.preventDefault(); const t=ni.value.trim().replace(/\s+/g," "); if(!t){ ni.focus(); return; } ni.value=""; Actions.add(id,t).catch(report); });
   sec.append(form, attachDup(ni, ()=>id));
-  if (done.length){
-    const tg=foldBtn("בוצעו · "+done.length, doneOpen, ()=>{ doneOpen=!doneOpen; renderDialog(); });
-    sec.append(tg);
-    if (doneOpen){
-      const list=document.createElement("div"); list.className="later-list done-list";
-      for (const a of done){
-        const row=document.createElement("div"); row.className="step done";
-        const chk=document.createElement("button"); chk.type="button"; chk.className="chk on"; chk.setAttribute("aria-label","החזרה לרשימה"); chk.append(checkIcon()); chk.addEventListener("click", ()=>store.updateAction(a.id,{done:false}).catch(report));
-        const t=document.createElement("span"); t.className="done-text"; t.textContent=a.text;
-        const rm=document.createElement("button"); rm.type="button"; rm.className="rm-s"; rm.setAttribute("aria-label","למחוק"); rm.textContent="×"; rm.addEventListener("click", ()=>Actions.removeFrom(a.id,id).catch(report));
-        row.append(chk,t,rm); list.append(row);
-      }
-      const clr=document.createElement("button"); clr.type="button"; clr.className="import-btn"; clr.textContent="לנקות את הרשימה"; clr.addEventListener("click", ()=>{ Promise.all(done.map(a=>Actions.removeFrom(a.id, id))).catch(report); });   // an item in several lists stays in the others
-      list.append(clr); sec.append(list);
-    }
-  }
+  sec.append(...listDoneParts(id, ()=>renderDialog()));
   return sec;
 }
 function autosize(el){ el.style.height="auto"; el.style.height=(el.scrollHeight+el.offsetHeight-el.clientHeight)+"px"; }
@@ -5923,12 +5979,13 @@ function renderDialog(fresh){
   if (dlgCfg.open){ const c=document.createElement("div"); c.className="proj-cfg"; c.append(ks);
     const ln=document.createElement("div"); ln.className="cfg-links";
     if (!folderOf(p)) ln.append(folderRow(id));
+    if (KINDS[kindOf(p)].asList) ln.append(reuseToggle(id));
     if (isP && !(p.list && isListId(p.list))) ln.append(listLinkRow(id, true));
     if (syncUnset) ln.append(...syncRows);
     if (ln.childElementCount) c.append(ln);
     cfg.push(c); }
   const syncShow = syncUnset ? [] : syncRows;
-  box.append(...(KINDS[kindOf(p)].asList ? [title, top, ...cfg, ...listLinksLine(id), ...syncShow, listSection(id)] : [title, top, ...cfg, orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), ...syncShow, sec]), ...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id));
+  box.append(...(KINDS[kindOf(p)].asList ? [title, top, ...cfg, ...listLinksLine(id), ...syncShow, listSection(id)] : [title, top, ...cfg, orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), ...syncShow, sec, ...doneSection("p:"+id, projDoneOf(id), {rerender:()=>renderDialog()})]), ...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id));
   swapKeepingScroll(dlg, ".proj-dlg", clip ? [box, x, clip] : [box, x], !!fresh);
   autosizeDlg();
   if (keep){ const el=document.getElementById(keep.id); if(el){ if(keep.id.startsWith("step-")) el.readOnly=false; el.focus(); try{ el.setSelectionRange(keep.s,keep.e);}catch(_){} } }
@@ -6926,6 +6983,7 @@ function renderInbox(force){
     parts.push(bar);
   }
   if (isDesk()) parts.unshift(form, inboxDup); else parts.push(form, inboxDup);   // the computer: the line at the top
+  if (!bkSel) parts.push(...doneSection("inbox", recentDone(isInbox), {rerender:()=>renderInbox(), desk:desk2()}));
   box.append(...parts);
   const keepPop = pop && host.contains(pop.el) ? [pop.scrim, pop.el] : [];
   swapKeepingScroll(host, ".inbox-box", [box,...keepPop], false);
@@ -11364,6 +11422,7 @@ function renderDeskNext(view, areas, rows){
     const by=new Map(); for (const r of mine){ const k=r.proj ? r.proj.id : "area"; if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
     for (const [k,list] of by) group(k==="area" ? area.name+" · כללי" : list[0].proj.name, area.hue, list, false);
   }
+  if (!rvOn) frag.append(...doneSection("next", recentDone(a=>!isInbox(a) && !inListOnly(a)), {where:true, desk:true}));
   view.replaceChildren(frag);
 }
 
@@ -11400,7 +11459,9 @@ function renderDeskProject(view, pid){
   if (!KINDS[k].asList) meta.append(listLinkRow(pid, true));
   if (!KINDS[k].asList){ const mv=dkEl("button","quiet-link","להעביר לתחום…"); mv.addEventListener("click", e=>openMenu(pid, e.clientX, mv.getBoundingClientRect(), "move")); meta.append(mv); }   // Yoav, 7 Dec 2026
   frag.append(meta, ...(KINDS[k].asList ? [...listLinksLine(pid), ...listSyncRow(pid)] : listSyncRow(pid)));
+  if (KINDS[k].asList) meta.append(reuseToggle(pid));
   frag.append(dkAddLine("dkpAdd", KINDS[k].asList ? "+ פריט חדש" : "+ פעולה חדשה", t=>addStep(pid,t)));
+  if (KINDS[k].asList && listReuse(p) && listDoneOf(pid).length) frag.append(uncheckAllBtn(pid, true));
   const nx=new Set(KINDS[k].byDay || KINDS[k].asList ? [] : nextActions(pid).map(a=>a.id));
   const all=[...shownActions(pid), ...(k==="project" ? msAllOf(pid) : [])].sort((x,y)=>{ const nxx=nx.has(x.id), nxy=nx.has(y.id); if (nxx!==nxy) return nxx ? -1 : 1; return ordKey(x,pid)-ordKey(y,pid); });
   const list=dkEl("div","dk-list");
@@ -11412,6 +11473,7 @@ function renderDeskProject(view, pid){
   }
   if (!all.length) list.append(dkEl("p","dk-empty", k==="project" ? "עוד אין פעולות. מה הפעולה הבאה?" : "עוד אין כאן כלום"));
   frag.append(list);
+  if (KINDS[k].asList) frag.append(...listDoneParts(pid, render, true));
   // folded at the bottom: hidden for now, ideas, reference material, what was done
   const fold=(key, label, n, build, always)=>{ if (!n && !always) return; const open=dkFoldOpen.has(pid+key) || (key===":i" && rvIdeasNow());
     const b=foldBtn(n ? label+" · "+n : label, open, ()=>{ if (open) dkFoldOpen.delete(pid+key); else dkFoldOpen.add(pid+key); render(); }); b.classList.add("dk-fold"); frag.append(b);
@@ -11419,8 +11481,7 @@ function renderDeskProject(view, pid){
   const hid=hiddenActions(pid); fold(":h","מוסתרות לבינתיים", hid.length, ()=>hid.map(a=>dkRow(a,{pid, cls:"hid"})));
   const ids=ideasIn(pid); fold(":i","רעיונות", ids.length, ()=>[...ids.map(it=>ideaRow(it, pid)), ideaForm(pid, "dkpIdea")], true);
   const refs=refsIn(pid); fold(":r","חומר עזר", refs.length, ()=>refs.map(refRow));
-  const done=actionsOf(pid).filter(a=>a.done && !a.milestone).sort((x,y)=>(y.doneAt||0)-(x.doneAt||0)).slice(0,30);
-  fold(":d","בוצעו", done.length, ()=>done.map(a=>{ const r=dkEl("div","dk-done"); r.append(dkEl("span","dk-dt",a.text)); if (a.doneAt) r.append(dkEl("span","dr-m",fmtDue(isoDay(new Date(a.doneAt)),null))); return r; }));
+  if (!KINDS[k].asList) frag.append(...doneSection("p:"+pid, projDoneOf(pid), {desk:true}));
   { const w=dkEl("div","dk-pfoot"); w.append(projFoot(pid)); frag.append(w); }
   view.replaceChildren(frag);
 }
@@ -11664,6 +11725,7 @@ function renderDeskToday(view){
   }
   { const ad=dkEl("button","dk-addl","+ להוסיף"); ad.addEventListener("click", ()=>openPick("later")); later.append(ad); }
   main.append(later);
+  if (!rvOn) main.append(...doneSection("now", recentDone(a=>!inListOnly(a), 1), {where:true, desk:true}));
   { const am=amPending(); if (am) main.append(amButton(am)); }
   if (rvDesk() && rvNoteOn()){ const b=dkEl("button","dk-rvdue"); const ic=dkEl("span","nr-bird"); ic.append(birdSvg()); b.append(ic, dkEl("span","","הגיע זמן לסקירה השבועית")); b.addEventListener("click", ()=>openReview()); const rw=dkEl("div","dk-rvw"); rw.append(b, rvNoteXBtn("rv-note-x-s")); main.append(rw); }
   if (placesOn()){ const ps=placeStatus(); if (ps.line){ const pb=dkEl("button","quiet-link dk-place",ps.line); pb.addEventListener("click", ()=>{ if (ps.ask) detectPlace(true).then(()=>{ if (!placeAsk) openPlace(); }); else openPlace(); }); main.append(pb); } }
@@ -11732,6 +11794,7 @@ function renderDeskArea(view, ar, list){
   { const ak=areaKey(ar.id), ids=ideasOf(ar.id), open=dkFoldOpen.has(ak+":i") || rvIdeasNow();   // the area's own ideas (layer 3)
     const b=foldBtn(ids.length ? "רעיונות · "+ids.length : "רעיונות", open, ()=>{ if (open) dkFoldOpen.delete(ak+":i"); else dkFoldOpen.add(ak+":i"); render(); }); b.classList.add("dk-fold"); frag.append(b);
     if (open){ const w=dkEl("div","dk-foldbody"); w.append(...ids.map(it=>ideaRow(it, ak)), ideaForm(ak, "dkaIdea")); frag.append(w); } }
+  frag.append(...doneSection("area:"+ar.id, recentDone(a=>!inListOnly(a) && placeOf(a).area?.id===ar.id), {where:true, desk:true}));
   frag.append(dkAddLine("dkaAdd","+ פרויקט חדש", t=>addProject(t, ar.id).then(()=>toast("נוסף פרויקט: "+t))));
   view.replaceChildren(frag);
 }
@@ -11755,6 +11818,7 @@ function renderDeskWaiting(view){
     frag.append(s);
   }
   if (!its.length) frag.append(emptyState("eye", "אין כרגע דברים שממתינים למישהו", "פריט שמסמנים \"ממתין\" מופיע כאן עד יום הבדיקה."));
+  frag.append(...doneSection("waiting", recentDone(a=>!!a.waiting || !!a.follow), {where:true, desk:true}));
   view.replaceChildren(frag);
 }
 
@@ -11774,6 +11838,7 @@ function renderDeskPerson(view, id){
   const mp=mentionedProjects(p); if (mp.length) sec("פרויקטים", mp, q=>{ const b=dkEl("button","dk-plink",q.name); b.addEventListener("click", ()=>dkGo("p:"+q.id)); return b; });
   const al=dkEl("input","dk-al"); al.id="dkuAl"; al.placeholder="כינויים, מייל (מופרדים בפסיק)"; al.value=(p.aliases||[]).join(", "); al.setAttribute("aria-label","כינויים");
   al.addEventListener("change", ()=>{ const list=al.value.split(",").map(personName).filter(Boolean).slice(0,8); people=people.map(q=>q.id===id?{...q, aliases:list}:q); saveSetting("people",{list:people}); render(); });
+  frag.append(...doneSection("u:"+id, recentDone(a=>a.agenda===id || (!!a.waiting && personByName(a.waiting)?.id===id)), {where:true, desk:true}));
   frag.append(al);
   view.replaceChildren(frag);
 }
