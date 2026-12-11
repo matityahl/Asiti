@@ -8272,7 +8272,6 @@ function renderSortItem(box, a){
     // three quick ones, always there
     quick.replaceChildren();
     const q=(label, fn, cls)=>{ const b=document.createElement("button"); b.type="button"; b.className="sg-q"+(cls?" "+cls:""); b.textContent=label; b.addEventListener("click", fn); quick.append(b); return b; };
-    q("✓ עשיתי", e=>save({...S, kind:"done"}, e.currentTarget));
     const l=sortLast(); if (l){ const b=q("כמו הקודם · "+sortLastLabel(l), e=>save(sortFromLast(l, S.dr), e.currentTarget), "sg-last"); b.title="אותו מקום כמו הפריט הקודם"; }
     q("למחוק", del, "sg-del");
     more.replaceChildren();
@@ -11487,7 +11486,6 @@ function dkBucketCard(a){
     const qi=card.querySelector(".sg-q-in"); if (qi){ qi.id="drQ-"+id; if (c.isConnected) qi.focus(); }
     quick.replaceChildren();
     const q=(l, fn, cls)=>{ const b=dkEl("button","quiet-link"+(cls?" "+cls:""), l); b.addEventListener("click", fn); quick.append(b); return b; };
-    q("✓ עשיתי", ()=>dkSaveSort(id, {...S, kind:"done"}, ti.value));
     const l=sortLast(); if (l) q("כמו הקודם · "+sortLastLabel(l), ()=>dkSaveSort(id, sortFromLast(l, S.dr), ti.value)).title="אותו מקום כמו הפריט הקודם";
     q("לא בטוח?", ()=>{ S.q="q1"; S.edit=null; repaint(); });
     q("למחוק", del, "dr-del");
@@ -11540,7 +11538,7 @@ function dkKey(e){
     else dkToggle(id);
     return true; }
   if (c==="Tab" && bucket && !e.shiftKey){ e.preventDefault(); dkBucketOpen(id, "dest"); return true; }
-  if (c==="Space"){ const chk=cur.querySelector(".dr-chk"); if (chk){ e.preventDefault(); chk.click(); return true; } if (bucket){ e.preventDefault(); dkSaveSort(id, {...(dkS.get(id)||sgFor(actions.get(id))), kind:"done"}); return true; } return false; }
+  if (c==="Space"){ const chk=cur.querySelector(".dr-chk"); if (chk){ e.preventDefault(); chk.click(); return true; } return false; }
   if (c==="KeyD" && bucket){ e.preventDefault(); if (dkOpen!==id) dkBucketOpen(id); const S=dkS.get(id); if (S && S.edit){ S.edit=null; render(); } setTimeout(()=>document.querySelector(".dr.bk.open .sg-card .qa-date")?.click(), 0); return true; }   // the sort card's "תזמון" (6 Dec 2026)
   if (c==="KeyD" && !bucket){ e.preventDefault(); const r=cur.getBoundingClientRect(); openDatePicker(id, r, r.left+r.width/2); return true; }
   if (c==="KeyM"){ e.preventDefault(); if (bucket) dkBucketOpen(id, "dest"); else { dkOpen=id; dkPick=id; render(); } return true; }
