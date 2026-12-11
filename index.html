@@ -9554,7 +9554,7 @@ const rvNoteOn = () => reviewDue() && !rvNoteOff();
 function rvSaveW(patch){ reviewW={...reviewW, ...patch}; if (rvMode==="weekly") review=reviewW; const was=rvMode; rvUse("weekly"); saveReview(); rvUse(was); }
 async function rvToQueue(){
   let id=rvAct();
-  if (!id){ const ar=areasList()[0]; id=await Actions.add(ar ? "area:"+ar.id : null, "סקירה שבועית"); }   // [הצעה] no such action yet: one in the first area
+  if (!id){ const ar=areasList()[0]; id=await Actions.add(ar ? "area:"+ar.id : null, "סקירה שבועית"); }   // no such action yet: one in the first area (approved, 11 Dec 2026)
   if (!focusOk(id)){ const a=actions.get(id), d=a && dueOf(a)?.d; rvSaveW({nudgeOff:d && d>todayStr() ? d : dayPlus(1)}); render(); toast("\""+(a?.text||"סקירה שבועית")+"\" מתוזמנת"+(d ? " ל־"+fmtDue(d,null) : "")+" – תגיע לעכשיו בזמנה"); return; }
   const f=focusNow(); await saveFocus(f.main ? {main:f.main, later:[...f.later.filter(x=>x!==id), id]} : {main:id, later:f.later.filter(x=>x!==id)});
   toast("הסקירה השבועית נוספה לתור");
