@@ -546,6 +546,14 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .nr-tw{display:flex;flex-direction:column}
 .nr-t{font-weight:700}
 .nr-s{font-size:13px;color:var(--muted)}
+.now-review-w{position:relative;flex:none}
+.now-review-w .now-review{padding-inline-end:44px}
+.rv-note-x{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;border-radius:50%;background:none;color:var(--muted);font-size:20px;line-height:1;cursor:pointer}
+.rv-note-x:hover{background:var(--line);color:var(--ink)}
+.rv-note-x-s{position:static;transform:none;width:28px;height:28px;font-size:18px;vertical-align:middle;margin-inline-start:4px}
+.dk-rvw{display:flex;align-items:center;gap:4px;margin-top:16px}
+.dk-rvw .dk-rvdue{margin:0}
+.rv-note-q{align-self:flex-start;margin-top:4px}
 .now-review-link{align-self:center;background:none;border:0;color:var(--muted);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;padding:6px;flex:none}
 #birdDlg{width:min(720px,calc(100vw - 16px));max-height:calc(100dvh - 24px - var(--kb,0px))}
 #birdDlg[open]{display:flex;flex-direction:column}
@@ -3657,14 +3665,14 @@ function renderNow(view, areas, rows){
         pb.addEventListener("click", e=>openPerson(pm.id, pb.getBoundingClientRect(), e.clientX)); scroll.append(pb); } } }
 
   { const going=review.step!==null && review.step!==undefined;   // weekly review (computer only): a card when it is due (or half done), otherwise a quiet link
-    if (rvOn){ /* the tour is running */ } else if (!rvDesk()){ if (reviewDue()){ const ph=document.createElement("p"); ph.className="now-review-link nr-desk"; ph.textContent="הסקירה השבועית מחכה במחשב · "; const tr=document.createElement("button"); tr.type="button"; tr.className="quiet-link"; tr.textContent="לנסות בטלפון"; tr.addEventListener("click", ()=>{ try{ localStorage.setItem("rv-phone","1"); }catch(e){} render(); }); ph.append(tr); scroll.append(ph); } }
-    else if (reviewDue()){   // no "להמשיך את הסקירה השבועית" card for a half-done review (Matityahu, 6 Dec): it resumes from the bird's menu
+    if (rvOn){ /* the tour is running */ } else if (!rvDesk()){ if (rvNoteOn()){ const ph=document.createElement("p"); ph.className="now-review-link nr-desk"; ph.textContent="הסקירה השבועית מחכה במחשב · "; const tr=document.createElement("button"); tr.type="button"; tr.className="quiet-link"; tr.textContent="לנסות בטלפון"; tr.addEventListener("click", ()=>{ try{ localStorage.setItem("rv-phone","1"); }catch(e){} render(); }); ph.append(tr, rvNoteXBtn("rv-note-x-s")); scroll.append(ph); } }
+    else if (rvNoteOn()){   // no "להמשיך את הסקירה השבועית" card for a half-done review (Matityahu, 6 Dec): it resumes from the bird's menu
       const rc=document.createElement("button"); rc.type="button"; rc.className="now-review";
       const ic=document.createElement("span"); ic.className="nr-bird"; ic.append(birdSvg());
       const tx=document.createElement("span"); tx.className="nr-t"; tx.textContent = "הגיע זמן לסקירה השבועית";
       const sb=document.createElement("span"); sb.className="nr-s"; sb.textContent = (review.lastAt ? "הסקירה האחרונה הייתה לפני "+Math.floor((Date.now()-review.lastAt)/86400000)+" ימים" : "לנקות, לעדכן ולחשוב קדימה");
       const tw=document.createElement("span"); tw.className="nr-tw"; tw.append(tx,sb); rc.append(ic,tw); rc.addEventListener("click", openReview);
-      scroll.prepend(rc);
+      const rw=document.createElement("div"); rw.className="now-review-w"; rw.append(rc, rvNoteXBtn()); scroll.prepend(rw);
     }
   }
   // where you are (from הלוכד) orders the suggestions: a quiet line at the bottom, tap to change
@@ -9536,6 +9544,36 @@ let rvQGate=false;   // the quick review opens with its opening text; the bucket
 // never done: only once the app has been in use a week (Yoav, 7 Dec 2026) – counted from the first thing written in it
 const firstUse = () => { let m=Infinity; for (const a of allActions()) if (a.createdAt && a.createdAt<m) m=a.createdAt; return m; };
 const reviewDue = () => reviewW.lastAt ? Date.now()-reviewW.lastAt >= 7*86400000 : Date.now()-firstUse() >= 7*86400000;
+/* the "הגיע זמן לסקירה השבועית" notice (11 Dec 2026, Matityahu): × – when to show it again, or "להוסיף לתור";
+   hidden by itself while the review's own action ("סקירה שבועית") is in "עכשיו" or in the queue, and until a booked time (planAt) */
+const RV_ACT=/סקירה\s+(שבועית|מלאה)/;
+const rvAct = () => { for (const [k,a] of actions.entries()) if (a && !a.done && !a.inbox && !a.idea && !a.ref && RV_ACT.test(a.text||"")) return k; return null; };
+function rvActQueued(){ const id=rvAct(); if (!id) return false; const f=focusNow(); return f.main===id || f.later.includes(id); }
+const rvNoteOff = () => (reviewW.nudgeOff && reviewW.nudgeOff>todayStr()) || (reviewW.planAt && reviewW.planAt>Date.now()) || rvActQueued();
+const rvNoteOn = () => reviewDue() && !rvNoteOff();
+function rvSaveW(patch){ reviewW={...reviewW, ...patch}; if (rvMode==="weekly") review=reviewW; const was=rvMode; rvUse("weekly"); saveReview(); rvUse(was); }
+async function rvToQueue(){
+  let id=rvAct();
+  if (!id){ const ar=areasList()[0]; id=await Actions.add(ar ? "area:"+ar.id : null, "סקירה שבועית"); }   // [הצעה] no such action yet: one in the first area
+  if (!focusOk(id)){ const a=actions.get(id), d=a && dueOf(a)?.d; rvSaveW({nudgeOff:d && d>todayStr() ? d : dayPlus(1)}); render(); toast("\""+(a?.text||"סקירה שבועית")+"\" מתוזמנת"+(d ? " ל־"+fmtDue(d,null) : "")+" – תגיע לעכשיו בזמנה"); return; }
+  const f=focusNow(); await saveFocus(f.main ? {main:f.main, later:[...f.later.filter(x=>x!==id), id]} : {main:id, later:f.later.filter(x=>x!==id)});
+  toast("הסקירה השבועית נוספה לתור");
+}
+/* × on the notice: a day to show it again (מחר · בעוד 3 ימים · בשבוע הבא · תאריך…), or into the queue */
+function rvNoteX(btn){
+  const r=btn.getBoundingClientRect(), el=openPop("pop", r.left+r.width/2, r), box=document.createElement("div"); box.className="pop-confirm st-box";
+  const h=document.createElement("p"); h.className="pop-h"; h.textContent="מתי להזכיר שוב?";
+  const w=document.createElement("div"); w.className="st-chips";
+  const hide=d=>{ closeMenu(); rvSaveW({nudgeOff:d}); render(); toast("אזכיר שוב ב־"+fmtDue(d,null)); };
+  for (const [l,n] of [["מחר",1],["בעוד 3 ימים",3],["בשבוע הבא",7]]){ const c=document.createElement("button"); c.type="button"; c.className="dt-chip"; c.textContent=l; c.addEventListener("click", ()=>hide(dayPlus(n))); w.append(c); }
+  { const c=document.createElement("button"); c.type="button"; c.className="dt-chip"; c.textContent="תאריך…";
+    c.addEventListener("click", ()=>{ const di=document.createElement("input"); di.type="date"; di.min=dayPlus(1); di.className="dt-ghost"; di.addEventListener("change", ()=>{ if (di.value) hide(di.value); }); c.after(di);
+      try{ if (di.showPicker){ di.showPicker(); return; } }catch(e){} di.className=""; }); w.append(c); }
+  const q=document.createElement("button"); q.type="button"; q.className="ghost rv-note-q"; q.textContent="להוסיף לתור";
+  q.addEventListener("click", ()=>{ closeMenu(); rvToQueue().catch(report); });
+  box.append(h, w, q); el.append(box); placeMenu();
+}
+const rvNoteXBtn = cls => { const x=document.createElement("button"); x.type="button"; x.className="rv-note-x"+(cls?" "+cls:""); x.textContent="×"; x.setAttribute("aria-label","להסתיר את ההודעה"); x.addEventListener("click", e=>{ e.stopPropagation(); rvNoteX(x); }); return x; };
 // the full weekly review is for the computer: a fine pointer and a wide screen
 // the weekly review is for the computer; on the phone it can be tried (the phone version is still being checked)
 const rvPhoneTry = () => { try{ return localStorage.getItem("rv-phone")==="1"; }catch(e){ return false; } };
@@ -9675,7 +9713,7 @@ function openBirdPick(anchor){
   const nudgeOff=reviewW.nudgeOff && reviewW.nudgeOff>todayStr();
   const fullGo=()=>{ closeMenu(); const keep=reviewW; if (keep.planAt){ reviewW={...keep}; delete reviewW.planAt; if (review===keep) review=reviewW; } openReview("weekly", b.getBoundingClientRect()); };
   const saveW=patch=>{ reviewW={...reviewW, ...patch}; if (rvMode==="weekly") review=reviewW; const was=rvMode; rvUse("weekly"); saveReview(); rvUse(was); };
-  if (!going && reviewDue() && !nudgeOff && (!plan || plan<=now)){
+  if (!going && reviewDue() && !nudgeOff && (!plan || plan<=now) && !rvActQueued()){
     const n=document.createElement("div"); n.className="bird-nudge";
     const x=document.createElement("button"); x.type="button"; x.className="bn-x"; x.textContent="×"; x.setAttribute("aria-label","להסתיר עד מחר");
     x.addEventListener("click", ()=>{ saveW({nudgeOff:dayPlus(1)}); openBirdPick(); });
@@ -11487,7 +11525,7 @@ function renderDeskToday(view){
   { const ad=dkEl("button","dk-addl","+ להוסיף"); ad.addEventListener("click", ()=>openPick("later")); later.append(ad); }
   main.append(later);
   { const am=amPending(); if (am) main.append(amButton(am)); }
-  if (rvDesk() && reviewDue()){ const b=dkEl("button","dk-rvdue"); const ic=dkEl("span","nr-bird"); ic.append(birdSvg()); b.append(ic, dkEl("span","","הגיע זמן לסקירה השבועית")); b.addEventListener("click", ()=>openReview()); main.append(b); }
+  if (rvDesk() && rvNoteOn()){ const b=dkEl("button","dk-rvdue"); const ic=dkEl("span","nr-bird"); ic.append(birdSvg()); b.append(ic, dkEl("span","","הגיע זמן לסקירה השבועית")); b.addEventListener("click", ()=>openReview()); const rw=dkEl("div","dk-rvw"); rw.append(b, rvNoteXBtn("rv-note-x-s")); main.append(rw); }
   if (placesOn()){ const ps=placeStatus(); if (ps.line){ const pb=dkEl("button","quiet-link dk-place",ps.line); pb.addEventListener("click", ()=>{ if (ps.ask) detectPlace(true).then(()=>{ if (!placeAsk) openPlace(); }); else openPlace(); }); main.append(pb); } }
   view.replaceChildren(main);
   if (mcpNs) view.append(dkCalStrip());
