@@ -718,7 +718,7 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .bird-pick button{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:9px 12px;font:inherit;font-size:15px;cursor:pointer;text-align:start}
 .bird-pick button:hover{border-color:var(--accent)}
 .bird-ask p{margin:2px 4px 12px}
-.rv-wopen{margin-top:12px}.rv-wopen .rv-note{margin:0 0 6px}.rv-wopen .rv-in{flex:1 1 100%}.rv-quiet{margin-top:8px}
+.rvb.kbon .rvb-foot{display:none}.rv-wopen{margin-top:12px}.rv-wopen .rv-note{margin:0 0 6px}.rv-wopen .rv-in{flex:1 1 100%}.rv-quiet{margin-top:8px}
 .bird-pick small{color:var(--muted);font-size:12px}
 .pl-here{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
 .pl-here .dt-chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
@@ -10033,6 +10033,10 @@ function rvTick(){
     rvBirdPos={x:bx, y:by};
   }
   // the bubble: always docked at the bottom of the screen (above the keyboard); the screen scrolls so the element stands above it
+  // 11 Dec 2026, Matityahu ("שאלת ההמשך שנפתחת פלוס המקלדת שעולה נעלמת לגמרי"): the bubble never taller than the room above the keyboard,
+  // and while typing in it the foot (לחזור / הבא) steps aside, so the question and the field stay in sight
+  { const room = kb ? Math.max(160, Math.min(420, Math.round(H-kb-16)))+"px" : ""; if (rvBub.style.maxHeight!==room) rvBub.style.maxHeight=room;
+    const typing=!!kb && rvBub.contains(document.activeElement) && isTextField(document.activeElement); if (rvBub.classList.contains("kbon")!==typing) rvBub.classList.toggle("kbon", typing); }
   const bw=rvBub.offsetWidth, bh=rvBub.offsetHeight, m=8;
   let top=H-bh-m-kb, pos = (r && !rvScreen && !d2) ? "below" : "dock";   // "below" = the tail on its top edge, pointing up at the bird
   if (rvScreen){ const fill = rvScreen==="cal" ? rvWeek : document.getElementById(rvScreen==="fill" ? "rvFill" : "rvPage");
@@ -10196,13 +10200,14 @@ function renderReview(){
         f.append(rvEl("p","rv-note","מה הפעולה שלך?"));
         const ii=rvEl("input","rv-in"); ii.id="rvMineIn"; ii.value=a.text||""; ii.setAttribute("aria-label","הפעולה שלך");
         const r3=rvEl("div","rv-row"); r3.append(ii);
-        if (a.waiting){ const nudge="להזכיר "+waitFor(a.waiting); r3.append(rvBtn(nudge, ()=>{ ii.value=nudge; ii.focus(); })); }
+        if (a.waiting){ const nudge="להזכיר "+waitFor(a.waiting); r3.append(rvBtn(nudge, ()=>{ ii.value=nudge; if (!matchMedia("(pointer:coarse)").matches) ii.focus(); })); }
         const sv=rvEl("button","btn","לשמור"); sv.type="submit"; r3.append(sv); f.append(r3);
         f.addEventListener("submit", async e=>{ e.preventDefault(); const text=ii.value.trim()||a.text;
           try{ await store.updateAction(a.id, {...unFollow(), due:null, text}); toast("פעולה שלך – בפרויקט"); }catch(er){ report(er); }
           rvWaitMore=null; rvHandle("w:"+a.id); });
         body.append(f);
-        if (rvReveal){ rvReveal=false; rvShowIn(f); setTimeout(()=>{ ii.focus({preventScroll:true}); ii.select(); }, 80); }
+        if (rvReveal){ rvReveal=false; rvShowIn(f); if (!matchMedia("(pointer:coarse)").matches) setTimeout(()=>{ ii.focus({preventScroll:true}); ii.select(); }, 80); }   // on the phone no keyboard until the field is touched
+        ii.addEventListener("focus", ()=>setTimeout(()=>rvShowIn(f), 400));
       }
       { const q=rvEl("div","rv-quiet"); const del=rvDel(a, "w:"+a.id); del.className="quiet-link"+(rvConfirm==="adel:"+a.id ? " rv-warn" : ""); q.append(del); body.append(q); }
       // the far ones are not gone over one by one: a quiet line, open to see them
