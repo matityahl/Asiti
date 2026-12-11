@@ -9443,7 +9443,7 @@ const RV_QUICK=[
   {k:"waiting", part:"q", title:"ממתינים", fin:"הממתינים"},
   {k:"calSoon", part:"q", title:"היומן", line:"למה צריך להתכונן היום?", fin:"היומן"},   // before the dates (8 Dec, Matityahu): first when I am free, then what fills that time
   {k:"dated", part:"q", title:"להיום", fin:"התאריכים"},
-  {k:"fill", part:"q", title:"התור", line:"מה נכנס היום לתור של ״עכשיו״?", fin:"התור"},
+  {k:"fill", part:"q", title:"התור", fin:"התור"},
 ];
 let RV_STEPS=RV_WEEKLY;
 // the calendar steps: how far back/forward
@@ -10430,6 +10430,7 @@ function renderReview(){
     const first=RV_STEPS.findIndex(st=>st.part===S.part);
     if (RV_PARTS[S.part] && first===review.step || (RV_PARTS[S.part] && RV_STEPS[first]?.quiet && first+1===review.step)) { if (!rvIntroSeen.has("p:"+S.part)) intro.push(RV_PARTS[S.part].line); }
     if (S.line && !rvIntroSeen.has("s:"+review.step)) intro.push(S.line);
+    { const asked=new Set([...body.querySelectorAll(".rv-say")].map(e=>e.textContent.trim())); for (let i=intro.length-1;i>=0;i--) if (asked.has(String(intro[i]).trim())) intro.splice(i,1); }   // never the same question twice (11 Dec 2026)
     if (intro.length){ const box=rvEl("div","rv-intro"); for (const t of intro) box.append(rvEl("p","",t)); body.prepend(box); }
   }
   if (rvFlash){   // the short closing between stations, no tap needed
