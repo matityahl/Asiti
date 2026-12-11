@@ -725,6 +725,28 @@ html.kb-on .tabs,html.kb-on .undo-fab,html.kb-on .cq-fab{display:none}
 .st-slot input{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:6px 9px;background:var(--bg);color:var(--ink)}
 .qa-top{display:flex;align-items:center;gap:8px}.qa-top .qa-text{flex:1;min-width:0}
 .rvb .st-box{max-width:none}
+/* "למה זה תקוע?" – the agent's window and the questionnaire (11 Dec 2026) */
+dialog.sa-dlg{position:fixed;inset:0;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:0;border-radius:0;background:transparent;box-shadow:none;overflow:hidden}
+dialog.sa-dlg[open]{display:block}
+dialog.sa-dlg::backdrop{background:var(--scrim);backdrop-filter:none}
+.sa-bird{z-index:2}
+.sa-bub{width:min(380px,calc(100vw - 16px));max-height:min(72dvh,560px)}
+.sa-h{margin:0;flex:1;min-width:0;font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sa-bub .st-box{max-width:none}
+.sa-bub .st-sub{border:0;padding:0}
+.st-box .st-q{margin:0;font-size:16px;font-weight:700}
+.st-reasons .st-dunno{border-style:dashed}
+.st-mirror{margin:0;font-size:14px;line-height:1.5}
+.st-steps{display:flex;flex-direction:column;gap:6px}
+.st-step{font:inherit;font-size:14px;text-align:start;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:9px 12px;cursor:pointer}
+.st-step:hover{border-color:var(--ink)}
+.st-step[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in oklab,var(--accent) 12%,transparent)}
+.st-step.sure{color:var(--a6);font-weight:600}
+.st-more{display:flex;flex-direction:column;gap:6px}
+.st-more input{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:6px 9px;background:var(--bg);color:var(--ink)}
+.st-back{align-self:flex-start;padding-inline-start:0}
+.st-quiet{border-top:1px solid var(--line);padding-top:6px}
+.st-box.compact{gap:4px}
 .ad-rq{font-size:12px;padding:2px 6px;text-decoration:underline}
 .ad-qrow{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-top:-4px}
 .ad-qrow .quiet-link{font-size:12px;padding:2px 4px;color:var(--muted)}
@@ -5415,7 +5437,7 @@ function stepRow(id, s, kind, opts={}){
   { const tt=tagText(s); if (tt) meta.append(tt); }
   { const al=alsoLists(s, id); if (al.length){ const t=document.createElement("span"); t.className="also-tag"; t.textContent="גם ב"+al.map(p=>p.name).join(", "); meta.append(t); } }
   if (isStuck(s)){ const st=document.createElement("button"); st.type="button"; st.className="stuck-tag"; st.textContent=stuckWhy(s)+" · למה זה תקוע?";
-    st.addEventListener("click", e=>{ e.stopPropagation(); openStuck(s.id, e.clientX, st.getBoundingClientRect()); }); meta.append(st); }
+    st.addEventListener("click", e=>{ e.stopPropagation(); openStuck(s.id, e.clientX, st); }); meta.append(st); }
   if (kind==="later"){
     const rm=document.createElement("button"); rm.type="button"; rm.className="rm-s"; rm.setAttribute("aria-label","למחוק את הפעולה"); rm.textContent="×"; rm.addEventListener("click", ()=>Actions.removeFrom(s.id,id).catch(report));
     row.append(rm);
@@ -5532,80 +5554,200 @@ function slotForm(title, mins0, onDone){
   ok.addEventListener("click", async ()=>{ if (!di.value || !ti.value) return; ok.disabled=true; const done=await calBook(title, di.value, ti.value, mins); onDone(di.value, ti.value, done); });
   f.append(ok); return f;
 }
-/* the box: used in a pop (from the quiet line) and inside the review bubble. after() is called when something was done */
-function stuckBox(id, after){
-  const box=document.createElement("div"); box.className="st-box";
-  let open=null;   // "why" | "ok" | "pause" | a reason key
+/* ---------- "למה זה תקוע?" – a questionnaire to unstick it (11 Dec 2026, Matityahu: "שאלון לשחרור הפקק... הממשק עוזר לאבחן מה הגורם
+   לדחיינות, ורק אחרי זה מציע צעדים מעשיים"; built in the freeze at his word). One step a screen: (1) why – the reasons, or "לא יודע"
+   (2) "לא יודע" → yes/no questions that diagnose (3) a sentence that mirrors it, then two or three steps only. The other ways out
+   (to pause, to skip, how often, "זה בסדר", to delete) are quiet links at the bottom, never before the question.
+   The same box in the agent's window (openStuck – the gull flies to the action) and in the review's bubble (compact: opened by a tap).
+   The reason chosen goes to the reliability log ("stuck"), to see over time what gets things stuck. ---------- */
+const STUCK_R=[["vague","לא ברור מה בדיוק לעשות"],["big","גדול מדי"],["before","חסר משהו קודם"],["time","אין לזה זמן"],["energy","אין לי כוח"],
+  ["feel","לא נעים לי / מלחיץ"],["bore","משעמם"],["worth","לא בטוח שזה חשוב"],["goal","המטרה לא ברורה"],["ctx","לא המקום או הזמן הנכון"],["start","פשוט לא מתחיל"]];
+const STUCK_M={
+  vague:"כשלא ברור מה הצעד הבא – קל לדחות. צעד פיזי אחד וברור משחרר.",
+  big:"זו לא פעולה אחת, זה פרויקט. פעולה גדולה מדי תמיד תידחה.",
+  before:"יש כאן תלות: משהו צריך לקרות קודם.",
+  time:"זה לא חוסר רצון – פשוט אין לזה מקום ביומן.",
+  energy:"זה דורש כוח שאין כרגע. אפשר להתחיל קטן מאוד, או לשים את זה בשעה שיש בה כוח.",
+  feel:"משהו כאן לא נעים, ולכן קל לדחות. נמצא את החלק הקשה ונקטין אותו.",
+  bore:"זה פשוט משעמם. עדיף להצמיד את זה למשהו אחר, או לתת לזה זמן קצר וקבוע.",
+  worth:"אולי זה באמת לא חשוב עכשיו – וזה בסדר לשחרר.",
+  goal:"כשלא ברור לאן הפרויקט הולך, קשה לזוז בו.",
+  ctx:"זה מחכה להקשר הנכון – מקום, כלי או שעה.",
+  start:"ההתחלה היא החלק הקשה. רק חמש דקות."
+};
+/* "לא יודע": each question – its answers, each to a reason or to the next question */
+const STUCK_DX=[
+  {q:"אם הייתה לך עכשיו שעה פנויה – היית עושה את זה?", a:[["כן","time"],["לא",1]]},
+  {q:"ברור לך מה הצעד הראשון?", a:[["לא","vague"],["כן",2]]},
+  {q:"זה מרגיש כבד או לא נעים?", a:[["כבד, אין כוח","energy"],["לא נעים","feel"],["משעמם","bore"],["לא, זה לא זה","worth"]]}
+];
+/* the box: in the agent's window and in the review's bubble. after() is called when something was done.
+   opts.compact: only the line and "למה זה תקוע?" until it is tapped (the review, where the bubble has its own buttons) */
+function stuckBox(id, after, opts={}){
+  const box=document.createElement("div"); box.className="st-box"+(opts.compact ? " compact" : "");
+  let stage=opts.compact ? "closed" : "ask", how="";   // "closed" | "ask" | "dx" | "pause" | "ok" | a reason key
+  let dxI=0, more=null;                                  // the question in "לא יודע"; a step opened under the steps
   const fin = async (fn, msg) => { try{ await fn(); if (msg) toast(msg); }catch(e){ report(e); } after(); };
   const chip=(label, fn, on)=>{ const c=document.createElement("button"); c.type="button"; c.className="dt-chip"; c.textContent=label; if (on!==undefined) c.setAttribute("aria-pressed",String(on)); c.addEventListener("click", fn); return c; };
+  const step=(label, fn, on)=>{ const c=document.createElement("button"); c.type="button"; c.className="st-step"; c.textContent=label; if (on!==undefined) c.setAttribute("aria-pressed",String(on)); c.addEventListener("click", fn); return c; };
+  const q=t=>{ const e=document.createElement("p"); e.className="st-q"; e.textContent=t; return e; };
+  const go=(s, h)=>{ stage=s; more=null; if (h) how=h;
+    if (STUCK_M[s]){ const a=actions.get(id), lab=(STUCK_R.find(r=>r[0]===s)||[])[1]||s; try{ learnLog("stuck", a ? a.text : "", [["סיבה", how, null, lab, 0]]); }catch(e){} }
+    paint(); if (opts.onStage) opts.onStage(); };
   const paint=()=>{
     const a=actions.get(id); if (!a){ box.replaceChildren(); return; }
     const r=recurObj(a), pid=actionProjects(a).find(x=>projects.has(x)), p=pid && projects.get(pid);
-    const why=document.createElement("p"); why.className="st-why"; why.textContent=stuckWhy(a)+": "+a.text;
-    const row=document.createElement("div"); row.className="st-chips";
-    if (r) row.append(chip("לדלג הפעם", ()=>fin(()=>recurSkip(id))));
-    row.append(chip("להשהות עד…", ()=>{ open = open==="pause" ? null : "pause"; paint(); }, open==="pause"));
-    if (r) row.append(chip("לשנות תדירות", e=>{ const rc=e.currentTarget.getBoundingClientRect(); dpOpenK="recur"; closeMenu(); openDatePicker(id, rc, e.clientX||rc.left); stuckClear(id).catch(()=>{}); }));
-    const del=chip("למחוק", ()=>{}); sureClick(del, "בטוח? למחוק", async ()=>{ const data={...a}; delete data.id; await store.deleteAction(id); setUndo({kind:"restore", id, data}); after(); }); row.append(del);
-    row.append(chip("למה זה תקוע?", ()=>{ open = open==="why" || (open && !["pause","ok"].includes(open)) ? null : "why"; paint(); }, !!open && !["pause","ok"].includes(open)));
-    row.append(chip("זה בסדר, תזכיר לי שוב בעוד…", ()=>{ open = open==="ok" ? null : "ok"; paint(); }, open==="ok"));
-    box.replaceChildren(why, row);
+    const why=document.createElement("p"); why.className="st-why"; why.textContent=stuckWhy(a)+(opts.noText ? "" : ": "+a.text);
+    box.replaceChildren(why);
+    if (stage==="closed"){ box.append(chip("למה זה תקוע?", ()=>go("ask"))); return; }
     const sub=document.createElement("div"); sub.className="st-sub";
-    const q=t=>{ const e=document.createElement("p"); e.className="st-q"; e.textContent=t; return e; };
-    if (open==="pause"){ sub.append(q("עד מתי?"), dayChips(d=>fin(async()=>{ if (r) await recurPause(id, d); else { await store.updateAction(id, {due:withDay(dueOf(a), d), show:"date", pp:0, rvx:null, noPP:true}); toast("מושהית עד "+fmtDue(d,null)); } }))); box.append(sub); }
-    else if (open==="ok"){ sub.append(q("מתי לשאול שוב?"), dayChips(d=>fin(()=>store.updateAction(id, {stuckOk:d, noPP:true}), "בסדר. אשאל שוב ב־"+fmtDue(d,null)), false)); box.append(sub); }
-    else if (open==="why"){
-      const reasons=[["vague","לא ברור מה בדיוק לעשות"],["big","גדול מדי"],["before","חסר משהו קודם"],["time","אין לזה זמן"],["worth","לא בטוח שזה חשוב"],...(p ? [["goal","המטרה לא ברורה"]] : []),["ctx","לא המקום או הזמן הנכון"],["start","פשוט לא מתחיל"]];
-      const rc=document.createElement("div"); rc.className="st-chips"; for (const [k,l] of reasons) rc.append(chip(l, ()=>{ open=k; paint(); }));
+    const back=(l, s)=>{ const b=document.createElement("button"); b.type="button"; b.className="quiet-link st-back"; b.textContent=l; b.addEventListener("click", ()=>go(s)); return b; };
+    const toNow=()=>fin(async()=>{ await stuckClear(id); if (rvOn){ rvToNow(id, "st:"+id); return; } const cur=focusNow(); await saveFocus({main:id, later:[cur.main, ...cur.later].filter(x=>x && x!==id)}); location.hash=""; }, "לעכשיו – רק חמש דקות");
+    const slot=mins=>slotForm(a.text, mins, (d,t,booked)=>fin(async()=>{ await store.updateAction(id, {...slotPatch(actions.get(id)||a, d, t), pp:0, rvx:null, noPP:true}); }, booked ? "נשמר ביומן" : "נפתח היומן של Google"));
+    const rephrase=(ph, msg)=>{ const inp=document.createElement("input"); inp.value=a.text; inp.maxLength=300; inp.setAttribute("aria-label",ph);
+      const ok=chip("לשמור את הניסוח", ()=>{ const v=inp.value.trim().replace(/\s+/g," "); if (!v){ inp.focus(); return; } fin(()=>store.updateAction(id, {text:v, pp:0, rvx:null, noPP:true}), msg); });
+      inp.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); ok.click(); } });
+      const w=document.createElement("div"); w.className="st-more"; w.append(q(ph), inp, ok); return w; };
+    // a new action before this one (in its project, and next in its place)
+    const addBefore=async v=>{ const cont=actionProjects(a)[0]||null, nid=await Actions.add(cont, v);
+      if (cont){ await store.updateAction(nid, {ord:{[cont]:ordOf(a,cont)-0.5}}); if (projects.has(cont) && nextActions(cont).some(x=>x.id===id)){ await setNx(cont, nid, true); if (a.nx) await store.updateAction(id, {nx:false}); } }
+      await stuckClear(id); };
+    const before=(ph, label, pre, msg)=>{ const inp=document.createElement("input"); inp.maxLength=200; inp.placeholder=ph; inp.setAttribute("aria-label",ph);
+      const ok=chip(label, ()=>{ const v=inp.value.trim(); if (!v){ inp.focus(); return; } fin(()=>addBefore(pre ? pre(v) : v), msg); });
+      inp.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); ok.click(); } });
+      const w=document.createElement("div"); w.className="st-more"; w.append(inp, ok); return w; };
+    const toggle=k=>{ more = more===k ? null : k; paint(); setTimeout(()=>{ const m=box.querySelector(".st-more"); if (m){ try{ m.scrollIntoView({block:"nearest", behavior:"smooth"}); }catch(e){} const f=m.querySelector("input"); if (f && !f.value) f.focus({preventScroll:true}); } }, 30); };
+    if (stage==="ask"){
+      sub.append(q("למה זה תקוע?"));
+      const rc=document.createElement("div"); rc.className="st-chips st-reasons";
+      for (const [k,l] of STUCK_R) if (k!=="goal" || p) rc.append(chip(l, ()=>go(k, "בחר")));
+      const dk=chip("לא יודע", ()=>{ dxI=0; go("dx"); }); dk.classList.add("st-dunno"); rc.append(dk);
       sub.append(rc); box.append(sub);
+      // the other ways out – quiet, at the bottom
+      const qr=document.createElement("div"); qr.className="rv-quiet st-quiet";
+      const ql=(l, fn)=>{ const b=document.createElement("button"); b.type="button"; b.className="quiet-link"; b.textContent=l; b.addEventListener("click", fn); qr.append(b); return b; };
+      if (r) ql("לדלג הפעם", ()=>fin(()=>recurSkip(id)));
+      ql("להשהות עד…", ()=>go("pause"));
+      if (r) ql("לשנות תדירות", e=>{ const rc2=e.currentTarget.getBoundingClientRect(); stuckClear(id).catch(()=>{}); if (opts.leave) opts.leave(); else closeMenu(); dpOpenK="recur"; openDatePicker(id, rc2, e.clientX||rc2.left); });
+      ql("זה בסדר, תזכיר לי שוב בעוד…", ()=>go("ok"));
+      const del=ql("למחוק", ()=>{}); sureClick(del, "למחוק", async ()=>{ const data={...a}; delete data.id; await store.deleteAction(id); setUndo({kind:"restore", id, data}); after(); });
+      box.append(qr);
+      return;
     }
-    else if (open){
-      const back=chip("‹ סיבה אחרת", ()=>{ open="why"; paint(); });
-      if (open==="vague"){
-        const inp=document.createElement("input"); inp.value=a.text; inp.maxLength=300; inp.setAttribute("aria-label","הפעולה בניסוח חדש");
-        const r2=document.createElement("div"); r2.className="st-row";
-        r2.append(chip("לשמור את הניסוח", ()=>{ const v=inp.value.trim().replace(/\s+/g," "); if (!v) return; fin(()=>store.updateAction(id, {text:v, pp:0, rvx:null, noPP:true}), "נוסח מחדש"); }));
-        if (sample) r2.append(chip("לפרק לצעדים עם Claude", ()=>fin(async()=>{ await stuckClear(id); await breakDown(id); }, "מפרק לצעדים – הם יופיעו מתחת לפעולה")));
-        sub.append(q("מה הצעד הפיזי הראשון?"), inp, r2);
-      } else if (open==="big"){
-        sub.append(q("להפוך לפרויקט, ולקבוע לו פעולה ראשונה קטנה."), chip("להפוך לפרויקט", ()=>fin(async()=>{ const area=placeOf(a).area?.id || areasList()[0]?.id; const before=new Set(projects.keys()); await actionToProject(id, area); const np=[...projects.keys()].find(k=>!before.has(k)); if (np){ setTimeout(()=>openProject(np), 50); } }, "נוצר פרויקט – מה הפעולה הראשונה הקטנה?")));
-      } else if (open==="before"){
-        const inp=document.createElement("input"); inp.maxLength=200; inp.placeholder="מה צריך לקרות קודם?"; inp.setAttribute("aria-label","הפעולה שלפניה");
-        const who=document.createElement("input"); who.maxLength=60; who.placeholder="או: למי אני ממתין?"; who.setAttribute("aria-label","למי ממתין");
-        const r2=document.createElement("div"); r2.className="st-row";
-        r2.append(chip("להוסיף לפניה", ()=>{ const v=inp.value.trim(); if (!v){ inp.focus(); return; } fin(async()=>{
-          const cont=actionProjects(a)[0]||null, nid=await Actions.add(cont, v);
-          if (cont){ await store.updateAction(nid, {ord:{[cont]:ordOf(a,cont)-0.5}}); if (projects.has(cont) && nextActions(cont).some(x=>x.id===id)){ await setNx(cont, nid, true); if (a.nx) await store.updateAction(id, {nx:false}); } }
-          await stuckClear(id); }, "נוספה פעולה לפניה"); }));
-        r2.append(chip("להעביר לממתין", ()=>{ const w=who.value.trim(); if (!w){ who.focus(); return; } fin(async()=>{ await Actions.setFollow(id, w, dayPlus(7)); await stuckClear(id); }, waitText(w)); }));
-        sub.append(inp, who, r2);
-      } else if (open==="time"){
-        sub.append(q("לשריין לזה זמן ביומן:"), slotForm(a.text, 30, (d,t,booked)=>fin(async()=>{ await store.updateAction(id, {...slotPatch(actions.get(id)||a, d, t), pp:0, rvx:null, noPP:true}); }, booked ? "נשמר ביומן" : "נפתח היומן של Google")));
-      } else if (open==="worth"){
-        const r2=document.createElement("div"); r2.className="st-row";
-        r2.append(chip("לרעיונות (אולי פעם)", ()=>fin(()=>store.updateAction(id, {idea:true, nx:null, pp:0, rvx:null, noPP:true}), "הועבר לרעיונות")),
-          chip("להשהות עד…", ()=>{ open="pause"; paint(); }));
-        const d2=chip("למחוק", ()=>{}); sureClick(d2, "בטוח? למחוק", async ()=>{ const data={...a}; delete data.id; await store.deleteAction(id); setUndo({kind:"restore", id, data}); after(); }); r2.append(d2);
-        sub.append(r2);
-      } else if (open==="goal"){
-        sub.append(q("לחדד את התוצאה של \""+(p.name||"")+"\"."), chip("לפתוח את הפרויקט", ()=>fin(async()=>{ await stuckClear(id); if (rvOn) rvStop(); openProject(pid); setTimeout(()=>{ const o=document.getElementById("dlgOutcome"); if (o){ o.focus(); o.select(); } }, 120); })));
-      } else if (open==="ctx"){
-        const tg=allTags(), have=new Set(tagsOf(a)), r2=document.createElement("div"); r2.className="st-chips";
-        for (const t of tg) r2.append(chip("@"+t, ()=>{ have.has(t) ? have.delete(t) : have.add(t); store.updateAction(id, {tags:[...have], noPP:true}).then(paint).catch(report); }, have.has(t)));
-        const inp=document.createElement("input"); inp.maxLength=30; inp.placeholder="הקשר חדש – למשל: מחשב, טלפון, בחוץ"; inp.setAttribute("aria-label","הקשר חדש");
-        inp.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); const v=inp.value.trim().replace(/^#/,""); if (v){ have.add(v); store.updateAction(id, {tags:[...have], noPP:true}).then(paint).catch(report); } } });
-        sub.append(q("באיזה הקשר זה כן יקרה?"), r2, inp, chip("לסיים", ()=>fin(()=>stuckClear(id))));
-      } else if (open==="start"){
-        sub.append(q("להתחיל רק את חמש הדקות הראשונות."), chip("לעכשיו", ()=>fin(async()=>{ await stuckClear(id); if (rvOn){ rvToNow(id, "st:"+id); return; } const cur=focusNow(); await saveFocus({main:id, later:[cur.main, ...cur.later].filter(x=>x && x!==id)}); location.hash=""; })));
-      }
-      sub.append(back); box.append(sub);
+    if (stage==="dx"){
+      const d=STUCK_DX[dxI]; sub.append(q(d.q));
+      const rc=document.createElement("div"); rc.className="st-chips";
+      for (const [l,to] of d.a) rc.append(chip(l, ()=>{ if (typeof to==="number"){ dxI=to; paint(); } else go(to, "אבחון"); }));
+      sub.append(rc, back("‹ חזרה", "ask")); box.append(sub); return;
     }
+    if (stage==="pause"){ sub.append(q("עד מתי?"), dayChips(d=>fin(async()=>{ if (r) await recurPause(id, d); else { await store.updateAction(id, {due:withDay(dueOf(a), d), show:"date", pp:0, rvx:null, noPP:true}); toast("מושהית עד "+fmtDue(d,null)); } })), back("‹ חזרה", "ask")); box.append(sub); return; }
+    if (stage==="ok"){ sub.append(q("מתי לשאול שוב?"), dayChips(d=>fin(()=>store.updateAction(id, {stuckOk:d, noPP:true}), "בסדר. אשאל שוב ב־"+fmtDue(d,null)), false), back("‹ חזרה", "ask")); box.append(sub); return; }
+    // a reason: what it says, then two or three steps
+    const mirror=document.createElement("p"); mirror.className="st-mirror"; mirror.textContent=STUCK_M[stage]||""; sub.append(mirror);
+    const steps=document.createElement("div"); steps.className="st-steps"; sub.append(steps);
+    const k=stage;
+    if (k==="vague"){
+      steps.append(step("לנסח צעד פיזי ראשון", ()=>toggle("re"), more==="re"));
+      if (sample) steps.append(step("לפרק לצעדים עם Claude", ()=>fin(async()=>{ await stuckClear(id); await breakDown(id); }, "מפרק לצעדים – הם יופיעו מתחת לפעולה")));
+      if (more==="re") sub.append(rephrase("מה הצעד הפיזי הראשון?", "נוסח מחדש"));
+    } else if (k==="big"){
+      steps.append(step("להפוך לפרויקט", ()=>fin(async()=>{ const area=placeOf(a).area?.id || areasList()[0]?.id; const was=new Set(projects.keys()); await actionToProject(id, area); const np=[...projects.keys()].find(x=>!was.has(x)); if (np) setTimeout(()=>openProject(np), 50); }, "נוצר פרויקט – מה הפעולה הראשונה הקטנה?")));
+      if (sample) steps.append(step("לפרק לצעדים עם Claude", ()=>fin(async()=>{ await stuckClear(id); await breakDown(id); }, "מפרק לצעדים – הם יופיעו מתחת לפעולה")));
+    } else if (k==="before"){
+      steps.append(step("להוסיף פעולה לפניה", ()=>toggle("bf"), more==="bf"), step("אני ממתין למישהו", ()=>toggle("wt"), more==="wt"));
+      if (more==="bf") sub.append(before("מה צריך לקרות קודם?", "להוסיף לפניה", null, "נוספה פעולה לפניה"));
+      if (more==="wt"){ const who=document.createElement("input"); who.maxLength=60; who.placeholder="למי אני ממתין?"; who.setAttribute("aria-label","למי ממתין");
+        const ok=chip("להעביר לממתין", ()=>{ const w=who.value.trim(); if (!w){ who.focus(); return; } fin(async()=>{ await Actions.setFollow(id, w, dayPlus(7)); await stuckClear(id); }, waitText(w)); });
+        who.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); ok.click(); } });
+        const w=document.createElement("div"); w.className="st-more"; w.append(who, ok); sub.append(w); }
+    } else if (k==="time"){
+      steps.append(step("לשריין לזה זמן ביומן", ()=>toggle("sl"), more==="sl"), step("רק 5 דקות עכשיו", toNow));
+      if (more==="sl"){ const w=document.createElement("div"); w.className="st-more"; w.append(slot(30)); sub.append(w); }
+    } else if (k==="energy"){
+      steps.append(step("רק 5 דקות עכשיו", toNow), step("לשריין בשעה שיש בה כוח", ()=>toggle("sl"), more==="sl"), step("צעד קטן יותר", ()=>toggle("re"), more==="re"));
+      if (more==="sl"){ const w=document.createElement("div"); w.className="st-more"; w.append(slot(30)); sub.append(w); }
+      if (more==="re") sub.append(rephrase("מה הצעד הכי קטן שאפשר?", "הוקטן"));
+    } else if (k==="feel"){
+      steps.append(step("מה החלק הכי לא נעים?", ()=>toggle("hard"), more==="hard"));
+      steps.append(step("לעבוד על זה עם Claude ↗", e=>{ const ev={currentTarget:e.currentTarget, clientX:e.clientX}; workWithClaude(id, ev); }));
+      steps.append(step("לבקש עזרה ממישהו", ()=>toggle("help"), more==="help"));
+      if (more==="hard") sub.append(before("החלק הקשה, כצעד אחד", "לעשות אותו קודם", null, "נוסף הצעד הקשה – לפניה"));
+      if (more==="help") sub.append(before("ממי לבקש?", "להוסיף \"לבקש עזרה\"", v=>"לבקש מ"+v+" עזרה: "+a.text, "נוספה פעולה: לבקש עזרה"));
+    } else if (k==="bore"){
+      steps.append(step("לצרף למשהו שאני עושה בכל מקרה", ()=>go("ctx")), step("לשריין זמן קצר", ()=>toggle("sl"), more==="sl"), step("רק 5 דקות עכשיו", toNow));
+      if (more==="sl"){ const w=document.createElement("div"); w.className="st-more"; w.append(slot(15)); sub.append(w); }
+    } else if (k==="worth"){
+      steps.append(step("לרעיונות (אולי פעם)", ()=>fin(()=>store.updateAction(id, {idea:true, nx:null, pp:0, rvx:null, noPP:true}), "הועבר לרעיונות")),
+        step("להשהות עד…", ()=>go("pause")));
+      const d2=step("למחוק", ()=>{}); sureClick(d2, "למחוק", async ()=>{ const data={...a}; delete data.id; await store.deleteAction(id); setUndo({kind:"restore", id, data}); after(); }); steps.append(d2);
+    } else if (k==="goal" && p){
+      steps.append(step("לחדד את התוצאה של \""+(p.name||"")+"\"", ()=>fin(async()=>{ await stuckClear(id); if (rvOn) rvStop(); openProject(pid); setTimeout(()=>{ const o=document.getElementById("dlgOutcome"); if (o){ o.focus(); o.select(); } }, 120); })));
+    } else if (k==="ctx"){
+      const tg=allTags(), have=new Set(tagsOf(a)), r2=document.createElement("div"); r2.className="st-chips";
+      for (const t of tg) r2.append(chip("@"+t, ()=>{ have.has(t) ? have.delete(t) : have.add(t); store.updateAction(id, {tags:[...have], noPP:true}).then(paint).catch(report); }, have.has(t)));
+      const inp=document.createElement("input"); inp.maxLength=30; inp.placeholder="הקשר חדש – למשל: מחשב, טלפון, בחוץ"; inp.setAttribute("aria-label","הקשר חדש");
+      inp.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); const v=inp.value.trim().replace(/^[#@]/,""); if (v){ have.add(v); store.updateAction(id, {tags:[...have], noPP:true}).then(paint).catch(report); } } });
+      const w=document.createElement("div"); w.className="st-more"; w.append(q("באיזה הקשר זה כן יקרה?"), r2, inp, chip("לסיים", ()=>fin(()=>stuckClear(id)))); sub.append(w);
+    } else if (k==="start"){
+      steps.append(step("רק 5 דקות עכשיו", toNow), step("לשריין זמן קצר", ()=>toggle("sl"), more==="sl"));
+      if (more==="sl"){ const w=document.createElement("div"); w.className="st-more"; w.append(slot(15)); sub.append(w); }
+    }
+    sub.append(back("‹ סיבה אחרת", "ask")); box.append(sub);
   };
   paint(); return box;
 }
+/* the agent (11 Dec 2026): the gull flies from its button to the action, and a window opens by it with the questionnaire.
+   A modal of its own, so it is on top of the action window too; Escape, the back button, × or a tap outside close it */
 function openStuck(id, x, rect){
-  const el=openPop("pop", x, rect), wrap=document.createElement("div"); wrap.className="pop-confirm";
-  wrap.append(stuckBox(id, ()=>{ closeMenu(); render(); if (dlg.open) renderDialog(); })); el.append(wrap); placeMenu();
+  const a=actions.get(id); if (!a) return;
+  closeMenu();
+  const old=document.getElementById("stuckDlg"); if (old){ try{ old.close(); }catch(e){} old.remove(); }
+  const d=document.createElement("dialog"); d.id="stuckDlg"; d.className="sa-dlg"; d.dir="rtl"; d.setAttribute("aria-label","למה זה תקוע?");
+  const bird=document.createElement("div"); bird.className="rv-bird sa-bird"; bird.append(reviewBirdSvg());
+  const bub=document.createElement("div"); bub.className="rvb sa-bub hide"; bub.setAttribute("role","document");
+  const tail=document.createElement("div"); tail.className="rvb-tail";
+  const top=document.createElement("div"); top.className="rvb-top";
+  const h=document.createElement("p"); h.className="sa-h"; h.textContent=a.text;
+  const xb=document.createElement("button"); xb.type="button"; xb.className="rvb-x"; xb.textContent="×"; xb.setAttribute("aria-label","לסגור");
+  top.append(h, xb);
+  const body=document.createElement("div"); body.className="rvb-body";
+  let shut=false;
+  const close=()=>{ if (shut) return; shut=true; closeMenu(); backDone("stuckDlg"); bub.classList.add("hide"); bird.classList.add("flying");
+    bird.style.transform=`translate(${Math.round(cx)}px,-80px)`;
+    setTimeout(()=>{ try{ d.close(); }catch(e){} d.remove(); }, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 450); };
+  const after=()=>{ close(); render(); if (dlg.open) renderDialog(); };
+  body.append(stuckBox(id, after, {noText:true, leave:()=>{ close(); }, onStage:()=>place()}));
+  bub.append(tail, top, body); d.append(bird, bub); document.body.append(d);
+  xb.addEventListener("click", close);
+  d.addEventListener("cancel", e=>{ e.preventDefault(); if (pop) closeMenu(); else close(); });
+  d.addEventListener("close", ()=>{ if (!shut){ shut=true; d.remove(); } });
+  d.addEventListener("pointerdown", e=>{ if (e.target===d) close(); });
+  try{ d.showModal(); }catch(e){ d.setAttribute("open",""); }
+  backAdd("stuckDlg");
+  // where it lands: just above the action's line; the bubble below it (or above, when there is no room)
+  const rr=()=>rect instanceof Element ? rect.getBoundingClientRect() : rect;
+  let r=rr(); if (!r || !r.width) r={left:innerWidth/2-40, right:innerWidth/2+40, top:innerHeight/3, bottom:innerHeight/3+20, width:80, height:20};
+  const BW=46, cx=Math.max(8, Math.min(innerWidth-BW-8, r.left+r.width/2-BW/2)), cy=Math.max(4, r.top-BW+6);
+  function place(){
+    const r2=rr(); if (r2 && r2.width) r=r2;
+    const W=bub.offsetWidth, H=bub.offsetHeight, kb=kbH(), room=innerHeight-kb;
+    const below = r.bottom+12+H <= room-8 || r.top-12-H < 8 && room-r.bottom > r.top;
+    let tp = below ? r.bottom+12 : r.top-12-H; tp=Math.max(8, Math.min(room-H-8, tp));
+    const left=Math.max(8, Math.min(innerWidth-W-8, cx+BW/2-W/2));
+    bub.classList.toggle("below", below); bub.classList.toggle("above", !below);
+    bub.style.left=left+"px"; bub.style.top=tp+"px"; bub.style.setProperty("--tx", Math.max(18, Math.min(W-18, r.left+r.width/2-left))+"px");
+    // the gull perches on the window's top edge
+    bird.style.transform=`translate(${Math.round(left+W/2-BW/2)}px,${Math.round(Math.max(0, tp-BW+12))}px)`;
+  }
+  const src=document.getElementById("qrBtn"), sr=src && src.offsetParent ? src.getBoundingClientRect() : null;
+  const sx = sr ? sr.left : innerWidth-BW-12, sy = sr ? sr.top : -BW;
+  const still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+  bird.style.transition="none"; bird.style.transform=`translate(${Math.round(sx)}px,${Math.round(sy)}px)`; bird.getBoundingClientRect(); bird.style.transition="";
+  if (!still) bird.classList.add("flying");
+  requestAnimationFrame(()=>{ bird.style.transform=`translate(${Math.round(cx)}px,${Math.round(cy)}px)`; });
+  setTimeout(()=>{ if (shut) return; bird.classList.remove("flying"); bub.style.transition="none"; place(); bub.getBoundingClientRect(); bub.style.transition=""; bub.classList.remove("hide");
+    const f=bub.querySelector(".st-reasons .dt-chip"); if (f) f.focus({preventScroll:true}); }, still ? 0 : 950);
+  if (window.visualViewport) visualViewport.addEventListener("resize", ()=>{ if (!shut && !bub.classList.contains("hide")) place(); });
 }
 
 /* "פריטים מוסתרים": folded by default, each with the day it comes back */
@@ -10392,7 +10534,7 @@ function renderReview(){
         if (rvLate(a)) ql("עכשיו", ()=>rvToNow(a.id, x.key));
         { const del=rvDel(a, x.key); del.className="quiet-link"+(rvConfirm==="adel:"+a.id ? " rv-warn" : ""); qr.append(del); }
         body.append(row, qr); 
-        if (isStuck(a)) body.append(stuckBox(a.id, ()=>rvHandle(x.key)));
+        if (isStuck(a)) body.append(stuckBox(a.id, ()=>rvHandle(x.key), {compact:true, noText:true}));
       }
       }
       if (!row.parentNode) body.append(row);
@@ -10461,7 +10603,7 @@ function renderReview(){
       const g=gs[i];
       say("עדיין נכון?");
       body.append(rvEl("p","rv-note",g.area.name+" · "+(i+1)+"/"+gs.length));
-      for (const r of g.rows.filter(r=>isStuck(r.a)).slice(0,3)) body.append(stuckBox(r.a.id, ()=>renderReview()));
+      for (const r of g.rows.filter(r=>isStuck(r.a)).slice(0,3)) body.append(stuckBox(r.a.id, ()=>renderReview(), {compact:true}));
       const row=rvEl("div","rv-row");
       row.append(rvBtn("נכון", ()=>{ rvPush(); rvBackTo=null; review.sub=i+1; saveReview(); renderReview(); }, "btn"));
       if (i>0) row.append(rvBtn("הקודם", ()=>{ review.sub=i-1; saveReview(); renderReview(); }));
@@ -11100,7 +11242,7 @@ function dkRow(a, opts={}){
   const t=pfxFill(dkEl("span","dr-t"), pin ? null : opts.pname, a.text, !pin && opts.pname && opts.pid ? ()=>dkGo("p:"+opts.pid) : null);
   if (opts.mark){ const m=dkEl("span","dr-mark",opts.mark); t.querySelector(".pfx-tx").prepend(m); }
   line.append(chk, t); if (a.fav) line.append(favMark());
-  if (isStuck(a)){ const st=dkEl("button","dr-stuck",stuckWhy(a)); st.title="למה זה תקוע?"; st.addEventListener("click", e=>{ e.stopPropagation(); openStuck(id, e.clientX, st.getBoundingClientRect()); }); line.append(st); }
+  if (isStuck(a)){ const st=dkEl("button","dr-stuck",stuckWhy(a)); st.title="למה זה תקוע?"; st.addEventListener("click", e=>{ e.stopPropagation(); openStuck(id, e.clientX, st); }); line.append(st); }
   { const tt=tagsOf(a); if (tt.length) line.append(dkEl("span","dr-tags",tt.map(x=>"@"+x).join(" "))); }
   const mt=dkMetaText(a); if (mt){ const m=dkEl("span","dr-m",mt); if (datesOf(a).some(e=>entryState(e)==="over")) m.classList.add("over"); line.append(m); }
   { const lc=listChip(a); if (lc) line.append(lc); }
