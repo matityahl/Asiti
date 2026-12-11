@@ -1204,13 +1204,11 @@ a.tri-opt,a.due{text-decoration:none}
 .rf-chip.rf-del{color:#B3261E}
 .rv-free-row{align-items:center}
 .rv-hint{font-size:12.5px;color:var(--muted)}
-.rvfill-host{padding:12px 16px}
+.rvfill-host{flex:1;min-height:0;padding:12px 16px}   /* flex:1 like the other review screens: the tab bar stays at the bottom (11 Dec 2026) */
 .rvfill{max-width:720px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;max-height:var(--avail,62dvh);overflow-y:auto;box-shadow:var(--shadow)}
 .rf-cap{margin:10px 0 6px;font-size:13px;font-weight:700;color:var(--muted)}
 .rf-cap:first-child{margin-top:0}
-.rf-queue{margin:0 0 8px;padding-inline-start:22px}
-.rf-queue li{display:flex;align-items:center;gap:6px;padding:3px 0}
-.rf-queue li .rf-t{flex:1}
+.rf-queue{margin:0 0 8px}
 .rf-group summary{cursor:pointer}
 .rf-row{display:flex;align-items:flex-start;gap:10px;width:100%;text-align:start;font:inherit;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 2px;cursor:pointer;color:var(--ink)}
 .rf-mk{flex:none;width:22px;height:22px;border-radius:50%;border:1.6px solid var(--c);display:grid;place-items:center;color:var(--c);font-weight:700;font-size:14px;line-height:1}
@@ -1219,6 +1217,13 @@ a.tri-opt,a.due{text-decoration:none}
 .rf-t{overflow-wrap:anywhere}
 .rf-m{font-size:12px;color:var(--muted)}
 .rf-none{color:var(--muted)}
+/* the review's own screens on the phone (11 Dec 2026, Matityahu: "רשימת הפעולות בתוך מסגרת קטנה ולא ממלאת את המסך"): no card in the screen –
+   the queue's list and the calendar day fill the width, like the blank page of "ריקון הראש" */
+@media (max-width:600px){
+  .rvfill-host{padding:8px 16px 0}
+  .rvfill{max-width:none;background:none;border:0;border-radius:0;box-shadow:none;padding:0}
+  .rvw-box{background:none;border:0;border-radius:0;box-shadow:none}
+}
 /* 6 Dec 2026: the sorting sentence, ✓ that waits, the project title */
 .sg-seg{display:inline-flex;align-items:center;gap:1px;max-width:100%;min-width:0}
 .sg-seg:has(.qa-date){flex:0 1 auto}
@@ -10607,11 +10612,14 @@ function rvFillPage(view){
   const f=focusNow(), q=[f.main, ...f.later].filter(Boolean);
   // the queue as it stands
   const qh=document.createElement("p"); qh.className="rf-cap"; qh.textContent = q.length ? "בתור · "+q.length : "התור ריק"; pg.append(qh);
-  if (q.length){ const ql=document.createElement("ol"); ql.className="rf-queue";
-    for (const id of q){ const it=itemOf(id); if (!it) continue; const li=document.createElement("li");
-      li.append(Object.assign(document.createElement("span"),{className:"rf-t", textContent:it.text||""}));
-      const x=document.createElement("button"); x.type="button"; x.className="rm-s"; x.textContent="×"; x.setAttribute("aria-label","להוציא מהתור"); x.addEventListener("click", ()=>queueToggle(id).catch(report));
-      li.append(x); ql.append(li); }
+  // 11 Dec 2026 (Matityahu: "משהו מפריע לי בעיצוב פה"): the queue in the same rows as the actions below – ✓ = in the queue, a tap takes it out
+  if (q.length){ const ql=document.createElement("div"); ql.className="rf-queue";
+    for (const id of q){ const it=itemOf(id); if (!it) continue; const pl=isMoment(id) ? null : placeOf(it);
+      const b=document.createElement("button"); b.type="button"; b.className="rf-row on"; b.style.setProperty("--c",`var(--${pl?.area?.hue||"a8"})`); b.setAttribute("aria-label","להוציא מהתור: "+(it.text||""));
+      const mk=document.createElement("span"); mk.className="rf-mk"; mk.textContent="✓";
+      const tx=document.createElement("span"); tx.className="rf-tx"; tx.append(Object.assign(document.createElement("span"),{className:"rf-t", textContent:it.text||""}));
+      const meta=pl ? (pl.name || pl.area?.name || "") : ""; if (meta) tx.append(Object.assign(document.createElement("span"),{className:"rf-m", textContent:meta}));
+      b.append(mk, tx); b.addEventListener("click", ()=>queueToggle(id).catch(report)); ql.append(b); }
     pg.append(ql); }
   // the actions, grouped by the labelled free time
   const rows=rvFillRows(), used=new Set(), g=freeGroups();
