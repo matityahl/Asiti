@@ -254,6 +254,9 @@
 ## "חוזרת" (7 בדצמבר)
 - הסעיף "חוזרת" ב־`openDatePicker`: שבבי "כל כמה" (`freq`), שורת ימים `.dt-wd` שהיא הכלל עצמו (`daysOn`), "א'–ה'" (`.dt-wk`), שורת "הפעמים הקרובות" (`.dt-next`), ומקופל `rcMore` (`.dt-more`): מונה `.dt-step`, "מהיום שעשיתי", סוף. פירוט וסימולציה – `docs/round-recur.md`.
 
+## חלון הפעולה – "סגירה" ו"עשיתי" (11 בדצמבר 2026)
+- `renderActDlg`: בתחתית (`.ad-row`) הכפתור הבולט הוא **"✓ סגירה"** – רק סוגר (כל שינוי בחלון נשמר מיד). **"עשיתי"** עבר לעיגול הסימון בראש החלון, ליד השם (`.chk.ad-chk`, `--c:var(--accent)`), כמו בשורות; רק לפעולה פתוחה שאינה ממתין (בממתין – "איפה זה עומד?"). אותו חלון בטלפון ובמחשב.
+
 ## מודל הנתונים
 - **area**: `{name, hue:"a1".."a8", order, subs:[{id,name}], art?, artLib?, concepts?}`.
 - **project**: `{name, area, areaAuto, kind, icon, iconBy ("auto"|"claude"|"lib"), outcome, order, sub, createdAt, concepts?, dates?, notPeople?}`; `dates:{plan?:{d}, deadline?:{d}}` רק ל־project (`projDates`, `setProjDates`, `openProjDates`). לפרויקט רק דדליין (`plan` ישן מוצג כ"מתוכנן", `PROJ_NAME`; הסקירה המהירה מציעה להמיר אותו). `notPeople:[personIds]` = "לא קשור" לאזכור.

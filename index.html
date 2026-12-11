@@ -665,6 +665,7 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .undo-fab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ad{gap:14px}
 .ad .head{align-items:flex-start;gap:10px}
+.ad-chk{--c:var(--accent);width:24px;height:24px;margin-top:9px}
 .ad-title{flex:1;min-width:0;resize:none;overflow:hidden;border:1px solid transparent;border-radius:10px;background:transparent;font:inherit;font-size:21px;font-weight:700;line-height:1.3;color:var(--ink);padding:4px 6px}
 .ad-title:hover{border-color:var(--line)}
 .ad-title:focus{outline:none;border-color:var(--accent);background:var(--bg)}
@@ -8872,6 +8873,9 @@ function renderActDlg(fresh){
   ti.addEventListener("change", ()=>{ const v=ti.value.trim().replace(/\s+/g," "); if (!v){ ti.value=a.text; return; } Actions.rename(id, v).catch(report); });
   ti.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); ti.blur(); } });
   const x=document.createElement("button"); x.type="button"; x.className="x"; x.setAttribute("aria-label","לסגור"); x.textContent="×"; x.addEventListener("click", ()=>actDlg.close());
+  // "עשיתי" = the check circle by the title, as in every row (11 Dec 2026: the big button at the bottom read as "save")
+  if (!a.done && !isFollow(a)){ const ck=document.createElement("button"); ck.type="button"; ck.className="chk ad-chk"; ck.setAttribute("aria-label","עשיתי ✓"); ck.title="עשיתי"; ck.append(checkIcon());
+    ck.addEventListener("click", ()=>{ actDlg.close(); Actions.complete(id).catch(report); }); head.append(ck); }
   head.append(ti, favBtn(a.fav, "להוסיף למועדפים", v=>store.updateAction(id, {fav:v||null})), x); box.append(head);
   if (a.shot){ const im=document.createElement("img"); im.className="tri-shot ad-shot"; im.alt="צילום המסך"; im.src=shotUrl(a); im.addEventListener("click", ()=>im.classList.toggle("big")); box.append(im); }
   { const au=audioEl(a, "tri-audio"); if (au) box.append(au); }
@@ -8936,7 +8940,7 @@ function renderActDlg(fresh){
   // actions
   const row=document.createElement("div"); row.className="ad-row";
   if (!a.done && isFollow(a)) box.append(waitBox(a, {id, before:()=>actDlg.close(), after:()=>{ if (actDlg.open) actDlg.close(); }}));   // a follow-up: "איפה זה עומד?" instead of "עשיתי" (11 Dec 2026)
-  else if (!a.done){ const dn=document.createElement("button"); dn.type="button"; dn.className="btn"; dn.textContent="עשיתי ✓"; dn.addEventListener("click", ()=>{ actDlg.close(); Actions.complete(id).catch(report); }); row.append(dn); }
+  { const cl=document.createElement("button"); cl.type="button"; cl.className="btn"; cl.textContent="✓ סגירה"; cl.addEventListener("click", ()=>actDlg.close()); row.append(cl); }   // every change is saved as it is made; this only closes (11 Dec 2026)
   const side=document.createElement("div"); side.className="ad-side";
   const mv=document.createElement("button"); mv.type="button"; mv.className="ghost"; mv.textContent="להעביר"; mv.addEventListener("click", ()=>{ actDlg.close(); openTriage(id,{mode:"assign", back:true}); });
   const del=document.createElement("button"); del.type="button"; del.className="ghost ad-del"; del.textContent="למחוק";
