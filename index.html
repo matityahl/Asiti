@@ -718,6 +718,7 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .bird-pick button{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:9px 12px;font:inherit;font-size:15px;cursor:pointer;text-align:start}
 .bird-pick button:hover{border-color:var(--accent)}
 .bird-ask p{margin:2px 4px 12px}
+.rv-wopen{margin-top:12px}.rv-wopen .rv-note{margin:0 0 6px}.rv-wopen .rv-in{flex:1 1 100%}.rv-quiet{margin-top:8px}
 .bird-pick small{color:var(--muted);font-size:12px}
 .pl-here{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
 .pl-here .dt-chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
@@ -10166,21 +10167,20 @@ function renderReview(){
     }
     else {
       const a=left[0]; rvSeen("w:"+a.id, a);
-      say(a.waiting ? "עדיין ממתין "+waitFor(a.waiting)+"?" : "מה קורה עם זה?");
-      body.append(rvEl("p","rv-note",[dueLabel(a), (doneW+1)+"/"+totalW].filter(Boolean).join(" · ")));
+      // 11 Dec 2026, Matityahu ("המסך הזה מבלבל, יותר מדי אפשרויות"): one question, three answers – טופל / דורש פעולה מצדי / עדיין ממתין
+      // (← מתי לבדוק שוב). No "אין חדש", "צריך להזכיר לו" (= an action of mine), "עכשיו", "להוסיף לתור" ("כי זו לא פעולה"); "למחוק" quiet.
+      say("איפה זה עומד?");
+      body.append(rvEl("p","rv-note",[a.waiting ? "ממתין "+waitFor(a.waiting) : "", dueLabel(a), (doneW+1)+"/"+totalW].filter(Boolean).join(" · ")));
       const row=rvEl("div","rv-row");
       const day=dayPlus;
       const refollow=async d=>{ try{ await store.updateAction(a.id, {due:{d}}); }catch(e){ report(e); } rvWaitMore=null; rvHandle("w:"+a.id); };
-      const more=rvWaitMore===a.id;
+      const more=rvWaitMore===a.id, mine=rvWaitMore==="mine:"+a.id;
       row.append(rvBtn("טופל", async()=>{ try{ await Actions.complete(a.id); }catch(e){ report(e); } rvWaitMore=null; rvHandle("w:"+a.id); }, "btn"),
-        rvBtn("אין חדש", ()=>{ rvWaitMore=null; rvHandle("w:"+a.id); }),
-        rvBtn("צריך להזכיר לו", async()=>{ try{ await store.updateAction(a.id, {...unFollow(), due:{d:todayStr()}}); toast("לביצוע היום"); }catch(e){ report(e); } rvWaitMore=null; rvHandle("w:"+a.id); }),
-        rvBtn("לבדוק שוב בעוד…", ()=>{ rvWaitMore=more ? null : a.id; rvReveal=!more; renderReview(); }, "ghost"+(more ? " on" : "")));
-      if (rvLate(a)) row.append(rvBtn("עכשיו", ()=>rvToNow(a.id, "w:"+a.id)));
-      if (rvMode==="quick") row.append(rvBtn("להוסיף לתור", ()=>rvAddQ(a.id, "w:"+a.id)));
-      row.append(rvDel(a, "w:"+a.id));
+        rvBtn("דורש פעולה מצדי", ()=>{ rvWaitMore=mine ? null : "mine:"+a.id; rvReveal=!mine; renderReview(); }, "ghost"+(mine ? " on" : "")),
+        rvBtn("עדיין ממתין", ()=>{ rvWaitMore=more ? null : a.id; rvReveal=!more; renderReview(); }, "ghost"+(more ? " on" : "")));
       body.append(row);
       if (more){
+        const box=rvEl("div","rv-wopen"); box.append(rvEl("p","rv-note","מתי לבדוק שוב?"));
         const r2=rvEl("div","rv-row");
         const man=rvBtn("תאריך…", e=>{ const r=man.getBoundingClientRect(); const cur=datesOf(a).find(x=>x.k==="follow")?.d || day(7);
           openDatePicker(null, r, e.clientX || r.left+r.width/2, {due:{d:cur}, kind:"follow", dayOnly:true, title:"מתי לבדוק שוב?",
@@ -10188,9 +10188,23 @@ function renderReview(){
         r2.append(rvBtn("מחר", ()=>refollow(day(1))), rvBtn("עוד 3 ימים", ()=>refollow(day(3))), rvBtn("בשבוע הבא", ()=>refollow(day(7))),
           rvBtn("בעוד חודש", ()=>{ const d=new Date(), m=d.getMonth()+1; d.setMonth(m); if (d.getMonth()!==m%12) d.setDate(0);   // the same day next month (or its last day)
             refollow(isoDay(d)); }), man);
-        body.append(r2);
-        if (rvReveal){ rvReveal=false; rvShowIn(r2); }   // 11 Dec 2026, Matityahu: what opens is seen without scrolling
+        box.append(r2); body.append(box);
+        if (rvReveal){ rvReveal=false; rvShowIn(box); }   // what opens is seen without scrolling
       }
+      if (mine){   // his part is done (or a nudge is due): no longer waiting – an action of mine, in its words
+        const f=document.createElement("form"); f.className="rv-wopen";
+        f.append(rvEl("p","rv-note","מה הפעולה שלך?"));
+        const ii=rvEl("input","rv-in"); ii.id="rvMineIn"; ii.value=a.text||""; ii.setAttribute("aria-label","הפעולה שלך");
+        const r3=rvEl("div","rv-row"); r3.append(ii);
+        if (a.waiting){ const nudge="להזכיר "+waitFor(a.waiting); r3.append(rvBtn(nudge, ()=>{ ii.value=nudge; ii.focus(); })); }
+        const sv=rvEl("button","btn","לשמור"); sv.type="submit"; r3.append(sv); f.append(r3);
+        f.addEventListener("submit", async e=>{ e.preventDefault(); const text=ii.value.trim()||a.text;
+          try{ await store.updateAction(a.id, {...unFollow(), due:null, text}); toast("פעולה שלך – בפרויקט"); }catch(er){ report(er); }
+          rvWaitMore=null; rvHandle("w:"+a.id); });
+        body.append(f);
+        if (rvReveal){ rvReveal=false; rvShowIn(f); setTimeout(()=>{ ii.focus({preventScroll:true}); ii.select(); }, 80); }
+      }
+      { const q=rvEl("div","rv-quiet"); const del=rvDel(a, "w:"+a.id); del.className="quiet-link"+(rvConfirm==="adel:"+a.id ? " rv-warn" : ""); q.append(del); body.append(q); }
       // the far ones are not gone over one by one: a quiet line, open to see them
       const far=rvMode==="quick" ? [] : rvWaitFar();
       if (far.length){
