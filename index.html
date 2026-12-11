@@ -7189,7 +7189,7 @@ const sgNxOn = S => S.nx ?? !nextActions(S.dest).length;
 const sgNeedsDest = S => ["action","follow","item","idea","ref"].includes(S.kind) && !sgAgenda(S);
 /* the sorting as one Hebrew sentence (6 Dec 2026): "פעולה הבאה בשיפוצים בבית, עד יום ה׳", "ממתין לאביב בביטוח, לבדוק שוב מחר".
    Each part: {key, label, conn ("ב"/"ל" glued before it, "," after the part before it), need, hue}. The joining words are plain text. */
-const heIn = l => /^ה[^\s]/.test(l||"") ? l.slice(1) : l;   // "הבית" → (ב)"בית"
+const heIn = l => /^ה[^\s]/.test(l||"") ? l.slice(1) : l;   // "הבית" → (ב)"בית" – an area's name only; a project's stays whole (11 Dec 2026, Matityahu: "הזמנת שלט לחניה" came out "זמנת…")
 function sgDateText(dr, kind){
   const e=dr.due && dr.due.d ? dr.due : null, r=recurObj(dr.recur), out=[];
   if (r){ out.push("↻ "+recurLabel(r)); if (e && r.from!=="done" && e.d!==recurFirst(r)) out.push("הבאה: "+fmtDue(e.d,null)); }
@@ -7209,7 +7209,7 @@ function sgParts(S){
     if (sgNeedsDest(S)){
       if (S.newOn) add("dest", (S.kind==="item"?"רשימה חדשה: ":"פרויקט חדש: ")+S.newName, {conn:"ב", need:!S.newName.trim(), hue:S.area && S.kind!=="item" ? areaById(S.area)?.hue : null});
       else { const l=sgDestLabel(S.dest) ? [sgDestLabel(S.dest), ...sgAlso(S).map(l=>projects.get(l).name)].join(" + ") : "";
-        if (l) add("dest", S.kind==="item" ? "רשימת "+l : heIn(l), {conn:"ב", hue:S.kind==="item" ? null : hueOf(S.dest)}); else add("dest", S.kind==="item" ? "לאיזו רשימה?" : "לאן?", {need:true}); }
+        if (l) add("dest", S.kind==="item" ? "רשימת "+l : isAreaKey(S.dest) ? heIn(l) : l, {conn:"ב", hue:S.kind==="item" ? null : hueOf(S.dest)}); else add("dest", S.kind==="item" ? "לאיזו רשימה?" : "לאן?", {need:true}); }
       if (S.newOn && S.kind!=="item"){ const n=S.area ? areaById(S.area)?.name||"" : ""; add("area", n ? heIn(n) : "באיזה תחום?", {conn:n ? "ב" : "", need:!n, hue:S.area ? areaById(S.area)?.hue : null}); }   // a guessed area is trusted and stays in the sentence (8 Dec, Matityahu: "לסמוך על הניחוש, בלי לשאול שוב")
     }
     if (sgNxShow(S)) add("nx", sgNxOn(S) ? "הבאה" : "בהמשך");   // after "לאן": what comes and goes is last, the buttons before it stay put (Yoav, 7 Dec 2026)
