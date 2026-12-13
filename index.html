@@ -1685,6 +1685,7 @@ body.desk2 .listsview{max-width:var(--dk-w);margin:0}
 .dk-o.k-routine .dk-ok{display:none}
 .dk-o.k-routine .dn-t,.dn-p.k-routine .dn-t{color:var(--accent);font-weight:600}
 .pt-h{margin-top:6px}
+.rec-tag{font-size:12.5px;color:var(--muted);padding:1px 4px;white-space:nowrap}
 .pt-in{width:100%;font:inherit;font-weight:600;padding:8px 10px;border:1.5px solid var(--accent);border-radius:10px;background:var(--surface);color:var(--ink)}
 .projlist>.fold-box>.fold-b{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .dk-out .fold-b{gap:0}
@@ -5539,6 +5540,8 @@ function stepRow(id, s, kind, opts={}){
   if (opts.proj && opts.proj.extra){ const mo=document.createElement("span"); mo.className="pfx-more"; mo.textContent="+"+opts.proj.extra; mo.title="מופיעה בעוד "+opts.proj.extra+" מקומות"; meta.append(mo); }
   if (kind==="hid"){ const ht=document.createElement("span"); ht.className="hide-tag"; ht.textContent=hideBackLabel(s); meta.append(ht); }
   for (const dc of dueChips(s, s.id)) meta.append(dc);
+  // in a שוטף: the repeat itself, not only the next time (13 Dec 2026, Matityahu)
+  if (s.recur && projects.get(id) && kindOf(projects.get(id))==="routine"){ const rc=document.createElement("span"); rc.className="rec-tag"; rc.textContent="↻ "+recurLabel(s.recur); meta.append(rc); }
   { const lc=listChip(s); if (lc) meta.append(lc); }
   { const tt=tagText(s); if (tt) meta.append(tt); }
   { const al=alsoLists(s, id); if (al.length){ const t=document.createElement("span"); t.className="also-tag"; t.textContent="גם ב"+al.map(p=>p.name).join(", "); meta.append(t); } }
@@ -11549,6 +11552,7 @@ function dkRow(a, opts={}){
   { const tt=tagsOf(a); if (tt.length) line.append(dkEl("span","dr-tags",tt.map(x=>"@"+x).join(" "))); }
   const mt=dkMetaText(a); if (mt){ const m=dkEl("span","dr-m",mt); if (datesOf(a).some(e=>entryState(e)==="over")) m.classList.add("over"); line.append(m); }
   { const lc=listChip(a); if (lc) line.append(lc); }
+  if (opts.rec && a.recur) line.append(dkEl("span","dr-m dr-rec","↻ "+recurLabel(a.recur)));   // a שוטף: the repeat itself (13 Dec 2026)
   if (pin){ const pp=dkEl(opts.pname && opts.pid ? "button" : "span","dr-p",opts.pname||""); if (opts.pname) pp.title=opts.pname; if (opts.pname && opts.pid){ pp.type="button"; pp.addEventListener("click", e=>{ e.stopPropagation(); dkGo("p:"+opts.pid); }); } line.append(pp); }
   if (opts.extra){ const mo=dkEl("span","pfx-more","+"+opts.extra); mo.title="מופיעה בעוד "+opts.extra+" מקומות"; line.append(mo); }
   const hov=dkEl("span","dr-hov");
@@ -11716,7 +11720,7 @@ function renderDeskProject(view, pid){
   const rowOf = a => {
     if (a.milestone){ const m=dkEl("div","dk-ms"+(a.done?" done":"")); m.dataset.id=a.id; m.append(svgIcon("flag"), dkEl("span","",a.text+(msDay(a)?" · עד "+fmtDue(msDay(a),null):"")));
       m.addEventListener("click", e=>openMilestone(pid, a.id, m.getBoundingClientRect(), e.clientX)); return m; }
-    return dkRow(a, {pid, mark: nx.has(a.id) ? "הבאה" : null, cls: nx.has(a.id) ? "nx" : "", drag}); };
+    return dkRow(a, {pid, mark: nx.has(a.id) ? "הבאה" : null, cls: nx.has(a.id) ? "nx" : "", drag, rec:k==="routine"}); };
   for (const g of partGroups(pid, all)){   // a שוטף's folders (its parts); a project without parts – as before
     if (g.pt){ const {h, open}=partHead(pid, g.pt, g.items.length); list.append(h); if (!open) continue; }
     for (const a of g.items) list.append(rowOf(a)); }
