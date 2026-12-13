@@ -678,7 +678,6 @@ html.kb-on .tabs,html.kb-on .undo-fab,html.kb-on .cq-fab{display:none}
 .cq-w{color:var(--muted);font-size:13px}
 .cq-x{border:0;background:none;color:var(--muted);font-size:18px;width:32px;height:32px;border-radius:8px;cursor:pointer}
 .cq-x:hover{color:var(--ink);background:var(--line)}
-.ad-claude{align-self:flex-start;margin-top:2px}
 .undo-fab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ad{gap:14px}
 .ad .head{align-items:flex-start;gap:10px}
@@ -1018,12 +1017,6 @@ a.tri-opt,a.due{text-decoration:none}
 .pop-confirm p{margin:0;font-size:15px;font-weight:600;text-align:center}
 .pop-col{display:flex;flex-direction:column;gap:6px;align-items:stretch}
 .pop-col .ghost,.pop-confirm>.ghost{text-align:center}
-.cw-box{width:min(420px,calc(100vw - 40px))}
-.cw-h{margin:0;font-size:12px;font-weight:700;color:var(--muted)}
-.cw-ta{width:100%;box-sizing:border-box;min-height:96px;max-height:46dvh;resize:none;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px;line-height:1.5}
-.cw-st{margin:0;min-height:1em;font-size:12px;color:var(--muted)}
-.cw-row{justify-content:flex-start;gap:8px}
-.pp-cw{margin-inline-start:auto}
 .pop-primary{background:var(--accent);color:var(--accent-ink);border:0;border-radius:999px;padding:8px 16px;font-weight:600;cursor:pointer}
 .pop-del{background:none;border:1px solid var(--a6);color:var(--a6);border-radius:999px;padding:7px 16px;font-weight:600;cursor:pointer}
 .pop-del:hover{background:color-mix(in oklab,var(--a6) 10%,transparent)}
@@ -3362,143 +3355,6 @@ Reply with JSON only: {"steps":["...","..."]}`, {modelTier:"default", cache:fals
   }catch(e){ console.warn(e); if (!cqHold(e, "break", id, "פירוק לצעדים: "+a.text)) toast("קלוד לא הצליח לפרק. אפשר להוסיף שלבים ידנית."); }
   finally{ breaking.delete(id); render(); }
 }
-/* "לעבוד על זה עם Claude" (6 Dec 2026, evening): a short message that is ready to send – one concrete request and only the context that changes the answer.
-   Local first (by the verb / kind of the action, or by the state of the project), then Claude (quick) rewrites it if it answers in time.
-   A click opens a small window with the message (it can be edited) and "לפתוח ב־Claude": a new tab may open only straight from a click. */
-const cwOne = s => String(s||"").replace(/\s+/g," ").trim();
-const cwDay = d => longDate(new Date(d+"T12:00:00").getTime());
-const CW_VERBS=[
-  ["write", /^(לכתוב|לנסח|לענות|להגיב|לשלוח (מייל|הודעה|מכתב)|מייל|הודעה)\b/, /(מייל|מכתב|הודעה|פוסט|תגובה|ניוזלטר)/],
-  ["talk", /^(להתקשר|לדבר|לשאול|לתאם|לקבוע|לסגור עם|שיחה)\b/],
-  ["find", /^(לברר|לבדוק|לחפש|למצוא|ללמוד|להבין|לקרוא על|לעשות סדר ב)\b/],
-  ["buy", /^(לקנות|להזמין|לרכוש|להשוות|לבחור)\b/],
-  ["decide", /^(להחליט|לשקול|להתלבט)\b/],
-  ["plan", /^(לתכנן|להכין|לבנות|לארגן|לגבש|לסכם|לערוך|לעצב)\b/],
-];
-function cwVerb(t){ for (const [k, re, re2] of CW_VERBS) if (re.test(t) || (re2 && re2.test(t))) return k; return ""; }
-const CW_ASK={
-  write:"תכתוב לי טיוטה קצרה, בעברית ובטון ענייני, שאוכל לשלוח כמו שהיא.",
-  talk:"תכין לי נקודות קצרות לשיחה: מה לומר, מה לשאול ומה לבקש בסוף.",
-  find:"תבדוק בשבילי ותן לי תשובה קצרה וברורה, עם מקורות.",
-  buy:"תשווה לי 2–3 אפשרויות טובות ותמליץ על אחת, עם הסיבה.",
-  decide:"תן לי 2–3 אפשרויות, יתרון וחיסרון לכל אחת, והמלצה.",
-  plan:"תכין לי תוכנית קצרה בצעדים, מהצעד הראשון ועד הסוף.",
-  "":"מה הצעד הראשון הכי קטן כדי להתחיל? ואם אפשר – תעשה אותו איתי עכשיו.",
-};
-/* everything known about the action: the raw material for Claude (the old long brief) */
-function claudeFacts(id){
-  const a=actions.get(id); if (!a) return "";
-  const L=[], pl=placeOf(a), p=pl.pid ? projects.get(pl.pid) : null;
-  L.push("הפעולה: "+cwOne(a.text));
-  if (p){ L.push("הפרויקט: "+cwOne(p.name)+(kindOf(p)==="project" ? "" : kindOf(p)==="list" ? " (רשימה)" : " (שוטף)"));
-    if (p.outcome) L.push("איך זה ייראה כשגמור: "+cwOne(p.outcome));
-    if (p.why) L.push("למה: "+cwOne(p.why));
-    try{ const pt=partById(pl.pid, actPart(a, pl.pid)); if (pt) L.push("החלק: "+cwOne(pt.name)+(pt.outcome ? " – "+cwOne(pt.outcome) : "")); }catch(e){} }
-  if (pl.area) L.push("התחום: "+cwOne(pl.area.name));
-  if ((a.note||"").trim()) L.push("הערה: "+String(a.note).trim().slice(0,1500));
-  const subs=Array.isArray(a.subs) ? a.subs.filter(s=>s && s.t) : [];
-  if (subs.length) L.push("תת־פעולות:", ...subs.map(s=>(s.d ? "✓ " : "- ")+cwOne(s.t)));
-  const DN={plan:"ביום", deadline:"עד", follow:"לבדוק שוב"};
-  const ds=datesOf(a); if (ds.length) L.push("תאריכים: "+ds.map(e=>DN[e.k]+" "+cwDay(e.d)).join(" · "));
-  if (isFollow(a) && a.waiting) L.push("ממתין ל: "+cwOne(a.waiting));
-  if (a.agenda){ const pp=people.find(q=>q.id===a.agenda); if (pp) L.push("לדבר עם: "+cwOne(pp.name)); }
-  if (p){ const more=actionsOf(pl.pid).filter(x=>x.id!==id && !x.done && !x.milestone && !x.idea && !x.ref).slice(0,6);
-    if (more.length) L.push("עוד פעולות פתוחות בפרויקט:", ...more.map(x=>"- "+cwOne(x.text))); }
-  return L.join("\n");
-}
-/* the local message for one action */
-function claudeBrief(id){
-  const a=actions.get(id); if (!a) return "";
-  const t=cwOne(a.text).replace(/[.!]+$/,""), pl=placeOf(a), p=pl.pid ? projects.get(pl.pid) : null;
-  const who = a.agenda ? people.find(q=>q.id===a.agenda) : null;
-  const L=[]; let ask;
-  if (who){ L.push(`אני רוצה לדבר עם ${cwOne(who.name)} על: ${t}.`); ask=CW_ASK.talk; }
-  else if (isFollow(a) && a.waiting){ L.push(`אני ממתין ל${cwOne(a.waiting).replace(/^ל/,"")} בעניין: ${t}.`); ask="תנסח לי הודעת תזכורת קצרה ומנומסת, שאוכל לשלוח כמו שהיא."; }
-  else { const k=cwVerb(t); L.push(/^ל\S{2,}/.test(t) ? `אני צריך ${t}.` : `אני צריך לטפל בזה: "${t}".`); ask=CW_ASK[k]; }
-  if (p && kindOf(p)==="project") L.push(`זה בשביל הפרויקט "${cwOne(p.name)}"`+(p.outcome ? ` – המטרה: ${cwOne(p.outcome)}.` : "."));
-  const dl=datesOf(a).find(e=>e.k==="deadline");
-  if (dl) L.push("התאריך שלה: "+cwDay(dl.d)+".");
-  if ((a.note||"").trim()) L.push("פרטים: "+cwOne(a.note).slice(0,400));
-  const subs=(Array.isArray(a.subs) ? a.subs : []).filter(s=>s && s.t && !s.d).slice(0,5);
-  if (subs.length) L.push("הצעדים שחשבתי עליהם: "+subs.map(s=>cwOne(s.t)).join("; ")+".");
-  L.push("", ask);
-  return L.join("\n");
-}
-/* a project: what the help is about depends on its state */
-function projectFacts(pid){
-  const p=projects.get(pid); if (!p) return "";
-  const L=["הפרויקט: "+cwOne(p.name)+(kindOf(p)==="project" ? "" : kindOf(p)==="list" ? " (רשימה)" : " (שוטף)")];
-  if (p.outcome) L.push("איך זה ייראה כשגמור: "+cwOne(p.outcome));
-  if (p.why) L.push("למה: "+cwOne(p.why));
-  const ar=areaById(p.area); if (ar) L.push("התחום: "+cwOne(ar.name));
-  for (const e of projDates(p)) L.push((e.k==="deadline" ? "דדליין: " : "מתוכנן: ")+cwDay(e.d));
-  try{ const ps=partsOf(p).filter(x=>!x.done); if (ps.length) L.push("חלקים: "+ps.map(x=>cwOne(x.name)).join(" · ")); }catch(e){}
-  const nx=new Set(nextActions(pid).map(a=>a.id)), op=openActions(pid);
-  if (op.length) L.push("פעולות פתוחות:", ...op.slice(0,15).map(a=>"- "+cwOne(a.text)+(nx.has(a.id) ? " (הבאה)" : "")+(isFollow(a) && a.waiting ? " (ממתין ל"+cwOne(a.waiting)+")" : "")));
-  const ids=ideasIn(pid); if (ids.length) L.push("רעיונות: "+ids.slice(0,8).map(x=>cwOne(x.text)).join(" · "));
-  return L.join("\n");
-}
-function projectBrief(pid){
-  const p=projects.get(pid); if (!p) return "";
-  const k=kindOf(p), name=cwOne(p.name), op=openActions(pid).filter(a=>!a.idea && !a.ref), nx=nextActions(pid);
-  const goal = p.outcome ? ` המטרה: ${cwOne(p.outcome)}.` : "";
-  const list = xs => xs.slice(0,8).map(a=>"- "+cwOne(a.text)).join("\n");
-  if (k==="list") return `זו הרשימה שלי "${name}":\n${list(op) || "(עדיין ריקה)"}\n\nתעזור לי לסדר אותה: מה לעשות קודם, ומה חסר בה.`;
-  const dl=projDates(p).find(e=>e.k==="deadline");
-  const days = dl ? Math.round((new Date(dl.d+"T12:00:00")-new Date(todayStr()+"T12:00:00"))/864e5) : null;
-  if (!op.length) return `יש לי פרויקט: "${name}".${goal}\nעוד אין לו פעולה הבאה.\n\nתציע לי 3 פעולות הבאות אפשריות – צעדים קטנים ומוחשיים שאפשר לעשות מיד – ותמליץ באיזו להתחיל.`;
-  if (days!==null && days>=0 && days<=21) return `הפרויקט "${name}" צריך להיות גמור עד ${cwDay(dl.d)}.${goal}\nמה שנשאר:\n${list(op)}\n\nתעזור לי לתכנן מה לעשות בכל יום עד אז, כך שאסיים בזמן.`;
-  if (op.length>=6) return `בפרויקט "${name}" יש ${op.length} פעולות פתוחות:${goal ? "\n"+goal.trim() : ""}\n${list(op)}\n\nתעזור לי לבחור את 3 החשובות ובאיזה סדר לעשות אותן.`;
-  if (nx[0]) return claudeBrief(nx[0].id);
-  return `יש לי פרויקט: "${name}".${goal}\nמה שפתוח עכשיו:\n${list(op)}\n\nמה הצעד הבא הכי נכון כדי להתקדם?`;
-}
-/* Claude rewrites the local message (quick); kept for the session per context */
-const cwCache=new Map();
-async function cwRefine(facts, draft){
-  if (cwCache.has(facts)) return cwCache.get(facts);
-  const res=await sample.json(`Matityahu (a man, writes Hebrew) wants to open a new chat with an AI assistant about something from his task list, and send the first message without editing it.
-Write that first message, in natural Hebrew, first person masculine ("אני צריך"), addressing the assistant in masculine imperative ("תכתוב", "תכין").
-Rules: one concrete request that fits what the action really needs (a draft to send, talking points, research with sources, a comparison, options and a recommendation, a plan, or the first small step done together). Include only the context that changes the answer (a near deadline yes; the life area almost never). 2 to 6 short lines. No greeting, no "I'm using a task app", no empty placeholders, nothing for him to fill in.
-What is known:
-${facts}
-A draft written by simple rules (improve it, keep it short):
-${draft}
-Reply with JSON only: {"msg":"..."}`, {modelTier:"quick", cache:false});
-  const m=String(res?.msg||"").trim().slice(0,4000);
-  if (m) cwCache.set(facts, m);
-  return m;
-}
-function cwOpen(text){
-  try{ navigator.clipboard?.writeText(text).catch(()=>{}); }catch(e){}
-  const l=document.createElement("a"); l.href="https://claude.ai/new?q="+encodeURIComponent(text.slice(0,12000)); l.target="_blank"; l.rel="noopener noreferrer"; document.body.append(l); l.click(); l.remove();
-  toast("נפתחת שיחה חדשה עם Claude. ההודעה גם הועתקה.");
-}
-/* the small window: the message, and "לפתוח ב־Claude" */
-function cwPop(draft, facts, ev){
-  const t=ev && ev.currentTarget, r=t && t.getBoundingClientRect ? t.getBoundingClientRect() : {left:innerWidth/2, right:innerWidth/2, top:innerHeight/2, bottom:innerHeight/2, width:0, height:0};
-  const el=openPop("pop cw-pop", ev && ev.clientX ? ev.clientX : r.left+r.width/2, r);
-  const box=document.createElement("div"); box.className="pop-confirm cw-box";
-  const h=document.createElement("p"); h.className="cw-h"; h.textContent="ההודעה ל־Claude";
-  const ta=document.createElement("textarea"); ta.className="cw-ta"; ta.dir="rtl"; ta.value=cwCache.get(facts) || draft; ta.setAttribute("aria-label","ההודעה ל־Claude");
-  let touched=false; ta.addEventListener("input", ()=>{ touched=true; autosize(ta); st.textContent=""; });
-  const st=document.createElement("p"); st.className="cw-st";
-  const row=document.createElement("div"); row.className="pop-row cw-row";
-  const go=document.createElement("button"); go.type="button"; go.className="pop-primary"; go.textContent="לפתוח ב־Claude ↗";
-  go.addEventListener("click", ()=>{ const v=ta.value.trim(); if (!v) return; closeMenu(); cwOpen(v); });
-  const cp=document.createElement("button"); cp.type="button"; cp.className="ghost"; cp.textContent="להעתיק";
-  cp.addEventListener("click", ()=>{ try{ navigator.clipboard?.writeText(ta.value.trim()).then(()=>toast("ההודעה הועתקה")).catch(()=>{}); }catch(e){} });
-  row.append(go, cp); box.append(h, ta, st, row); el.append(box);
-  autosize(ta); placeMenu(); setTimeout(()=>go.focus({preventScroll:true}), 30);
-  if (cwCache.has(facts)){ st.textContent="✨ נוסח עם Claude"; return; }
-  if (!sample) return;
-  st.textContent="✨ Claude מחדד את הנוסח…";
-  cwRefine(facts, draft).then(m=>{
-    if (!pop || pop.el!==el) return;
-    if (m && !touched){ ta.value=m; autosize(ta); placeMenu(); st.textContent="✨ נוסח עם Claude"; } else st.textContent="";
-  }).catch(e=>{ console.warn(e); if (pop && pop.el===el) st.textContent=""; });
-}
-function workWithClaude(id, ev){ const d=claudeBrief(id); if (d) cwPop(d, claudeFacts(id), ev); }
-function workOnProject(pid, ev){ const d=projectBrief(pid); if (d) cwPop(d, projectFacts(pid)+"\n\n(The help is about the project as a whole, or its next action.)", ev); }
 const pickDlg=$("#pickDlg");
 backdropClose(pickDlg, ()=>pickDlg.close());
 async function choose(mode, id){
@@ -5817,7 +5673,6 @@ function stuckBox(id, after, opts={}){
       if (more==="re") sub.append(rephrase("מה הצעד הכי קטן שאפשר?", "הוקטן"));
     } else if (k==="feel"){
       steps.append(step("מה החלק הכי לא נעים?", ()=>toggle("hard"), more==="hard"));
-      steps.append(step("לעבוד על זה עם Claude ↗", e=>{ const ev={currentTarget:e.currentTarget, clientX:e.clientX}; workWithClaude(id, ev); }));
       steps.append(step("לבקש עזרה ממישהו", ()=>toggle("help"), more==="help"));
       if (more==="hard") sub.append(before("החלק הקשה, כצעד אחד", "לעשות אותו קודם", null, "נוסף הצעד הקשה – לפניה"));
       if (more==="help") sub.append(before("ממי לבקש?", "להוסיף \"לבקש עזרה\"", v=>"לבקש מ"+v+" עזרה: "+a.text, "נוספה פעולה: לבקש עזרה"));
@@ -6090,9 +5945,7 @@ function projFoot(pid){
   const sep=document.createElement("span"); sep.textContent=" · "; sep.className="quiet-sep";
   const rm=document.createElement("button"); rm.type="button"; rm.className="quiet-link"; rm.textContent="למחוק";
   sureClick(rm, "למחוק", ()=>{ closeDialog(); deleteProjectUndoable(pid).catch(report); });
-  const cw=document.createElement("button"); cw.type="button"; cw.className="quiet-link"; cw.textContent="לעבוד על זה עם Claude ↗"; cw.addEventListener("click", e=>workOnProject(pid, e));
-  const sep2=document.createElement("span"); sep2.textContent=" · "; sep2.className="quiet-sep";
-  f.append(cw, sep2, ti, sep, rm); return f;
+  f.append(ti, sep, rm); return f;
 }
 let dlgNextId=null;
 let dlgCfg={pid:null, open:false};   // the ⋯ settings of the open project window
@@ -6440,7 +6293,6 @@ function renderPP(fresh){
     for (const e of pds){ const c=ppBtn("due "+entryState(e)+(e.k==="deadline"?" dl":""), projDateLabel(e)); c.addEventListener("click", ev=>openProjDates(pid, c.getBoundingClientRect(), ev.clientX)); dr.append(c); }
     if (!pds.length){ const c=ppBtn("due add", "+ תאריך יעד"); c.addEventListener("click", ev=>openProjDates(pid, c.getBoundingClientRect(), ev.clientX)); dr.append(c); }
     if (p.noReview) dr.append(noReviewChip(pid, "due add"));
-    dr.append(ppBtn("quiet-link pp-cw", "לעבוד על זה עם Claude ↗", e=>workOnProject(pid, e)));
     head.append(dr); }
   const main=ppEl("div","pp-main");
   // why
@@ -9290,8 +9142,6 @@ function renderActDlg(fresh){
   const del=document.createElement("button"); del.type="button"; del.className="ghost ad-del"; del.textContent="למחוק";
   sureClick(del, "למחוק", ()=>{ const data=actions.get(id); actDlg.close(); store.deleteAction(id).then(()=>setUndo({kind:"restore", id, data})).catch(report); });
   side.append(mv, del); row.append(side);
-  if (!a.done && !isInbox(a)){ const wc=document.createElement("button"); wc.type="button"; wc.className="quiet-link ad-claude"; wc.textContent="לעבוד על זה עם Claude ↗";
-    wc.addEventListener("click", e=>workWithClaude(id, e)); box.append(wc); }
   box.append(row);
 
   const keepPop = pop && actDlg.contains(pop.el) ? [pop.scrim, pop.el] : [];
@@ -11667,7 +11517,6 @@ function dkCard(a){
   const ft=dkEl("div","dr-foot");
   const q=(l, fn, cls)=>{ const b=dkEl("button","quiet-link"+(cls?" "+cls:""), l); b.addEventListener("click", fn); ft.append(b); return b; };
   q("עוד…", ()=>{ dkOpen=null; openActionDetail(id); }).title="סוג, תזכורת, תאריך יצירה ועוד";
-  if (!a.done && !isInbox(a)) q("לעבוד על זה עם Claude ↗", e=>workWithClaude(id, e));
   const del=q("למחוק", ()=>{}, "dr-del"); sureClick(del, "בטוח? למחוק", ()=>{ const data={...actions.get(id)}; dkOpen=null; store.deleteAction(id).then(()=>setUndo({kind:"restore", id, data})).catch(report); });
   q("לסגור (Esc)", ()=>{ dkOpen=null; dkPick=null; render(); }, "dr-close");
   c.append(ft);
@@ -12252,7 +12101,7 @@ const TOUR=[
   {t:"תאריכים: רק כשהם אמיתיים", h:"next", spot:()=>tourNav("next"), say:["ב\"הפעולות הבאות\" רואים את כל מה שאפשר לעשות עכשיו. רוב הפעולות לא צריכות תאריך בכלל, ותאריך מומצא רק מלכלך את הרשימה.","לכל פריט יש לכל היותר תאריך אחד – פעולה, ממתין, פריט ברשימה – ואפשר שיחזור: כל יום, כל שבוע, כל חודש…","ולכל פריט עם תאריך: האם הוא מופיע ברשימות תמיד, או רק מהתאריך. פעולה – תמיד, כדי שאפשר יהיה להתקדם בה בזמן; ממתין – רק מהתאריך, כשמגיע הזמן לבדוק.","הדרך הכי מהירה היא לכתוב במילים: \"מחר ב־10\", \"כל יום ב׳\", \"15/12\", \"כל חודש ב־1\"."], ex:["\"להגיש דוח שנתי\" – 31.12, מופיע תמיד.","\"לשלם ארנונה\" – כל חודש ב־10.","\"להזמין מתנה ליום ההולדת של רון\" – 1.3, רק מהתאריך."]},
   {t:"ממתינים ואנשים", h:"next", spot:()=>tourNav("next"), say:["כשהצעד הבא תלוי במישהו אחר, רושמים אותו כממתין: אצל מי הכדור, ומתי לבדוק. הממתין לא מפריע ברשימה, וביום שנקבע הוא חוזר ומזכיר לשאול.","ויש דברים שלא צריך לעשות, רק לדבר עליהם עם מישהו בהזדמנות הבאה. אלה נשמרים אצל אותו אדם, תחת \"לדבר עם\"."], ex:["\"ממתין: הצעת מחיר מהנגר\" – לבדוק ביום ראשון.","\"לדבר עם אבא: מה עושים בחג\" – יעלה כשתפתחו את הדף של אבא."]},
   {t:"רעיונות וחומר עזר", h:"projects", spot:()=>tourNav("map"), say:["לא כל דבר הוא פעולה. מה שאולי יקרה פעם – רעיון. מה שצריך רק לשמור ולעיין בו – חומר עזר.","שניהם נשמרים בתוך הפרויקט או התחום, ולא נכנסים לשום רשימת עבודה, כך שהרשימות נשארות נקיות. בסקירה השבועית עוברים על הרעיונות, ומה שהבשיל הופך לפעולה או לפרויקט."], ex:["\"ללמוד לנגן בעוד\" – רעיון.","\"מספר הפוליסה של ביטוח הרכב\" – חומר עזר בתחום \"רכב\"."]},
-  {t:"עכשיו: פעולה אחת", h:"", spot:()=>tourNav("now"), say:["כשמגיע הזמן לעבוד, לא צריך לעבור על כל הרשימות. במסך \"עכשיו\" בוחרים פעולה אחת ועובדים רק עליה.","ההצעות נבנות לפי מה שדחוף (דדליינים ותאריכים) ולפי המקום שבו נמצאים. מה שלא מתאים עכשיו – \"אחר כך\".","מכל פעולה אפשר לפתוח שיחה עם Claude שכבר יודע את הפרטים: \"לעבוד על זה עם Claude\"."], ex:["בבית בערב מוצע \"לתקן את ידית הארון\", ולא \"להתקשר לספק\" – המשרד כבר סגור."]},
+  {t:"עכשיו: פעולה אחת", h:"", spot:()=>tourNav("now"), say:["כשמגיע הזמן לעבוד, לא צריך לעבור על כל הרשימות. במסך \"עכשיו\" בוחרים פעולה אחת ועובדים רק עליה.","ההצעות נבנות לפי מה שדחוף (דדליינים ותאריכים) ולפי המקום שבו נמצאים. מה שלא מתאים עכשיו – \"אחר כך\"."], ex:["בבית בערב מוצע \"לתקן את ידית הארון\", ולא \"להתקשר לספק\" – המשרד כבר סגור."]},
   {t:"הסקירות: לשמור על האמון", h:"", spot:()=>tourNav("review"), say:["השיטה עובדת רק כשסומכים על הרשימות, וסומכים עליהן רק כשהן מעודכנות. לכן חוזרים אליהן בקביעות, והשחף מוביל את הדרך – מסך אחרי מסך.","הסקירה המהירה – פעם או פעמיים ביום, כמה דקות: לרוקן את הדלי, לבדוק את הממתינים, להחליט מה להיום.","הסקירה המלאה – פעם בשבוע, כחצי שעה: לרוקן את הראש, לעבור על היומן אחורה וקדימה, לעבור על הממתינים ועל מה שצריך לדבר עליו עם אנשים, לוודא שלכל פרויקט יש פעולה הבאה, לעבור על הרעיונות, ובסוף – לעבור על התחומים ולשאול מה חדש כדאי להתחיל."]},
   {t:"סדר עבודה מומלץ", h:"", say:["בבוקר: סקירה מהירה, ואז \"עכשיו\".","במהלך היום: כל דבר חדש נרשם מיד ונכנס לדלי, בלי לעצור את מה שעושים.","פעם ביום: לרוקן את הדלי עד הסוף.","פעם בשבוע: הסקירה המלאה."], ex:["יום רגיל: 8:30 סקירה מהירה, חמש דקות. אחר כך \"עכשיו\" – פעולה אחר פעולה. בצהריים עולים שלושה דברים, ונרשמים בפלוס. בערב: שלושת הפריטים בדלי ממוינים בדקה. ביום שישי בבוקר: הסקירה המלאה, עם קפה."], note:"GTD® ו־Getting Things Done® הם סימנים רשומים של David Allen Company. אין קשר לחברה ואין ממנה אישור."},
 ];
