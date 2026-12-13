@@ -5541,7 +5541,7 @@ function stepRow(id, s, kind, opts={}){
   if (kind==="hid"){ const ht=document.createElement("span"); ht.className="hide-tag"; ht.textContent=hideBackLabel(s); meta.append(ht); }
   for (const dc of dueChips(s, s.id)) meta.append(dc);
   // in a שוטף: the repeat itself, not only the next time (13 Dec 2026, Matityahu)
-  if (s.recur && projects.get(id) && kindOf(projects.get(id))==="routine"){ const rc=document.createElement("span"); rc.className="rec-tag"; rc.textContent=recurLabel(s.recur);   // the date chip already carries ↻ meta.append(rc); }
+  if (s.recur && projects.get(id) && kindOf(projects.get(id))==="routine"){ const rc=document.createElement("span"); rc.className="rec-tag"; rc.textContent=recurLabel(s.recur); meta.append(rc); }   // no ↻ here: the date chip already carries it
   { const lc=listChip(s); if (lc) meta.append(lc); }
   { const tt=tagText(s); if (tt) meta.append(tt); }
   { const al=alsoLists(s, id); if (al.length){ const t=document.createElement("span"); t.className="also-tag"; t.textContent="גם ב"+al.map(p=>p.name).join(", "); meta.append(t); } }
