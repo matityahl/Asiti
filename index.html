@@ -9115,16 +9115,17 @@ function eventRange(text){
 function adKindBox(id, a){
   const conts=actionProjects(a), cont=conts[0]||null, inList = !!(cont && !isAreaKey(cont) && projects.get(cont) && kindOf(projects.get(cont))==="list");
   const areaId = cont ? (isAreaKey(cont) ? cont.slice(5) : projects.get(cont)?.area) : null;
-  const cur = a.idea ? "idea" : a.ref ? "ref" : isFollow(a) ? "follow" : inList ? "item" : "action";
+  const cur = a.agenda ? "agenda" : a.idea ? "idea" : a.ref ? "ref" : isFollow(a) ? "follow" : inList ? "item" : "action";
+  const unAgenda = cur==="agenda" ? {agenda:null} : {};   // a "לדבר עם" item that becomes another kind leaves the person's agenda (13 Dec 2026)
   const w=document.createElement("div"); w.className="ad-more";
   const seg=document.createElement("div"); seg.className="qs-chips ad-kind"; seg.setAttribute("role","radiogroup"); seg.setAttribute("aria-label","סוג הפריט");
-  const snap=()=>{ const x=actions.get(id)||a; return {idea:x.idea||null, ref:x.ref||null, follow:x.follow||null, waiting:x.waiting||null, due:x.due||null, show:x.show||null, projects:x.projects||[], ord:x.ord||{}, inbox:!!x.inbox}; };
+  const snap=()=>{ const x=actions.get(id)||a; return {agenda:x.agenda||null, idea:x.idea||null, ref:x.ref||null, follow:x.follow||null, waiting:x.waiting||null, due:x.due||null, show:x.show||null, projects:x.projects||[], ord:x.ord||{}, inbox:!!x.inbox}; };
   // leaving a list for an action or a follow-up: it goes to the area itself
   const outOfList=()=>inList && areaId ? {projects:[areaKey(areaId)], ord:{[areaKey(areaId)]:nextOrd(areaKey(areaId))}} : {};
   const toAction=async k=>{ const was=snap();
-    try{ await store.updateAction(id, {idea:k==="idea"||null, ref:k==="ref"||null, ...(cur==="follow"?unFollow():{}), ...(k==="action"?outOfList():{})}); setUndo({kind:"fields", id, data:was});
+    try{ await store.updateAction(id, {idea:k==="idea"||null, ref:k==="ref"||null, ...unAgenda, ...(cur==="follow"?unFollow():{}), ...(k==="action"?outOfList():{})}); setUndo({kind:"fields", id, data:was});
       toast(k==="idea" ? "נגנז כרעיון" : k==="ref" ? "עבר לחומר עזר" : "עכשיו זו פעולה"); }catch(e){ report(e); } };
-  for (const [k,l] of AD_KINDS){
+  for (const [k,l] of (cur==="agenda" ? [["agenda","לדבר עם"], ...AD_KINDS] : AD_KINDS)){
     if (k==="event" && recurObj(a)) continue;   // a repeat stays an action (the event would need its rule too)
     const b=document.createElement("button"); b.type="button"; b.className="qs-chip"; b.setAttribute("role","radio"); b.setAttribute("aria-checked",String(k===cur)); b.setAttribute("aria-pressed",String(k===cur)); if (k===adMore && k!==cur) b.classList.add("open");
     const t=document.createElement("span"); t.textContent=l; b.append(t);
@@ -9140,7 +9141,7 @@ function adKindBox(id, a){
   if (adMore==="follow"){   // with whom; the follow-up date a week on unless it has one (changeable in the dates row above)
     const setWho=async name=>{ const n=personName(name); if (!n) return; const was=snap();
       const f=dueOf(a)||{d:dayPlus(7)};   // the one date stays – now the day to check again
-      try{ await Actions.setFollow(id, n, f.d); if (cur!=="follow") await store.updateAction(id, outOfList()); setUndo({kind:"fields", id, data:was}); adMore=null; toast(waitText(n)+", "+followWhen(f.d)); }catch(e){ report(e); } };
+      try{ await Actions.setFollow(id, n, f.d); if (cur!=="follow") await store.updateAction(id, {...outOfList(), ...unAgenda}); setUndo({kind:"fields", id, data:was}); adMore=null; toast(waitText(n)+", "+followWhen(f.d)); }catch(e){ report(e); } };
     const cw=personByName(a.waiting||"")?.id;
     const pc=people.map(pp=>chip(pp.name, cw===pp.id, ()=>setWho(pp.name)));
     line("אצל מי", pc);
@@ -9171,7 +9172,7 @@ function adKindBox(id, a){
   if (adMore==="item"){   // which list: the lists of its area first
     const lists=projectList().filter(p=>kindOf(p)==="list").sort((x,y)=>(y.area===areaId)-(x.area===areaId));
     const toList=async lid=>{ const was=snap(); const x=actions.get(id)||a;
-      try{ await store.updateAction(id, {projects:[lid], ord:{[lid]:(x.ord&&x.ord[lid]!=null)?x.ord[lid]:nextOrd(lid)}, inbox:false, idea:null, ref:null, ...(cur==="follow"?unFollow():{})}); setUndo({kind:"fields", id, data:was}); adMore=null; toast("עבר לרשימה "+(projects.get(lid)?.name||"")); }catch(e){ report(e); } };
+      try{ await store.updateAction(id, {projects:[lid], ord:{[lid]:(x.ord&&x.ord[lid]!=null)?x.ord[lid]:nextOrd(lid)}, inbox:false, idea:null, ref:null, ...unAgenda, ...(cur==="follow"?unFollow():{})}); setUndo({kind:"fields", id, data:was}); adMore=null; toast("עבר לרשימה "+(projects.get(lid)?.name||"")); }catch(e){ report(e); } };
     // already an item: a list chip adds or removes that list (one item in several lists); otherwise it moves there
     const toggle=async lid=>{ const was=snap(), x=actions.get(id)||a, cs=actionProjects(x), on=cs.includes(lid);
       if (on && cs.filter(isListId).length<2) return;
@@ -9277,7 +9278,7 @@ function renderActDlg(fresh){
   // creation
   const meta=document.createElement("p"); meta.className="ad-meta";
   // what it is – changeable here: an action, a follow-up (parked with someone), an item on a list, a project, an idea, reference material
-  if (!isInbox(a) && !a.milestone && !a.agenda && !a.done) box.append(adKindBox(id, a));
+  if (!isInbox(a) && !a.milestone && !a.done) box.append(adKindBox(id, a));   // also "לדבר עם" items (13 Dec 2026)
   const bits=[]; if (a.createdAt) bits.push("נוצרה ב־"+longDate(a.createdAt)); if (a.done && a.doneAt) bits.push("בוצעה ב־"+longDate(a.doneAt)); meta.textContent=bits.join(" · "); if (bits.length) box.append(meta);
 
   // actions
