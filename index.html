@@ -5915,6 +5915,7 @@ function renderDialog(fresh){
   outcome.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); outcome.blur(); } });
   orow.append(outcome);
   if (!(p.outcome||"").trim()){ const ob=claudeBtn(KINDS[kindOf(p)].outcomeAsk,"outcome"); if(ob){ ob.classList.add("at-outcome"); orow.append(ob); } }
+  if (kindOf(p)==="routine") orow.hidden=true;   // שוטף: no outcome line (13 Dec 2026)
   const drow=document.createElement("div"); drow.className="proj-dates";
   if (kindOf(p)==="project"){
     const pds=projDates(p);
@@ -5934,7 +5935,8 @@ function renderDialog(fresh){
   const nxts=byDay ? [] : nextActions(id), waitA = !byDay && !nxts.length ? projWaiting(id) : null;
   const rest=act.filter(a=>!nxts.includes(a) && a!==waitA);
   dlgNextId = nxts[0]?.id || waitA?.id || null;
-  if (byDay){
+  const rtClean = kindOf(p)==="routine";   // שוטף (13 Dec 2026, Matityahu: "בלי תיאור התוצאה למעלה, ובלי 'היום'. רק רשימה של הפעולות השוטפות, עם חלוקה לתיקיות")
+  if (byDay && !rtClean){
     const t=todayStr(), tm=dayPlus(1);
     const dOf=a=>minDue(a);
     const today=act.filter(a=>{ const d=dOf(a); return d && d<=t; }), tomorrow=act.filter(a=>dOf(a)===tm);
@@ -5949,7 +5951,7 @@ function renderDialog(fresh){
   const mss = byDay ? [] : milestonesOf(id);
   if (byDay){
     if (rest.length){
-      if (activeParts(id).length){   // a שוטף with folders: each folder open, unless folded by hand (13 Dec 2026)
+      if (rtClean || activeParts(id).length){   // a שוטף: the whole list, by its folders: each folder open, unless folded by hand (13 Dec 2026)
         for (const g of partGroups(id, rest)){ if (g.pt){ const {h, open}=partHead(id, g.pt, g.items.length); sec.append(h); if (!open) continue; }
           if (g.items.length){ const list=document.createElement("div"); list.className="later-list"; for (const s of g.items) list.append(stepRow(id,s,"later")); sec.append(list); } }
       } else {
@@ -11686,7 +11688,7 @@ function renderDeskProject(view, pid){
   const oc=dkEl("input","dk-outcome"); oc.id="dkpOutcome"; oc.value=p.outcome||""; oc.maxLength=200; oc.placeholder=KINDS[k].outcomePlaceholder||"איך זה ייראה כשגמור?"; oc.setAttribute("aria-label","התוצאה");
   oc.addEventListener("change", ()=>{ const v=oc.value.trim().replace(/\s+/g," "); const cur=projects.get(pid); if (cur && v!==(cur.outcome||"")) store.updateProject(pid,{outcome:v}).catch(report); });
   oc.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); oc.blur(); } });
-  frag.append(crumb, nm, ...(KINDS[k].asList && !p.outcome ? [] : [oc]));   // a list is not "done" (Noa, 20 Dec): no outcome question
+  frag.append(crumb, nm, ...((KINDS[k].asList && !p.outcome) || k==="routine" ? [] : [oc]));   // a שוטף: no outcome line (13 Dec 2026)   // a list is not "done" (Noa, 20 Dec): no outcome question
   const meta=dkEl("div","dk-pmeta");
   { const ks=dkEl("select","dk-ksel"); ks.setAttribute("aria-label","סוג"); ks.title="סוג: פרויקט, שוטף או רשימה";
     for (const [v,d] of Object.entries(KINDS)){ const o=dkEl("option","",d.label); o.value=v; o.selected=v===k; ks.append(o); }
