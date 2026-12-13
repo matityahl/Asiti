@@ -6736,7 +6736,12 @@ function openPerson(pid, rect, x){
     const box=document.createElement("div"); box.className="pop-confirm";
     const h=document.createElement("p"); h.className="pop-h"; h.textContent=p.name; box.append(h);
     const sec=(cap, items, mk)=>{ const c=document.createElement("p"); c.className="pp-cap"; c.textContent=cap; box.append(c); if (!items.length){ const e=document.createElement("p"); e.className="pp-none"; e.textContent="אין"; box.append(e); } for (const a of items) box.append(mk(a)); };
-    sec("ממתין לו", waitingOn(p), a=>{ const b=document.createElement("button"); b.type="button"; b.className="pp-row"; b.append(svgIcon("eye"), document.createTextNode(a.text)); const f=datesOf(a).find(e=>e.k==="follow"); if (f){ const d=document.createElement("span"); d.className="pp-d"; d.textContent=followWhen(f.d); b.append(d); } b.addEventListener("click", ()=>{ closeMenu(); openActionDetail(a.id); }); return b; });
+    /* 13 Dec 2026 (מתיתיה): a row per project, not per action – "שם הפעולה בלי שם הפרויקט לא אומר הרבה". No project → the action's text; several in one project → one row (the nearest follow-up), opening the project */
+    const wg=new Map(); for (const a of waitingOn(p)){ const pl=placeOf(a), k=pl.pid||(pl.area?"area:"+pl.area.id:"a:"+a.id); if (!wg.has(k)) wg.set(k,{pl, list:[]}); wg.get(k).list.push(a); }
+    sec("ממתין לו", [...wg.values()], g=>{ const a=g.list[0], one=g.list.length===1; const b=document.createElement("button"); b.type="button"; b.className="pp-row"; b.append(svgIcon("eye"), document.createTextNode(g.pl.name||(one?a.text:g.pl.area?.name)||a.text));
+      const fd=g.list.map(x=>datesOf(x).find(e=>e.k==="follow")?.d).filter(Boolean).sort()[0]; const bits=[!one?g.list.length+" פריטים":"", fd?followWhen(fd):""].filter(Boolean); if (bits.length){ const d=document.createElement("span"); d.className="pp-d"; d.textContent=bits.join(" · "); b.append(d); }
+      b.title=g.list.map(x=>x.text).join(" · ");
+      b.addEventListener("click", ()=>{ closeMenu(); if (!one && g.pl.pid) openProject(g.pl.pid); else openActionDetail(a.id); }); return b; });
     sec("לדבר איתו על", agendaOf(p.id), a=>{ const w=document.createElement("div"); w.className="pp-ag";
       const c=document.createElement("button"); c.type="button"; c.className="chk"; c.setAttribute("aria-label","דיברנו"); c.append(checkIcon()); if (pendIs(a.id)) w.classList.add("pend"); c.addEventListener("click", ()=>pendDoneTap(a.id, w, async()=>{ await Actions.complete(a.id); paint(); }));
       const t=document.createElement("span"); t.textContent=a.text; w.append(c,t); return w; });
