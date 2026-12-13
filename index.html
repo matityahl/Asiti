@@ -1679,6 +1679,13 @@ body.desk2 .listsview{max-width:var(--dk-w);margin:0}
 .fold-box>.fold-h{background:none;border-bottom:1px solid var(--line);border-radius:10px 10px 0 0;margin-bottom:8px}
 .fold-b{display:flex;flex-direction:column;gap:8px}
 .projlist>.fold-box{grid-column:1/-1}
+.projlist>.rt-h{grid-column:1/-1}
+.fold-h.rt-h{background:color-mix(in oklab,var(--accent) 10%,transparent);color:var(--accent);padding-inline:10px}
+.fold-h.rt-h:hover{background:color-mix(in oklab,var(--accent) 16%,transparent)}
+.fold-h.rt-h .fold-c{color:color-mix(in oklab,var(--accent) 70%,var(--muted))}
+.fold-box.rt-box{border-color:color-mix(in oklab,var(--accent) 40%,var(--line));background:color-mix(in oklab,var(--accent) 6%,var(--bg,transparent))}
+.fold-box.rt-box>.fold-h.rt-h{background:none}
+.rt-box .dk-ok{display:none}
 .projlist>.fold-box>.fold-b{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .dk-out .fold-b{gap:0}
 .dn-ps .fold-box{padding:0 4px 4px;border-radius:10px;border-width:1px;margin:2px 0}
@@ -2739,8 +2746,8 @@ function renderArea(view, a, list){
   const listEl=document.createElement("div"); listEl.className="projlist";
   if (!list.length && !openActions(areaKey(a.id)).length){ const e=emptyState("grid", "עוד אין כאן פרויקטים", ""); e.style.gridColumn="1/-1"; listEl.append(e); }
   if (isDesk() && !rvOn && list.length){   // the computer: a column for each kind
-    const cols=document.createElement("div"); cols.className="area-cols"; const kk=p=>["routine","list"].includes(kindOf(p)) ? kindOf(p) : "project";
-    for (const [k,l] of [["project","פרויקטים"],["routine","שוטף"],["list","רשימות"]]){ const ps=list.filter(p=>kk(p)===k); if (!ps.length) continue;
+    const cols=document.createElement("div"); cols.className="area-cols"; const kk=p=>kindOf(p)==="list" ? "list" : "project";   // the routines: "שוטף" at the top of the projects (13 Dec 2026)
+    for (const [k,l] of [["project","פרויקטים"],["list","רשימות"]]){ const ps=list.filter(p=>kk(p)===k); if (!ps.length) continue;
       const c=document.createElement("section"); c.className="area-col"; const h=document.createElement("h3"); h.className="col-h"; h.textContent=l;
       const cl=document.createElement("div"); cl.className="col-list"; cl.append(...foldered(ps, "area:"+a.id, p=>projRow(p, a))); c.append(h, cl); cols.append(c); }
     listEl.append(cols); listEl.classList.add("desk");
@@ -5401,6 +5408,10 @@ const folderMembers = (scope, name) => [...projects.entries()].map(([id,p])=>({i
 const foldersIn = scope => [...new Set([...projects.values()].filter(p=>folderScope(p)===scope).map(folderOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"he"));
 /* the rows of a place with its folders folded in: row(p) makes one row (an element or a fragment) */
 function foldered(items, scope, row, opts={}){
+  // "שוטף" (13 Dec 2026, Matityahu: "בראש רשימת הפרויקטים של כל תחום יהיה כמו-פרויקט בשם 'שוטף' (מובחן בצבע)... גם אותן אפשר יהיה לחלק
+  // לתיקיות"): an area's routines are gathered into one group at the top; each routine is a "folder" in it. Display only – no data change.
+  if (scope.startsWith("area:") && !opts.noRt){ const rt=items.filter(p=>kindOf(p)==="routine");
+    if (rt.length) return [rtGroup(rt, scope, row, opts), ...foldered(items.filter(p=>kindOf(p)!=="routine"), scope, row, {...opts, noRt:true})]; }
   const out=[], done=new Set();
   for (const p of items){ const f=folderOf(p); if (!f){ out.push(row(p)); continue; } if (done.has(f)) continue; done.add(f);
     const mem=items.filter(q=>folderOf(q)===f), key=scope+"/"+f, open=folderOpen.has(key) || (!folderShut.has(key) && !!(opts.openIf && mem.some(opts.openIf)));
@@ -5416,6 +5427,15 @@ function foldered(items, scope, row, opts={}){
     else out.push(h);
   }
   return out;
+}
+function rtGroup(rt, scope, row, opts){
+  const key=scope+"/~rt", open=folderOpen.has(key) || (!folderShut.has(key) && !!(opts.openIf && rt.some(opts.openIf)));
+  const h=document.createElement("button"); h.type="button"; h.className="fold-h rt-h"+(opts.cls?" "+opts.cls:""); h.setAttribute("aria-expanded", String(open));
+  h.append(svgIcon("chev"), Object.assign(document.createElement("span"),{className:"fold-n", textContent:"שוטף"}), Object.assign(document.createElement("span"),{className:"fold-c", textContent:String(rt.length)}));
+  h.addEventListener("click", ()=>{ if (open){ folderOpen.delete(key); folderShut.add(key); } else { folderOpen.add(key); folderShut.delete(key); } try{ localStorage.setItem(FOLD_LS, JSON.stringify([...folderOpen])); }catch(e){} render(); });
+  if (!open) return h;
+  const b=document.createElement("div"); b.className="fold-b"; b.append(...rt.map(row));
+  const box=document.createElement("div"); box.className="fold-box rt-box"; box.append(h, b); return box;
 }
 /* on a folder: rename, or take it apart (what is in it stays, outside) */
 function folderMenu(scope, name, x, rect){
