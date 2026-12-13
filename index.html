@@ -698,6 +698,8 @@ html.kb-on .tabs,html.kb-on .undo-fab,html.kb-on .cq-fab{display:none}
 .ad-sub{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:0 6px;font-size:13.5px;color:var(--muted)}
 .ad-sub .ad-place{border:0;background:none;padding:0;font-size:13.5px;font-weight:600;color:color-mix(in oklab,var(--c) 75%,var(--ink));border-radius:4px}
 .ad-sub .ad-place:not(:disabled):hover{text-decoration:underline}
+.fu-who{text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
+.fu-who:hover{text-decoration-style:solid}
 .nx-chip{border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:1px 9px;font:inherit;font-size:12.5px;cursor:pointer;line-height:1.5}
 .nx-chip.on{border-color:color-mix(in oklab,var(--accent) 50%,var(--line));color:var(--ink);background:color-mix(in oklab,var(--accent) 8%,transparent)}
 .nx-chip:hover{border-color:color-mix(in oklab,var(--accent) 60%,var(--line))}
@@ -1334,8 +1336,8 @@ dialog.pp-dlg[open]{display:block}
 .pp-main,.pp-side{display:flex;flex-direction:column;gap:14px;min-width:0}
 .pp-sec,.pp-box,.pp-part{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .pp-h{margin:0;font-size:13px;letter-spacing:.06em;color:var(--muted);font-weight:700}
-.pp-sec textarea,.pp-sec input,.pp-part input{width:100%;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;resize:none;padding:2px 0;line-height:1.45}
-.pp-sec textarea:focus,.pp-sec input:focus,.pp-part input:focus{outline:none;box-shadow:0 1px 0 var(--c)}
+.pp-sec textarea,.pp-sec input,.pp-part input,.pp-part textarea{width:100%;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;resize:none;padding:2px 0;line-height:1.45}
+.pp-sec textarea:focus,.pp-sec input:focus,.pp-part input:focus,.pp-part textarea:focus{outline:none;box-shadow:0 1px 0 var(--c)}
 .pp-outcome{font-weight:600}
 .pp-adds{display:flex;flex-wrap:wrap;align-items:center;gap:0}
 .pp-plan-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px}
@@ -1344,7 +1346,7 @@ dialog.pp-dlg[open]{display:block}
 .pp-part{border-top:4px solid var(--c)}
 .pp-part.done{opacity:.75;border-top-color:var(--line)}
 .pp-ph{display:flex;align-items:center;gap:8px}
-.pp-ph input{font-weight:700;font-size:17px}
+.pp-ph input,.pp-ph textarea{font-weight:700;font-size:17px}
 .pp-pn-t{margin:0;font-weight:700;font-size:16px;color:var(--muted)}
 .pp-po{font-size:14px!important;color:var(--muted)}
 .pp-ok{color:var(--c);font-weight:700}
@@ -1620,7 +1622,7 @@ body.desk2 .inboxview{max-width:var(--dk-w);margin:0}
 .dk-crumb:hover{color:var(--ink)}
 .dk-kind{color:var(--muted)}
 .dk-title{font:inherit;font-size:26px;font-weight:700;border:0;background:none;color:var(--ink);padding:2px 0;width:100%;font-family:Fredoka,Assistant,sans-serif}
-.dk-outcome{font:inherit;font-size:15px;border:0;background:none;color:var(--muted);padding:2px 0;width:100%}
+.dk-outcome{font:inherit;font-size:15px;border:0;background:none;color:var(--muted);padding:2px 0;width:100%;resize:none;overflow:hidden;line-height:1.45;display:block}
 .dk-title:focus,.dk-outcome:focus{outline:none;color:var(--ink)}
 .dk-pmeta{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;font-size:13px;margin:4px 0 10px}
 .dk-pd{border:0;background:none;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;padding:0;border-bottom:1px dotted var(--line)}
@@ -4748,7 +4750,7 @@ function openProjDates(pid, rect, x, only){
 /* earlier, a new project's deadline from sorting was kept on its first next action: move it onto the project (once) */
 const entryState = e => e.d<todayStr() ? "over" : e.d===todayStr() ? "today" : "";
 // the date's chip (one at most); an event's chip opens Google Calendar, otherwise the date window. A repeat: "↻ כל שבוע, ביום ד׳ · הבאה: …"
-function dueChips(a, aid, card){
+function dueChips(a, aid, card, onWho){
   const e=datesOf(a)[0], r=recurObj(a); if (!e) return [];
   const isEv = !!eventEntry(a);
   const dc=isEv ? Object.assign(document.createElement("a"), {href:gcalUrl(a,e), target:"_blank", rel:"noopener noreferrer"}) : document.createElement("button");
@@ -4757,10 +4759,16 @@ function dueChips(a, aid, card){
   dc.title = isEv ? "לפתוח ביומן גוגל" : "תאריך";
   if (isEv) dc.append(svgIcon("calendar"));
   if (e.k==="follow"){ dc.append(svgIcon("eye")); dc.title=waitTitle(a); }
-  const lab = card && r ? "↻ "+recurLabel(r)+(r.from!=="done" && e.d!==recurFirst(r) ? " · הבאה: "+fmtDue(e.d,null) : "")+(e.t ? " · "+e.t : "")+(e.k==="follow" ? " · "+waitText(a.waiting) : "")
-    : entryLabel(e,a)+(e.k==="follow" ? " · "+waitText(a.waiting) : "")+(r?" ↻":"");
+  // the card (13 Dec 2026, מתיתיה: "איפה משנים את 'למי זה ממתין'?"): "ממתין ל…" is its own tap – it opens "אצל מי" (onWho); the rest opens the dates
+  const who = e.k==="follow" && onWho, wt = e.k==="follow" ? " · "+waitText(a.waiting) : "";
+  const lab = card && r ? "↻ "+recurLabel(r)+(r.from!=="done" && e.d!==recurFirst(r) ? " · הבאה: "+fmtDue(e.d,null) : "")+(e.t ? " · "+e.t : "")+(who ? "" : wt)
+    : entryLabel(e,a)+(who ? "" : wt)+(r?" ↻":"");
   const sh = card && showOf(a)!==showDef(a) ? (showOf(a)==="date" ? " · מופיע רק מהתאריך" : " · מופיע תמיד") : "";
-  dc.append(document.createTextNode(lab+sh));
+  dc.append(document.createTextNode(lab+(who ? " · " : "")));
+  if (who){ const w=document.createElement("span"); w.className="fu-who"; w.textContent=waitText(a.waiting); w.title="לשנות אצל מי"; w.setAttribute("role","button"); w.tabIndex=0;
+    const go=ev=>{ ev.stopPropagation(); ev.preventDefault(); onWho(); };
+    w.addEventListener("click", go); w.addEventListener("keydown", ev=>{ if (ev.key==="Enter" || ev.key===" ") go(ev); }); dc.append(w); }
+  if (sh) dc.append(document.createTextNode(sh));
   if (!isEv) dc.addEventListener("click", ev2=>{ openDatePicker(aid, dc.getBoundingClientRect(), ev2.clientX); });
   return [dc];
 }
@@ -6248,10 +6256,13 @@ const ppEl = (tag, cls, text) => { const e=document.createElement(tag); if (cls)
 const ppBtn = (cls, text, fn) => { const b=ppEl("button", cls, text); b.type="button"; if (fn) b.addEventListener("click", fn); return b; };
 /* a text field saved on change (project fields and part fields) */
 function ppField(id, tag, value, ph, label, save, rows){
+  /* "line" (13 Dec 2026, מתיתיה: "משפט התוצאה נחתך פה"): one sentence that wraps instead of being cut – a textarea that grows, Enter ends it */
+  const line = tag==="line"; if (line){ tag="textarea"; rows=1; }
   const f=document.createElement(tag); f.id=id; f.value=value||""; f.placeholder=ph; f.setAttribute("aria-label", label); f.maxLength = tag==="textarea" ? 2000 : 200;
   if (tag==="textarea"){ f.rows=rows||2; const fit=()=>{ f.style.height="auto"; f.style.height=f.scrollHeight+"px"; }; f.addEventListener("input", fit); requestAnimationFrame(fit); }
   else f.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); f.blur(); } });
-  f.addEventListener("change", ()=>{ Promise.resolve(save(tag==="textarea" ? f.value.trim() : f.value.trim().replace(/\s+/g," "))).catch(report); });
+  if (line){ f.maxLength=200; f.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); f.blur(); } }); }
+  f.addEventListener("change", ()=>{ Promise.resolve(save(tag==="textarea" && !line ? f.value.trim() : f.value.trim().replace(/\s+/g," "))).catch(report); });
   return f;
 }
 const ppSetPart = (pid, ptid, patch) => savePartsOf(pid, partsOf(projects.get(pid)).map(x=>x.id===ptid ? {...x, ...patch} : x));
@@ -6294,12 +6305,12 @@ function ppPartCard(pid, pt){
     c.append(head); return c; }
   const open=!pt.done || ppDoneOpen.has(pt.id);
   if (pt.done) head.append(ppEl("span","pp-ok","✓"));
-  head.append(ppField("ppPn-"+pt.id, "input", pt.name, "שם החלק", "שם החלק", v=>v && v!==pt.name ? ppSetPart(pid, pt.id, {name:v}) : null));
+  head.append(ppField("ppPn-"+pt.id, "line", pt.name, "שם החלק", "שם החלק", v=>v && v!==pt.name ? ppSetPart(pid, pt.id, {name:v}) : null));
   const more=ppBtn("pp-more", "⋯"); more.setAttribute("aria-label","עוד על החלק");
   more.addEventListener("click", e=>ppPartMenu(pid, pt, e.clientX, more.getBoundingClientRect()));
   head.append(more); c.append(head);
   if (pt.done){ c.append(foldBtn(open ? "גמור · לקפל" : "גמור · לפתוח", open, ()=>{ open ? ppDoneOpen.delete(pt.id) : ppDoneOpen.add(pt.id); renderPP(); })); if (!open) return c; }
-  c.append(ppField("ppPo-"+pt.id, "input", pt.outcome, "איך החלק הזה ייראה כשהוא גמור?", "התוצאה של החלק", v=>v!==(pt.outcome||"") ? ppSetPart(pid, pt.id, {outcome:v}) : null));
+  c.append(ppField("ppPo-"+pt.id, "line", pt.outcome, "איך החלק הזה ייראה כשהוא גמור?", "התוצאה של החלק", v=>v!==(pt.outcome||"") ? ppSetPart(pid, pt.id, {outcome:v}) : null));
   c.querySelector("#ppPo-"+CSS.escape(pt.id)).className="pp-po";
   c.append(ppList(pid, pt));
   return c;
@@ -6435,7 +6446,7 @@ function renderPP(fresh){
     s.append(f); main.append(s); }
   // vision
   { const s=ppEl("section","pp-sec"); s.append(ppEl("h3","pp-h","איך זה ייראה כשגמור"));
-    const o=ppField("ppOutcome", "input", p.outcome, KINDS.project.outcomePlaceholder, "משפט התוצאה", v=>v!==(projects.get(pid)?.outcome||"") ? store.updateProject(pid,{outcome:v}) : null); o.className="pp-outcome";
+    const o=ppField("ppOutcome", "line", p.outcome, KINDS.project.outcomePlaceholder, "משפט התוצאה", v=>v!==(projects.get(pid)?.outcome||"") ? store.updateProject(pid,{outcome:v}) : null); o.className="pp-outcome";
     const v=ppField("ppVision", "textarea", p.vision, "תיאור חופשי: מה יהיה, איך זה ירגיש, מי ישתמש בזה…", "תיאור התוצאה", x=>x!==(projects.get(pid)?.vision||"") ? store.updateProject(pid,{vision:x}) : null, 2);
     s.append(o, v); main.append(s); }
   // what is still empty, as one quiet line
@@ -9230,7 +9241,7 @@ function renderActDlg(fresh){
 
   // dates: just the date(s) when there are, and a calendar button to change or add
   const dw=document.createElement("div"); dw.className="ad-dates";
-  const chips=dueChips(a, id, true); for (const c of chips) dw.append(c);
+  const chips=dueChips(a, id, true, ()=>{ adMore = adMore==="follow" ? null : "follow"; renderActDlg(); requestAnimationFrame(()=>actDlg.querySelector("#adWho")?.closest(".ad-more")?.scrollIntoView({block:"nearest", behavior:"smooth"})); }); for (const c of chips) dw.append(c);
   // the second, quiet row: skip / pause a repeat, find a time
   const qr=document.createElement("div"); qr.className="ad-qrow";
   if (a.recur){ const said=recurObj(a) && datesOf(a).some(e=>e.k!=="follow");
@@ -11624,6 +11635,7 @@ function dkCard(a){
   lk("איפה", where, ()=>{ dkPick = dkPick===id ? null : id; render(); });
   { const ps=actionProjects(a).filter(c=>!isAreaKey(c)), chs=ps.map(c=>nxChip(id, c, ps.length>1)).filter(Boolean); if (chs.length){ const w=dkEl("span","dr-f dr-nx"); w.append(...chs); info.append(w); } }
   const db=lk("מתי", dueLabel(a) || "בלי תאריך", e=>openDatePicker(id, db.getBoundingClientRect(), e.clientX));
+  if (!a.done && isFollow(a)) lk("ממתין", waitFor(a.waiting), ()=>{ dkOpen=null; actId=id; adMore="follow"; openActionDetail(id); render(); }).title="לשנות אצל מי";
   if (a.recur) info.append(dkEl("span","dr-f dr-rc","↻ "+recurLabel(a.recur)));
   if (!a.idea && !a.ref && !a.milestone){
     const w=dkEl("span","dr-f"); w.append(dkEl("span","dr-cap","תגיות"));
@@ -11726,7 +11738,7 @@ function renderDeskProject(view, pid){
   const nm=dkEl("input","dk-title"); nm.id="dkpName"; nm.value=p.name; nm.maxLength=120; nm.setAttribute("aria-label","שם הפרויקט");
   nm.addEventListener("change", ()=>{ const v=nm.value.trim().replace(/\s+/g," "); const cur=projects.get(pid); if (!cur) return; if (!v){ nm.value=cur.name; return; } if (v!==cur.name) store.updateProject(pid,{name:v}).catch(report); });
   nm.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); nm.blur(); } });
-  const oc=dkEl("input","dk-outcome"); oc.id="dkpOutcome"; oc.value=p.outcome||""; oc.maxLength=200; oc.placeholder=KINDS[k].outcomePlaceholder||"איך זה ייראה כשגמור?"; oc.setAttribute("aria-label","התוצאה");
+  const oc=dkEl("textarea","dk-outcome"); oc.rows=1; { const fit=()=>{ oc.style.height="auto"; oc.style.height=oc.scrollHeight+"px"; }; oc.addEventListener("input", fit); requestAnimationFrame(fit); } oc.id="dkpOutcome"; oc.value=p.outcome||""; oc.maxLength=200; oc.placeholder=KINDS[k].outcomePlaceholder||"איך זה ייראה כשגמור?"; oc.setAttribute("aria-label","התוצאה");
   oc.addEventListener("change", ()=>{ const v=oc.value.trim().replace(/\s+/g," "); const cur=projects.get(pid); if (cur && v!==(cur.outcome||"")) store.updateProject(pid,{outcome:v}).catch(report); });
   oc.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); oc.blur(); } });
   frag.append(crumb, nm, ...((KINDS[k].asList && !p.outcome) || k==="routine" ? [] : [oc]));   // a שוטף: no outcome line (13 Dec 2026)   // a list is not "done" (Noa, 20 Dec): no outcome question
