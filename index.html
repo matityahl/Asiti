@@ -1966,6 +1966,18 @@ function artSvg(shapes){
   }
   return svg;
 }
+/* 13 Dec 2026 (מתיתיה: "מנגנון האיור לא מספיק טוב"): fix two common slips before the picture is kept – an open path with a fill
+   (a handle drawn as a filled arch → a black dome) loses its fill; a "line" (near black) fill over a large area loses its fill */
+function artMend(base, svg){
+  const els=[...svg.children], bx=els.map(el=>{ try{ return el.getBBox(); }catch(e){ return null; } });
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for (const b of bx) if (b && (b.width||b.height)){ x0=Math.min(x0,b.x); y0=Math.min(y0,b.y); x1=Math.max(x1,b.x+b.width); y1=Math.max(y1,b.y+b.height); }
+  const all=Math.max(1,(x1-x0)*(y1-y0));
+  base.forEach((s,i)=>{ const el=els[i]; if (!el || !s.fill) return; let drop=false;
+    if (s.t==="path" && !/z\s*$/i.test(s.d.trim())){ try{ const L=el.getTotalLength(); if (L>0){ const a=el.getPointAtLength(0), b=el.getPointAtLength(L); if (Math.hypot(a.x-b.x, a.y-b.y)>4) drop=true; } }catch(e){} }
+    if (s.fill==="line" && bx[i] && bx[i].width*bx[i].height > all*0.12) drop=true;
+    if (drop){ delete s.fill; if (!s.stroke) s.outline=true; el.setAttribute("class",[s.stroke&&"s-"+s.stroke, s.outline&&"o"].filter(Boolean).join(" ")); }
+  });
+}
 /* after drawing: measure the real bounds and add a "fit" so the subject sits in the middle and fills ~70% of the canvas */
 function artFit(shapes){
   if (!shapes) return shapes; const base=shapes.filter(x=>x.t!=="fit");
@@ -1973,6 +1985,7 @@ function artFit(shapes){
   try{
     const svg=artSvg(base); svg.setAttribute("width","120"); svg.setAttribute("height","120");
     svg.style.cssText="position:fixed;left:-999px;top:0;visibility:hidden"; document.body.append(svg);
+    artMend(base, svg);
     let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
     for (const el of svg.children){ const b=el.getBBox(); if (!b.width && !b.height) continue; const pad=el.getAttribute("class")?.match(/\b(o|s-)/) ? 1.4 : 0;
       x0=Math.min(x0,b.x-pad); y0=Math.min(y0,b.y-pad); x1=Math.max(x1,b.x+b.width+pad); y1=Math.max(y1,b.y+b.height+pad); }
@@ -1988,17 +2001,20 @@ function artFit(shapes){
    microphone, pink stripes on orange, parts that did not touch, everything pushed to one side. */
 const ART_STYLE = (subject) => `HOW TO DRAW IT
 1. ${subject} Pick ONE everyday object a person recognises at a glance, drawn in its familiar, iconic silhouette (as it looks in a children's picture book or an emoji). No scene, no background, no ground line, nothing floating around it.
-2. Build it from 3 to 8 simple shapes. Every part must touch or overlap the part it is attached to (a handle touches the cup, a stand touches the microphone, a lid sits on its box) – no gaps, nothing hanging in the air. Symmetric objects are drawn symmetric.
+2. Build it from 3 to 12 simple shapes (a simple object needs few; a container with things in it may need more). Every part must touch or overlap the part it is attached to (a handle touches the cup, a stand touches the microphone, a lid sits on its box) – no gaps, nothing hanging in the air. Symmetric objects are drawn symmetric.
 3. Inside a shape, add NO lines, grids, stripes, dots or patterns – unless that detail is the one thing that makes the object recognisable (the keys of a piano, the face of a clock). Flat colour fills only.
-4. Colours: "main" for the most important part, plus at most 2 other fills, chosen because the real object has them (wood is brown, a leaf is green, paper is cream). Never decorative colours (no pink stripes on orange). "line" only for small dark details.
+4. Colours: give every part the colour the real thing has – wood and wicker are brown, leaves and vegetables green, bread and lemons yellow, tomatoes red, paper cream, water blue. Use "main" (the app's accent) ONLY for a part that has no natural colour of its own (a mug, a phone, a bag, a plastic case). "line" (near black) only for small dark details – never for a large area. Never decorative colours.
+4b. Every shape that has a "fill" must be a closed outline (end its path with Z). A handle, a strap or a wire is NOT filled: draw it as an outline-only path, or as a "stroke".
+4c. A container with things in it (a basket, a bag, a pot, a box): draw the contents first, large and rising well above the rim so each is clearly seen, then the container in front.
 5. Composition: the object is centred on the 120x120 canvas and fills about 70% of it (roughly from 18 to 102 on its longer side). Keep every coordinate between 8 and 112.
 6. No text, letters or digits. No faces unless the object is a person or an animal.
 First fill in "plan" (what the object is, its 2 to 5 parts and how they connect, the colours), then draw exactly that plan.`;
 const ART_FORMAT = (mainIs) => `Reply with JSON only, in this order: {"plan":{"object":"…","parts":["part – where it connects"],"colours":["main","…"]},"concept":"2-5 English words naming what you drew","shapes":[...]}
 Each shape: {"t":"path"|"circle"|"ellipse"|"rect"|"line"|"polyline", geometry..., "fill":"main|yellow|red|green|blue|pink|cream|brown|line" (optional), "outline":true|false (default true), "stroke":"main|yellow|pink|cream" (optional: a thick coloured line, then there is no outline)}
 Geometry: path {"d":"..."} (only M L H V C S Q T A Z commands), circle {"cx","cy","r"}, ellipse {"cx","cy","rx","ry"}, rect {"x","y","width","height","rx"}, line {"x1","y1","x2","y2"}, polyline {"points":"x,y x,y"}. Shapes are drawn in order: back first.
-"main" is ${mainIs}.
-Example (a mug of tea): {"plan":{"object":"mug","parts":["body – the base","handle – overlaps the right side of the body","tea – a band at the top of the body"],"colours":["main","cream"]},"concept":"mug of tea","shapes":[{"t":"path","d":"M80 52h6a12 12 0 0 1 0 24h-6","fill":"cream"},{"t":"rect","x":30,"y":38,"width":54,"height":56,"rx":8,"fill":"main"},{"t":"path","d":"M34 44h46","stroke":"cream"}]}`;
+"main" is ${mainIs} – use it only where the object has no natural colour.
+Example 1 (a mug of tea): {"plan":{"object":"mug","parts":["handle – outline only, behind the right side of the body","body – the base","tea – a band at the top of the body"],"colours":["main","cream"]},"concept":"mug of tea","shapes":[{"t":"path","d":"M80 52h6a12 12 0 0 1 0 24h-6"},{"t":"rect","x":30,"y":38,"width":54,"height":56,"rx":8,"fill":"main"},{"t":"path","d":"M34 44h46","stroke":"cream"}]}
+Example 2 (a basket of groceries – contents first, rising above the rim; natural colours): {"plan":{"object":"wicker basket with groceries","parts":["handle – closed arch behind everything","baguette, leaves, carrot, tomato, lemon – rising above the rim","basket body – in front","rim – a band over the top of the body"],"colours":["brown","yellow","green","red","cream"]},"concept":"basket of groceries","shapes":[{"t":"path","d":"M24 62C24 6 96 6 96 62H88C88 18 32 18 32 62Z","fill":"brown"},{"t":"path","d":"M22 56L48 14Q53 8 59 12Q63 17 58 23L36 62Z","fill":"yellow"},{"t":"path","d":"M58 58C50 36 56 18 68 8C70 26 70 42 68 58Z","fill":"green"},{"t":"path","d":"M66 58C70 38 82 24 98 22C90 36 84 48 78 60Z","fill":"green"},{"t":"path","d":"M80 60L102 26Q106 24 105 29L92 62Z","fill":"red"},{"t":"circle","cx":44,"cy":50,"r":14,"fill":"red"},{"t":"ellipse","cx":74,"cy":52,"rx":12,"ry":10,"fill":"yellow"},{"t":"path","d":"M18 64H102L92 104Q91 108 86 108H34Q29 108 28 104Z","fill":"brown"},{"t":"path","d":"M44 70L47 106M60 70V106M76 70L73 106M24 87H96","stroke":"cream"},{"t":"rect","x":13,"y":58,"width":94,"height":12,"rx":6,"fill":"brown"}]}`;
 function artEl(areaId){
   const wrap=document.createElement("span"); wrap.className="art"+(areaDrawing.has(areaId)?" drawing":""); wrap.setAttribute("aria-hidden","true");
   const shapes=cleanArt(areaById(areaId)?.art);
