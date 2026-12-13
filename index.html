@@ -4760,6 +4760,7 @@ function dueChips(a, aid, card, onWho){
   if (isEv) dc.append(svgIcon("calendar"));
   if (e.k==="follow"){ dc.append(svgIcon("eye")); dc.title=waitTitle(a); }
   // the card (13 Dec 2026, מתיתיה: "איפה משנים את 'למי זה ממתין'?"): "ממתין ל…" is its own tap – it opens "אצל מי" (onWho); the rest opens the dates
+  if (!onWho && aid && e.k==="follow") onWho=()=>{ actId=aid; adMore="follow"; openActionDetail(aid); };   // in a row: the card opens with "אצל מי" open
   const who = e.k==="follow" && onWho, wt = e.k==="follow" ? " · "+waitText(a.waiting) : "";
   const lab = card && r ? "↻ "+recurLabel(r)+(r.from!=="done" && e.d!==recurFirst(r) ? " · הבאה: "+fmtDue(e.d,null) : "")+(e.t ? " · "+e.t : "")+(who ? "" : wt)
     : entryLabel(e,a)+(who ? "" : wt)+(r?" ↻":"");
