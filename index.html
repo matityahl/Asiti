@@ -1283,6 +1283,7 @@ a.tri-opt,a.due{text-decoration:none}
 .sg-conn{font-size:16px;font-weight:600;color:var(--ink);white-space:nowrap}
 .sg-seg>.sg-conn:first-child{margin-inline:4px}   /* a connector word ("ב") gets air on both sides (8 Dec): squeezed between the pills it read as a stray letter; the trailing "," stays tight */
 .proj-dlg > *{flex-shrink:0}
+.proj-dlg.entry{min-height:0}
 .proj-dlg > .title{position:sticky;top:0;z-index:20;background:var(--surface);box-shadow:0 -60px 0 0 var(--surface),0 7px 8px -8px rgba(0,0,0,.28)}
 .step.pend .chk,.pp-ag.pend .chk{background:var(--c,var(--accent));color:var(--surface);border-color:var(--c,var(--accent))}
 .step.pend textarea,.step.pend .txt,.pp-ag.pend > span,.now-card.pend .now-title{text-decoration:line-through;opacity:.55}
@@ -5934,6 +5935,9 @@ function renderDialog(fresh){
   const sec=document.createElement("div"); sec.className="steps-sec";
   const act=shownActions(id);
   const byDay=!!KINDS[kindOf(p)].byDay;
+  /* a project's window is only a way in (13 Dec 2026, Matityahu: "זה אמור להיות רק חלון כניסה לפרויקט עצמו, כל המידע המלא, חלוקה וכו'
+     צריך להיות בדף הפרויקט"): the next actions (or what it waits for) and a line to add one – the rest is on the project's page */
+  const entryOnly = kindOf(p)==="project"; box.classList.toggle("entry", entryOnly);
   const nxts=byDay ? [] : nextActions(id), waitA = !byDay && !nxts.length ? projWaiting(id) : null;
   const rest=act.filter(a=>!nxts.includes(a) && a!==waitA);
   dlgNextId = nxts[0]?.id || waitA?.id || null;
@@ -5968,10 +5972,10 @@ function renderDialog(fresh){
     const list=document.createElement("div"); list.className="later-list nx-list";
     const drag={sel:".nxr, .nx-div", onDrop:saveNxOrder};
     if (!waitA && (nxts.length || act.length)){ const cap=document.createElement("p"); cap.className="cap"; cap.textContent="הפעולות הבאות"; sec.append(cap); }
-    for (const a of nxts){ const r=stepRow(id, a, "next", {drag, cls:"nxr"}); const tg=partTag(id, a); if (tg) r.querySelector(".meta-s")?.prepend(tg); list.append(r); }
-    if (!nxts.length && !waitA && act.length){ const e=document.createElement("p"); e.className="ad-none nx-none"; e.textContent="אין עכשיו פעולה הבאה – לגרור לכאן פעולה מ\"בהמשך\""; list.append(e); }
+    for (const a of nxts){ const r=stepRow(id, a, "next", {drag, cls:"nxr"}); const tg=entryOnly ? null : partTag(id, a); if (tg) r.querySelector(".meta-s")?.prepend(tg); list.append(r); }
+    if (!entryOnly && !nxts.length && !waitA && act.length){ const e=document.createElement("p"); e.className="ad-none nx-none"; e.textContent="אין עכשיו פעולה הבאה – לגרור לכאן פעולה מ\"בהמשך\""; list.append(e); }
     const msShow=msAllOf(id);
-    if (rest.length || (msShow.length && laterOpen)){   // 8 Dec 2026: no "בהמשך · 0" when only milestones are there (the milestone line opens them)
+    if (!entryOnly && (rest.length || (msShow.length && laterOpen))){   // 8 Dec 2026: no "בהמשך · 0" when only milestones are there (the milestone line opens them)
       const dv=document.createElement("div"); dv.className="nx-div"; dv.dataset.id="|";
       dv.append(foldBtn("בהמשך · "+(rest.length+(laterOpen?msShow.length:0)), laterOpen, ()=>{ laterOpen=!laterOpen; renderDialog(); }));
       list.append(dv);
@@ -5979,7 +5983,7 @@ function renderDialog(fresh){
         for (const s of all) list.append(s.milestone ? milestoneRow(id, s, {drag, cls:"nxr"}) : stepRow(id, s, "later", {drag, cls:"nxr"})); }
     }
     if (list.childElementCount) sec.append(list);
-    if (mss.length && !laterOpen){ const m=mss[0]; const nm=document.createElement("button"); nm.type="button"; nm.className="ms-peek"; nm.append(svgIcon("flag"), document.createTextNode("אבן הדרך הבאה: "+m.text+(msDay(m)?" · עד "+fmtDue(msDay(m),null):""))); nm.addEventListener("click", ()=>{ laterOpen=true; renderDialog(); }); sec.append(nm); }
+    if (!entryOnly && mss.length && !laterOpen){ const m=mss[0]; const nm=document.createElement("button"); nm.type="button"; nm.className="ms-peek"; nm.append(svgIcon("flag"), document.createTextNode("אבן הדרך הבאה: "+m.text+(msDay(m)?" · עד "+fmtDue(msDay(m),null):""))); nm.addEventListener("click", ()=>{ laterOpen=true; renderDialog(); }); sec.append(nm); }
   }
   const empty = !act.length && !hiddenActions(id).length && !mss.length;
   const parkable = !byDay && empty && kindOf(p)==="project";
@@ -5995,7 +5999,7 @@ function renderDialog(fresh){
     if(!t){ ni.focus(); return; } ni.value="";
     if (st) dlgPark={pid:null};
     try{ const nid=await addStep(id,t); if (dlgPart.pid===id && dlgPart.part && partById(id, dlgPart.part)) await store.updateAction(nid, {part:dlgPart.part}); await applyPark(nid, st); }catch(err){ report(err); } });
-  if (!byDay && activeParts(id).length){   // the gate of a project with parts: the new action goes into a part
+  if (!byDay && !entryOnly && activeParts(id).length){   // the gate of a project with parts: the new action goes into a part
     if (dlgPart.pid!==id) dlgPart={pid:id, part:null};
     const miss=new Set(partsNoNext(id).map(x=>x.id));
     const ch=document.createElement("div"); ch.className="qs-chips pt-chips"; ch.setAttribute("aria-label","לאיזה חלק");
@@ -6019,7 +6023,7 @@ function renderDialog(fresh){
   if (dlgCfg.pid!==id) dlgCfg={pid:id, open:false};
   const top=document.createElement("div"); top.className="pfav-row";
   if (kindOf(p)!=="routine") top.append(favBtn(p.fav, "להוסיף למועדפים", v=>store.updateProject(id, {fav:v||null})));   // a שוטף: no star – it is always in the side bar (13 Dec 2026)
-  if (folderOf(p)) top.append(folderRow(id));
+  if (folderOf(p) && kindOf(p)!=="project") top.append(folderRow(id));   // a project's folder: behind ⋯ (the entry window)
   const cb=document.createElement("button"); cb.type="button"; cb.className="cfg-more"; cb.textContent="⋯"; cb.title="הגדרות"; cb.setAttribute("aria-label","הגדרות הפרויקט"); cb.setAttribute("aria-expanded", String(dlgCfg.open));
   cb.addEventListener("click", ()=>{ dlgCfg.open=!dlgCfg.open; renderDialog(); });
   if (kindOf(p)==="routine") dlgCfg.open=false; else top.append(cb);
@@ -6027,16 +6031,17 @@ function renderDialog(fresh){
   const cfg=[];
   if (dlgCfg.open){ const c=document.createElement("div"); c.className="proj-cfg"; c.append(ks);
     const ln=document.createElement("div"); ln.className="cfg-links";
-    if (!folderOf(p)) ln.append(folderRow(id));
+    if (!folderOf(p) || kindOf(p)==="project") ln.append(folderRow(id));
     if (KINDS[kindOf(p)].asList) ln.append(reuseToggle(id));
     if (isP && !projDates(p).length){ const c=document.createElement("button"); c.type="button"; c.className="quiet-link"; c.textContent="+ תאריך יעד";
       c.addEventListener("click", ev=>openProjDates(id, c.getBoundingClientRect(), ev.clientX)); ln.append(c); }
     if (isP && !(p.list && isListId(p.list))) ln.append(listLinkRow(id, true));
     if (syncUnset) ln.append(...syncRows);
     if (ln.childElementCount) c.append(ln);
+    if (entryOnly) c.append(projFoot(id));   // the entry window: these wait behind ⋯
     cfg.push(c); }
   const syncShow = syncUnset ? [] : syncRows;
-  box.append(...(KINDS[kindOf(p)].asList ? [title, top, ...cfg, ...listLinksLine(id), ...(p.noReview?[drow]:[]), ...syncShow, listSection(id)] : [title, top, ...cfg, orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), ...syncShow, sec, ...doneSection("p:"+id, projDoneOf(id), {rerender:()=>renderDialog()})]), ...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id));
+  box.append(...(KINDS[kindOf(p)].asList ? [title, top, ...cfg, ...listLinksLine(id), ...(p.noReview?[drow]:[]), ...syncShow, listSection(id)] : entryOnly ? [title, top, ...cfg, ...syncShow, sec] : [title, top, ...cfg, orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), ...syncShow, sec, ...doneSection("p:"+id, projDoneOf(id), {rerender:()=>renderDialog()})]), ...(entryOnly ? [] : [...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id)]));
   swapKeepingScroll(dlg, ".proj-dlg", clip ? [box, x, clip] : [box, x], !!fresh);
   autosizeDlg();
   if (keep){ const el=document.getElementById(keep.id); if(el){ if(keep.id.startsWith("step-")) el.readOnly=false; el.focus(); try{ el.setSelectionRange(keep.s,keep.e);}catch(_){} } }
