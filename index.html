@@ -92,7 +92,9 @@ h1{font-family:var(--display);font-weight:600;font-size:clamp(22px,3.6vw,30px);l
 .btn:hover{filter:brightness(1.06)}
 
 /* ---- Home: area tiles ---- */
-.tiles{flex:1;min-height:0;display:grid;gap:10px;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));grid-template-rows:repeat(var(--rows,2),minmax(0,1fr))}
+.tiles{flex:1;min-height:0;display:grid;gap:10px;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));grid-template-rows:repeat(var(--rows,2),minmax(0,1fr)) auto}
+.tiles>.tile{grid-column:span var(--span,1)}
+.tiles>.tiles-add{grid-column:1/-1;justify-self:center;margin-top:-2px}
 .tile{--c:var(--a8);position:relative;overflow:hidden;border:1px solid color-mix(in oklab,var(--c) 30%,var(--line));border-radius:16px;padding:clamp(12px,1.8vw,20px);text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:0;
   background:color-mix(in oklab,var(--c) 9%,var(--surface));color:var(--ink);transition:border-color .15s ease}
 .tile:hover{border-color:color-mix(in oklab,var(--c) 60%,var(--line))}
@@ -124,8 +126,6 @@ h1{font-family:var(--display);font-weight:600;font-size:clamp(22px,3.6vw,30px);l
 .hues button[aria-pressed="true"]{outline-color:var(--ink)}
 .rm{border:0;background:none;color:var(--muted);cursor:pointer;font-size:13px;padding:0;position:relative}
 .rm:hover{color:var(--a6)}
-.tile.new{border:1.5px dashed var(--line);background:none;color:var(--muted);align-items:center;justify-content:center;font-family:var(--display);font-size:16px;box-shadow:none;opacity:.8}
-.tile.new:hover{color:var(--ink);border-color:var(--muted)}
 
 /* ---- Illustrations ---- */
 .ill *{fill:none}
@@ -1022,7 +1022,8 @@ a.tri-opt,a.due{text-decoration:none}
 .pop-yes{background:var(--a6);color:var(--surface);border:0;border-radius:999px;padding:7px 16px;font-weight:600;cursor:pointer}
 
 @media (max-width:620px){
-  .tiles{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(var(--rows-m,4),minmax(0,1fr));gap:10px}
+  .tiles{grid-template-columns:repeat(var(--cols-m,2),minmax(0,1fr));grid-template-rows:repeat(var(--rows-m,4),minmax(0,1fr)) auto;gap:10px}
+  .tiles>.tile{grid-column:span var(--span-m,1)}
   .tile{border-radius:16px}
   .sub{display:none}
   .actions .ghost{padding:7px 10px}
@@ -2374,9 +2375,17 @@ function readRoute(){ let h=""; try{ h=decodeURIComponent(location.hash.slice(1)
 window.addEventListener("hashchange", ()=>{ readRoute(); render(); });
 function go(id){ location.hash = id || "projects"; if(!id){ route=""; render(); } }
 
+/* the areas' tiles fill the screen with no empty cell (13 Dec 2026, Matityahu: "יותר מדי חלל ריק"): n tiles in rows of at most `cols`,
+   as even as can be, the shorter rows first (wider tiles); each row's tiles stretch across it. The grid has lcm(row sizes) columns and a tile spans its share. */
+function tileRows(n, cols){
+  const R=Math.max(1, Math.ceil(n/cols)), base=Math.floor(n/R), extra=n%R;
+  const rows=Array.from({length:R}, (_,i)=>base+(i>=R-extra?1:0));
+  const gcd=(a,b)=>b?gcd(b,a%b):a, T=rows.reduce((t,k)=>k ? t*k/gcd(t,k) : t, 1);
+  return {rows, T, spans: rows.flatMap(k=>Array(k).fill(T/k))};
+}
 function gridShape(n){
   const cols = n<=2 ? Math.max(n,1) : n<=4 ? 2 : n<=6 ? 3 : n<=8 ? 4 : n<=9 ? 3 : 4;
-  return {cols, rows: Math.ceil(n/cols), rowsM: Math.ceil(n/2)};
+  return {wide: tileRows(n, cols), phone: tileRows(n, 2)};
 }
 
 /* ---------- Render ---------- */
@@ -2632,12 +2641,14 @@ function renderHome(view, areas, byArea){
   if (homeIsMap()){ renderHomeMap(view, areas, byArea); return; }
   homeRO?.disconnect();
   view.className = "tiles"; view.removeAttribute("style");
-  const g = gridShape(areas.length + 1);
-  view.style.setProperty("--cols", g.cols); view.style.setProperty("--rows", g.rows); view.style.setProperty("--rows-m", g.rowsM);
+  const g = gridShape(areas.length);   // "+ תחום" is a quiet line under the tiles, not a tile of its own
+  view.style.setProperty("--cols", g.wide.T); view.style.setProperty("--rows", g.wide.rows.length);
+  view.style.setProperty("--cols-m", g.phone.T); view.style.setProperty("--rows-m", g.phone.rows.length);
   const frag = document.createDocumentFragment();
-  for (const a of areas){
+  areas.forEach((a, i)=>{
     const list = byArea.get(a.id);
     const tile = document.createElement("button"); tile.type="button";
+    tile.style.setProperty("--span", g.wide.spans[i]); tile.style.setProperty("--span-m", g.phone.spans[i]);
     tile.className = "tile" + (list.length ? "" : " is-empty");
     tile.style.setProperty("--c", `var(--${a.hue||"a8"})`); tile.dataset.id=a.id;
     const art=artEl(a.id); tile.append(art);
@@ -2648,8 +2659,8 @@ function renderHome(view, areas, byArea){
     // long press and move = drag to reorder; long press without moving = the area's menu
     holdDrag(tile, ".tile[data-id]", saveAreaOrder, {onHold:x=>areaMenu(a, x, tile.getBoundingClientRect(), art)});
     frag.append(tile);
-  }
-  const nb=document.createElement("button"); nb.type="button"; nb.className="tile new"; nb.textContent="+ תחום";
+  });
+  const nb=document.createElement("button"); nb.type="button"; nb.className="quiet-link tiles-add"; nb.textContent="+ תחום";
   nb.addEventListener("click", ()=>openAreaCard(null));
   frag.append(nb);
   view.replaceChildren(frag);
