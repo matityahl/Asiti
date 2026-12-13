@@ -700,6 +700,8 @@ html.kb-on .tabs,html.kb-on .undo-fab,html.kb-on .cq-fab{display:none}
 .ad-sub .ad-place:not(:disabled):hover{text-decoration:underline}
 .fu-who{text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
 .fu-who:hover{text-decoration-style:solid}
+.tri-ask{margin:0 0 6px;font-weight:600;font-size:16px}
+.tri-askof{margin:0 0 4px;color:var(--muted);font-size:13.5px}
 .nx-chip{border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:1px 9px;font:inherit;font-size:12.5px;cursor:pointer;line-height:1.5}
 .nx-chip.on{border-color:color-mix(in oklab,var(--accent) 50%,var(--line));color:var(--ink);background:color-mix(in oklab,var(--accent) 8%,transparent)}
 .nx-chip:hover{border-color:color-mix(in oklab,var(--accent) 60%,var(--line))}
@@ -4041,6 +4043,7 @@ function eyeMark(title){ const m=document.createElement("span"); m.className="ki
 /* "ממתין ל<שם>" (6 Dec 2026: "מעקב" and "חונה אצל" became "ממתין" everywhere) */
 const waitFor = n => { n=String(n||"").trim(); return n ? "ל"+n : "למישהו אחר"; };
 const waitText = n => "ממתין "+waitFor(n);
+const waitThem = n => { n=String(n||"").trim(); return n ? "ל"+n : "להם"; };   // "להזכיר לאורי" / "להזכיר להם"
 const isWaitText = t => /^(חונה אצל |ממתין ל)/.test(t||"");
 // the follow-up date in words: "לבדוק שוב מחר", "לבדוק שוב ביום ג׳", "לבדוק שוב – מאתמול"
 function followWhen(d){
@@ -8429,8 +8432,9 @@ function renderSortItem(box, a){
     box.append(im);
     if (!a.shotRead) readShot(a.id);
   }
-  const item=document.createElement("input"); item.className="tri-item"; item.id="triText"; item.value = S.clean && S.cleanFrom===a.text ? S.clean : a.text; item.maxLength=140; item.setAttribute("aria-label","טקסט הפריט");
-  item.addEventListener("change", ()=>{ const v=item.value.trim().replace(/\s+/g," "); if(!v){ item.value=actions.get(id)?.text||""; return; } Actions.rename(id,v).catch(report);
+  const item=document.createElement("input"); item.className="tri-item"; item.id="triText"; item.value = S.ask ? (S.askV||"") : S.clean && S.cleanFrom===a.text ? S.clean : a.text; item.maxLength=140; item.setAttribute("aria-label", S.ask||"טקסט הפריט");
+  if (S.ask){ item.placeholder="הפעולה הבאה שלך"; if (S.askOf) box.append(Object.assign(document.createElement("p"),{className:"tri-askof", textContent:S.askOf})); box.append(Object.assign(document.createElement("p"),{className:"tri-ask", textContent:S.ask})); item.addEventListener("input", ()=>{ S.askV=item.value; }); }
+  item.addEventListener("change", ()=>{ const v=item.value.trim().replace(/\s+/g," "); if(!v){ if (!S.ask) item.value=actions.get(id)?.text||""; return; } Actions.rename(id,v).catch(report);
     if (!S.touched){ sgApply(S, sgGuess(v)); repaint(); if (sample) teachMany([{id, text:v}]).then(m=>{ const g=m.get(id); if (g && tri && tri.S===S && !S.touched){ sgTeachApply(S, g); repaint(); } }); } });   // a new text, a new guess (until something was chosen by hand)
   item.addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); item.blur(); } });
   const card=document.createElement("div"); card.className="sg-card";
@@ -8442,6 +8446,7 @@ function renderSortItem(box, a){
   const book=()=>{ const t=txt(); triLeave(id); bucketToCal(id, t).catch(report); };
   const del=()=>{ const data=actions.get(id); triLeave(id); store.deleteAction(id).then(()=>setUndo({kind:"restore", id, data})).catch(report); };
   const save=async(S2, btn)=>{
+    if (S.ask && !item.value.trim()){ item.focus(); toast(S.ask); return; }   // "ענו לי": the action is what is asked
     if (S2.kind==="event"){ book(); return; }
     if (!sortComplete(S2)) return;
     const snap=actions.get(id) ? {...actions.get(id)} : null;
@@ -10124,16 +10129,20 @@ let rvResumed=false;
    "דורש פעולה מצדי" ("שזה פשוט יפתח את ממשק הוספת הפעולה עם המיון והכל"): a new item opens in the sorting card, its project already chosen,
    "להזכיר ל־X" as its words, as the next action. Sorted – the waiting one is done (his part is over); closed without sorting – the new item
    goes away and nothing changed. after(true) once it went through. */
-async function waitMine(a, after){
+/* 13 Dec 2026 (מתיתיה: "נניח שענו לי... על מה אני אמור ללחוץ בדיוק? זה לא מספיק ברור"): "ענו לי – עכשיו תורי" opens the card with an empty
+   field under "מה אתה צריך לעשות עכשיו?" (S.ask); sorted – the waiting one is done. "להזכיר להם" (remind=true) moved under "עדיין ממתין":
+   the card opens with "להזכיר ל־X", and the waiting one stays (still with them). */
+async function waitMine(a, after, remind){
   const pid=actionProjects(a)[0]||null, p=pid && projects.get(pid);
-  const t0=a.waiting ? "להזכיר "+waitFor(a.waiting) : (a.text||"");
+  const t0=remind ? "להזכיר "+waitFor(a.waiting) : (a.text||"");
   let nid; try{ nid=await Actions.add(null, t0, {noSplit:true}); }catch(e){ report(e); return; }
-  openTriage(nid, {seed: p ? {area:p.area||null, kind:"action", dest:pid, nx:true} : {kind:"action"}});   // it takes the waiting one's place as the next action
-  if (!matchMedia("(pointer:coarse)").matches) setTimeout(()=>{ const i=document.getElementById("triText"); if (i){ i.focus(); i.select(); } }, 120);
+  const ask = remind ? {} : {ask:"מה אתה צריך לעשות עכשיו?", askOf:(a.waiting ? waitFor(a.waiting).slice(1)+" ענו על: " : "ענו על: ")+(a.text||"")};
+  openTriage(nid, {seed: p ? {area:p.area||null, kind:"action", dest:pid, nx:true, touched:true, ...ask} : {kind:"action", ...ask}});   // it takes the waiting one's place as the next action
+  setTimeout(()=>{ const i=document.getElementById("triText"); if (!i) return; if (!remind || !matchMedia("(pointer:coarse)").matches){ i.focus(); if (remind) i.select(); } }, 120);
   triageDlg.addEventListener("close", async()=>{
     const n=actions.get(nid); if (!n) return;   // deleted in the card: the waiting one stays as it was
     if (isInbox(n) && !n.done){ try{ await store.deleteAction(nid); }catch(e){ report(e); } return; }
-    try{ await Actions.complete(a.id); }catch(e){ report(e); }
+    if (!remind){ try{ await Actions.complete(a.id); }catch(e){ report(e); } }
     after?.(true);
   }, {once:true});
 }
@@ -10158,8 +10167,8 @@ function waitBox(a, opts={}){
   const again=async d=>{ try{ await store.updateAction(a.id, {due:{d}}); toast("לבדוק שוב "+fmtDue(d,null)); }catch(e){ report(e); } opts.after?.("wait"); };
   const still=mk("עדיין ממתין", ()=>{ days.hidden=!days.hidden; ask.hidden=days.hidden; still.classList.toggle("on", !days.hidden); if (!days.hidden) setTimeout(()=>{ try{ days.scrollIntoView({block:"nearest", behavior:"smooth"}); }catch(e){} }, 60); });
   row.append(mk("טופל", async()=>{ try{ await Actions.complete(a.id); }catch(e){ report(e); } opts.after?.("done"); }, "btn"),
-    mk("דורש פעולה מצדי", ()=>{ opts.before?.(); waitMine(a, ()=>opts.after?.("mine")); }), still);
-  days.append(...waitDays(a, again, mk));
+    mk("ענו לי – עכשיו תורי", ()=>{ opts.before?.(); waitMine(a, ()=>opts.after?.("mine")); }), still);
+  days.append(...waitDays(a, again, mk), mk("להזכיר "+waitThem(a.waiting), ()=>{ opts.before?.(); waitMine(a, ()=>opts.after?.("mine"), true); }));
   box.append(row, ask, days); return box;
 }
 /* what a button opens in the review's bubble scrolls into sight (11 Dec 2026, Matityahu: "לא רואים את האפשרויות שנפתחות, רק כשגוללים") */
@@ -10761,13 +10770,14 @@ function renderReview(){
       const refollow=async d=>{ try{ await store.updateAction(a.id, {due:{d}}); }catch(e){ report(e); } rvWaitMore=null; rvHandle("w:"+a.id); };
       const more=rvWaitMore===a.id;
       row.append(rvBtn("טופל", async()=>{ try{ await Actions.complete(a.id); }catch(e){ report(e); } rvWaitMore=null; rvHandle("w:"+a.id); }, "btn"),
-        rvBtn("דורש פעולה מצדי", ()=>waitMine(a, ()=>{ if (rvOn){ rvWaitMore=null; rvHandle("w:"+a.id); } })),
+        rvBtn("ענו לי – עכשיו תורי", ()=>waitMine(a, ()=>{ if (rvOn){ rvWaitMore=null; rvHandle("w:"+a.id); } })),
         rvBtn("עדיין ממתין", ()=>{ rvWaitMore=more ? null : a.id; rvReveal=!more; renderReview(); }, "ghost"+(more ? " on" : "")));
       body.append(row);
       if (more){
         const box=rvEl("div","rv-wopen"); box.append(rvEl("p","rv-note","מתי לבדוק שוב?"));
         const r2=rvEl("div","rv-row"); r2.append(...waitDays(a, refollow, (l, fn)=>rvBtn(l, fn)));
-        box.append(r2); body.append(box);
+        const r3=rvEl("div","rv-row"); r3.append(rvBtn("להזכיר "+waitThem(a.waiting), ()=>waitMine(a, ()=>{ if (rvOn){ rvWaitMore=null; rvHandle("w:"+a.id); } }, true)));
+        box.append(r2, rvEl("p","rv-note","או"), r3); body.append(box);
         if (rvReveal){ rvReveal=false; rvShowIn(box); }   // what opens is seen without scrolling
       }
       { const q=rvEl("div","rv-quiet"); const del=rvDel(a, "w:"+a.id); del.className="quiet-link"+(rvConfirm==="adel:"+a.id ? " rv-warn" : ""); q.append(del); body.append(q); }
