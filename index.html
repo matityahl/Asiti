@@ -537,6 +537,11 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .rv-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .rv-chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:999px;padding:1px 4px 1px 10px;color:var(--ink)}
 .rv-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.rv-padd{display:flex;flex-direction:column;gap:4px}
+.rv-padd .quiet-link.on{color:var(--ink);font-weight:600}
+.rv-padd-f{flex-wrap:nowrap}
+.rv-padd-f .rv-in{flex:1;min-width:0}
+.rv-padd-f .rv-who{flex:0 0 32%}
 .rv-trig{margin:0;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--ink)}
 .rv-ag{display:flex;flex-direction:column;gap:2px;margin:2px 0}
 .rv-ag-r{display:flex;align-items:center;gap:6px;font-size:14px}
@@ -5912,6 +5917,7 @@ function renderDialog(fresh){
     mb.addEventListener("click", e=>openMilestone(id, null, mb.getBoundingClientRect(), e.clientX)); drow.append(mb);
     if (p.list && isListId(p.list)) drow.append(listLinkRow(id, true));
   }
+  if (p.noReview) drow.append(noReviewChip(id, "due add"));
 
   const sec=document.createElement("div"); sec.className="steps-sec";
   const act=shownActions(id);
@@ -6006,7 +6012,7 @@ function renderDialog(fresh){
     if (ln.childElementCount) c.append(ln);
     cfg.push(c); }
   const syncShow = syncUnset ? [] : syncRows;
-  box.append(...(KINDS[kindOf(p)].asList ? [title, top, ...cfg, ...listLinksLine(id), ...syncShow, listSection(id)] : [title, top, ...cfg, orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), ...syncShow, sec, ...doneSection("p:"+id, projDoneOf(id), {rerender:()=>renderDialog()})]), ...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id));
+  box.append(...(KINDS[kindOf(p)].asList ? [title, top, ...cfg, ...listLinksLine(id), ...(p.noReview?[drow]:[]), ...syncShow, listSection(id)] : [title, top, ...cfg, orow, ...(drow.childElementCount?[drow]:[]), ...(ppb?[ppb]:[]), ...syncShow, sec, ...doneSection("p:"+id, projDoneOf(id), {rerender:()=>renderDialog()})]), ...hiddenSection(id), ...(isP ? [] : [ideasSection(id, held("ideaNewP"))]), ...refSection(id), projFoot(id));
   swapKeepingScroll(dlg, ".proj-dlg", clip ? [box, x, clip] : [box, x], !!fresh);
   autosizeDlg();
   if (keep){ const el=document.getElementById(keep.id); if(el){ if(keep.id.startsWith("step-")) el.readOnly=false; el.focus(); try{ el.setSelectionRange(keep.s,keep.e);}catch(_){} } }
@@ -6341,6 +6347,7 @@ function renderPP(fresh){
   { const dr=ppEl("div","proj-dates");
     for (const e of pds){ const c=ppBtn("due "+entryState(e)+(e.k==="deadline"?" dl":""), projDateLabel(e)); c.addEventListener("click", ev=>openProjDates(pid, c.getBoundingClientRect(), ev.clientX)); dr.append(c); }
     if (!pds.length){ const c=ppBtn("due add", "+ תאריך יעד"); c.addEventListener("click", ev=>openProjDates(pid, c.getBoundingClientRect(), ev.clientX)); dr.append(c); }
+    if (p.noReview) dr.append(noReviewChip(pid, "due add"));
     dr.append(ppBtn("quiet-link pp-cw", "לעבוד על זה עם Claude ↗", e=>workOnProject(pid, e)));
     head.append(dr); }
   const main=ppEl("div","pp-main");
@@ -9896,6 +9903,7 @@ function rvHandle(k, reviewed){ rvPush({key:k, rev:!!reviewed, pre:rvPres[k]||nu
    Everything Matityahu answers sits in a small speech bubble that comes out of the bird. While the tour runs, the
    rest of the app is locked (a transparent blocker with a spotlight hole); windows the review opens on purpose
    (sorting from the bucket, action details, dates, picking the focus) work as usual and the tour waits for them. */
+let rvPAdd=null;   // the project station: {pid, k:"next"|"wait"} – the small form open in the bubble
 let rvOn=false, rvCal=null, rvConfirm=null, rvBusy=false, rvRaf=0, rvSeq=0, rvTakeoff=false, rvLandingOut=false, rvWasFree=false;
 // the bucket step: which item the sorting was opened for, the quiet pull from Todoist and the funnel, and whether we came here going back
 let rvInbox={opened:null, pulled:false, pulling:false}, rvBackward=false;
@@ -10200,7 +10208,43 @@ async function distinguishDup(d){
 }
 function rvProjList(lists){   // projects; with lists – the routines and the lists (the checklists of the review)
   const ord=new Map(areasList().map((a,i)=>[a.id,i]));
-  return [...projects.entries()].map(([id,p])=>({id,...p})).filter(p=>(kindOf(p)==="project")!==!!lists).sort((a,b)=>((ord.get(a.area)??99)-(ord.get(b.area)??99)) || ((a.order??1e9)-(b.order??1e9)));
+  return [...projects.entries()].map(([id,p])=>({id,...p})).filter(p=>(kindOf(p)==="project")!==!!lists && !p.noReview).sort((a,b)=>((ord.get(a.area)??99)-(ord.get(b.area)??99)) || ((a.order??1e9)-(b.order??1e9)));
+}
+/* the project station: "+ פעולה הבאה" / "+ ממתין ל…" – one line each, saved into the project, and the station stays on it */
+function rvProjAdd(pid){
+  const box=rvEl("div","rv-padd"), open=rvPAdd && rvPAdd.pid===pid ? rvPAdd.k : null;
+  const tog=k=>{ rvPAdd = open===k ? null : {pid, k}; rvReveal=true; renderReview(); };
+  const r=rvEl("div","rv-quiet");
+  for (const [k,l] of [["next","+ פעולה הבאה"],["wait","+ ממתין ל…"]]){ const b=rvBtn(l, ()=>tog(k), "quiet-link"+(open===k ? " on" : "")); r.append(b); }
+  box.append(r);
+  if (open){
+    const f=document.createElement("form"); f.className="rv-row rv-padd-f"; f.autocomplete="off";
+    const t=rvEl("input","rv-in"); t.id="rvPAddT"; t.maxLength=140; t.placeholder = open==="next" ? "מה הפעולה הבאה?" : "על מה ממתינים?"; t.setAttribute("aria-label", t.placeholder);
+    const who=open==="wait" ? rvEl("input","rv-in rv-who") : null; if (who){ who.id="rvPAddW"; who.maxLength=60; who.placeholder="למי?"; who.setAttribute("aria-label","למי"); who.setAttribute("data-mem",""); }
+    f.append(t); if (who) f.append(who); f.append(rvBtn("לשמור", ()=>f.requestSubmit(), "btn"));
+    f.addEventListener("submit", async e=>{ e.preventDefault(); const v=t.value.trim().replace(/\s+/g," "); if (!v){ t.focus(); return; }
+      const w=who ? who.value.trim() : ""; if (who && !w){ who.focus(); return; }
+      try{ const id=await Actions.add(pid, v, {noSplit:true});
+        if (open==="wait"){ await Actions.setFollow(id, w, dayPlus(7)); toast("ממתין ל"+w+" · לבדוק שוב בעוד שבוע"); }
+        else { await setNx(pid, id, true); toast("נוספה פעולה הבאה"); }
+      }catch(er){ report(er); }
+      rvPAdd=null; renderReview(); });
+    box.append(f);
+    if (rvReveal){ rvReveal=false; rvShowIn(f); setTimeout(()=>{ try{ t.focus({preventScroll:true}); }catch(e){} }, 80); }
+  }
+  return box;
+}
+/* "לא לכלול בסקירות" (13 Dec 2026, Matityahu: "רשימת אריזה לשבת אצל אמא... זה לא משתנה מפעם לפעם"): the project or list is left out of
+   the full review's projects / routines-and-lists stations. Undone from its page ("לא בסקירות ×") */
+function rvNoReview(pid){
+  const q=rvEl("div","rv-quiet");
+  q.append(rvBtn("לא לכלול בסקירות", async()=>{ try{ await store.updateProject(pid, {noReview:true}); toast("לא ייכלל בסקירות. אפשר להחזיר מהדף שלו"); }catch(e){ report(e); } rvPAdd=null; rvHandle("p:"+pid); }, "quiet-link"));
+  return q;
+}
+// on its page: a project/list left out of the reviews says so, and × brings it back
+function noReviewChip(pid, cls){
+  const b=document.createElement("button"); b.type="button"; b.className=cls||"quiet-link"; b.textContent="לא בסקירות ×"; b.title="להחזיר לסקירות";
+  b.addEventListener("click", ()=>store.updateProject(pid, {noReview:null}).then(()=>toast("יחזור לסקירות")).catch(report)); return b;
 }
 // the mind sweep's reminders (Allen's trigger list): loose ends, the areas, the corners of life
 let rvTrig=0;
@@ -10686,7 +10730,7 @@ function renderReview(){
       const p=left[0], kd=kindOf(p), ar=areaById(p.area);
       const h=rvEl("p","rv-area"); h.style.setProperty("--c",`var(--${ar?.hue||"a8"})`); h.append(rvEl("span","dot"), rvEl("span","",(ar?.name||"")+" · "+KINDS[kd].label+" · "+(all.length-left.length+1)+"/"+all.length)); body.append(h);
       const acts=actionsOf(p.id).filter(a=>!a.ref), last=Math.max(p.createdAt||0, ...acts.map(a=>a.doneAt||a.createdAt||0));
-      const row=rvEl("div","rv-row");
+      let row=rvEl("div","rv-row");
       const ms = kd==="project" ? nextMilestone(p.id) : null;
       if (ms && msDay(ms) && !rvHandled("ms:"+p.id)){   // the next milestone first: on track?
         say("אבן הדרך הבאה: "+ms.text+" עד "+fmtDue(msDay(ms),null)+". במסלול?");
@@ -10695,15 +10739,20 @@ function renderReview(){
       } else if (kd==="project"){
         const w=projWaiting(p.id), n=nextAction(p.id)||w;
         const miss=partsNoNext(p.id);
-        say(miss.length ? "עדיין רלוונטי? אין פעולה הבאה ב"+miss.map(x=>x.name).join(", ")+"." : w ? "עדיין רלוונטי? הוא מחכה למישהו אחר." : n ? "עדיין רלוונטי? והפעולה הבאה עדיין נכונה?" : "עדיין רלוונטי? אם כן, חסרה לו פעולה הבאה. אפשר להוסיף אותה כאן בחלון.");
+        say(miss.length ? "עדיין רלוונטי? אין פעולה הבאה ב"+miss.map(x=>x.name).join(", ")+"." : w ? "עדיין רלוונטי? הוא מחכה למישהו אחר." : n ? "עדיין רלוונטי? והפעולה הבאה עדיין נכונה?" : "עדיין רלוונטי? אם כן, חסרה לו פעולה הבאה (או ממתין).");
         if (!w && Date.now()-last > 14*86400000) body.append(rvEl("p","rv-stuck","תקוע · אין פעילות כבר שבועיים"));
         const act=rvBtn("פעיל", ()=>rvHandle("p:"+p.id, true), "btn"); if (!n || miss.length){ act.disabled=true; act.title = miss.length ? "קודם פעולה הבאה לכל חלק" : "קודם פעולה הבאה"; }
         row.append(act,
           rvSure("idea:"+p.id, "לרעיון", async()=>{ try{ await projectToIdea(p.id); }catch(e){ report(e); } rvHandle("p:"+p.id, true); }),
           rvSure("done:"+p.id, "הושלם", async()=>{ try{ for (const a of openActions(p.id)) await Actions.complete(a.id); await store.deleteProject(p.id); toast("הפרויקט הושלם"); }catch(e){ report(e); } rvHandle("p:"+p.id, true); }),
           rvSure("del:"+p.id, "למחוק", async()=>{ try{ await deleteProjectUndoable(p.id); }catch(e){ report(e); } rvHandle("p:"+p.id, true); }));
+        // 13 Dec 2026 (Matityahu: "האפשרויות שלי לערוך בעקבות מה שנגלה לעיניי בסקירה הן מאוד מוגבלות"): what is found is fixed here –
+        // a next action, or a waiting-for (it waits for someone), each one line in the bubble
+        body.append(row); row=null;
+        body.append(rvProjAdd(p.id));
       }
-      body.append(row);
+      if (row) body.append(row);
+      body.append(rvNoReview(p.id));
       noNext=true;
       foot.append(rvBtn("לדלג על השאר", ()=>rvGo(review.step+1)));
     }
@@ -10721,7 +10770,7 @@ function renderReview(){
       const p=left[0], kd=kindOf(p), ar=areaById(p.area);
       const h=rvEl("p","rv-area"); h.style.setProperty("--c",`var(--${ar?.hue||"a8"})`); h.append(rvEl("span","dot"), rvEl("span","",(ar?.name||"")+" · "+KINDS[kd].label+" · "+(all.length-left.length+1)+"/"+all.length)); body.append(h);
       say(kd==="routine" ? "החזרות עדיין נכונות? חסר משהו שצריך לחזור עליו?" : "משהו כאן כבר לא רלוונטי? חסר משהו?");
-      const row=rvEl("div","rv-row"); row.append(rvBtn("הכל בסדר", ()=>rvHandle("p:"+p.id), "btn")); body.append(row);
+      const row=rvEl("div","rv-row"); row.append(rvBtn("הכל בסדר", ()=>rvHandle("p:"+p.id), "btn")); body.append(row, rvNoReview(p.id));
       noNext=true;
       foot.append(rvBtn("לדלג על השאר", ()=>rvGo(review.step+1)));
     }
@@ -11571,6 +11620,7 @@ function renderDeskProject(view, pid){
     const full=dkEl("button","quiet-link","התוכנית המלאה ←"); full.title="חלקים, ציר זמן, סיעור מוחות"; full.addEventListener("click", ()=>openProjectPage(pid)); meta.append(full);
   }
   meta.append(favBtn(p.fav, "להוסיף למועדפים", v=>store.updateProject(pid, {fav:v||null})), folderRow(pid));
+  if (p.noReview) meta.append(noReviewChip(pid));
   if (!KINDS[k].asList) meta.append(listLinkRow(pid, true));
   if (!KINDS[k].asList){ const mv=dkEl("button","quiet-link","להעביר לתחום…"); mv.addEventListener("click", e=>openMenu(pid, e.clientX, mv.getBoundingClientRect(), "move")); meta.append(mv); }   // Yoav, 7 Dec 2026
   frag.append(meta, ...(KINDS[k].asList ? [...listLinksLine(pid), ...listSyncRow(pid)] : listSyncRow(pid)));
