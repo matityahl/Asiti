@@ -698,6 +698,10 @@ html.kb-on .tabs,html.kb-on .undo-fab,html.kb-on .cq-fab{display:none}
 .ad-sub{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:0 6px;font-size:13.5px;color:var(--muted)}
 .ad-sub .ad-place{border:0;background:none;padding:0;font-size:13.5px;font-weight:600;color:color-mix(in oklab,var(--c) 75%,var(--ink));border-radius:4px}
 .ad-sub .ad-place:not(:disabled):hover{text-decoration:underline}
+.nx-chip{border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:1px 9px;font:inherit;font-size:12.5px;cursor:pointer;line-height:1.5}
+.nx-chip.on{border-color:color-mix(in oklab,var(--accent) 50%,var(--line));color:var(--ink);background:color-mix(in oklab,var(--accent) 8%,transparent)}
+.nx-chip:hover{border-color:color-mix(in oklab,var(--accent) 60%,var(--line))}
+.dr-nx{gap:6px;display:inline-flex;flex-wrap:wrap}
 .ad-dot{color:var(--muted)}
 .ad-notes{width:100%;resize:none;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--bg);font:inherit;font-size:15px;line-height:1.45;color:var(--ink);padding:8px 10px;box-sizing:border-box}
 .ad-notes:focus{outline:none;border-color:var(--accent)}
@@ -4431,6 +4435,15 @@ async function setNx(pid, aid, on){
   if (on){ for (const a of nextActions(pid)) if (a.id!==aid && a.nx!==true) await store.updateAction(a.id, {nx:true});   // the one standing in becomes a real one, so it stays
     await store.updateAction(aid, {nx:true}); }
   else await store.updateAction(aid, {nx:false});
+}
+/* the action card (13 Dec 2026, מתיתיה: "לא מצאתי בכרטיס הפעולה איך מסמנים שתי פעולות כהבאות במקביל"): a quiet chip by the project –
+   "הבאה" / "בהמשך", a tap flips it (setNx). Only in a project (not a list or routine), for an open action that is not a milestone, waiting, idea or hidden. */
+function nxChip(aid, pid, named){
+  const a=actions.get(aid), p=projects.get(pid); if (!a) return null; if (!p || kindOf(p)!=="project" || a.done || a.milestone || a.idea || a.ref || isFollow(a) || isHidden(a)) return null;
+  const on=nextActions(pid).some(x=>x.id===aid), b=document.createElement("button"); b.type="button"; b.className="nx-chip"+(on?" on":"");
+  b.textContent=(on?"הבאה":"בהמשך")+(named?" · "+projLabel(p):""); b.title=on?"להעביר ל״בהמשך״":"להעביר ל״הפעולות הבאות״"; b.setAttribute("aria-pressed", on?"true":"false");
+  b.addEventListener("click", e=>{ e.stopPropagation(); setNx(pid, aid, !on).then(()=>toast(on?"הועבר ל״בהמשך״":"נוסף ל״הפעולות הבאות״")).catch(report); });
+  return b;
 }
 /* a project whose first step is parked with someone else (a follow-up not yet due): it is not missing a next action */
 const followParked = a => isFollow(a) && isHidden(a);
@@ -9201,6 +9214,7 @@ function renderActDlg(fresh){
     else { const pr=projects.get(c); if (!pr) continue; b.style.setProperty("--c",`var(--${areaById(pr.area)?.hue||"a8"})`); b.textContent=projLabel(pr); b.addEventListener("click", ()=>{ actDlg.close(); openProject(c); }); }
     if (pl.children.length) pl.append(Object.assign(document.createElement("span"),{className:"ad-dot", textContent:"·"}));
     pl.append(b);
+    if (!isAreaKey(c)){ const nc=nxChip(id, c, false); if (nc) pl.append(nc); }
   }
   if (!pl.children.length) pl.append(Object.assign(document.createElement("span"),{textContent: a.inbox ? "בדלי" : a.agenda ? "לדבר עם "+(people.find(q=>q.id===a.agenda)?.name||"") : "לא משויכת"}));
   if (actionProjects(a).some(isListId) && !a.done && projectList().filter(p=>kindOf(p)==="list").length>1){ const ab=document.createElement("button"); ab.type="button"; ab.className="quiet-link ad-also"; ab.textContent="+ עוד רשימה"; ab.addEventListener("click", ()=>{ adMore="item"; renderActDlg(); }); pl.append(ab); }
@@ -11608,6 +11622,7 @@ function dkCard(a){
   const lk=(cap, val, fn, cls)=>{ const w=dkEl("span","dr-f"+(cls?" "+cls:"")); w.append(dkEl("span","dr-cap",cap)); const b=dkEl("button","dr-v",val); b.addEventListener("click", fn); w.append(b); info.append(w); return b; };
   const where=actionProjects(a).map(containerName).filter(Boolean).join(", ") || (a.agenda ? "לדבר עם "+(people.find(q=>q.id===a.agenda)?.name||"") : "לא משויכת");
   lk("איפה", where, ()=>{ dkPick = dkPick===id ? null : id; render(); });
+  { const ps=actionProjects(a).filter(c=>!isAreaKey(c)), chs=ps.map(c=>nxChip(id, c, ps.length>1)).filter(Boolean); if (chs.length){ const w=dkEl("span","dr-f dr-nx"); w.append(...chs); info.append(w); } }
   const db=lk("מתי", dueLabel(a) || "בלי תאריך", e=>openDatePicker(id, db.getBoundingClientRect(), e.clientX));
   if (a.recur) info.append(dkEl("span","dr-f dr-rc","↻ "+recurLabel(a.recur)));
   if (!a.idea && !a.ref && !a.milestone){
