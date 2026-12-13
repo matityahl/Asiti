@@ -6019,7 +6019,7 @@ function renderDialog(fresh){
   const syncRows=listSyncRow(id), syncUnset = syncRows.length===1 && /^\+ /.test(syncRows[0].querySelector("button")?.textContent||"");
   if (dlgCfg.pid!==id) dlgCfg={pid:id, open:false};
   const top=document.createElement("div"); top.className="pfav-row";
-  top.append(favBtn(p.fav, "להוסיף למועדפים", v=>store.updateProject(id, {fav:v||null})));
+  if (kindOf(p)!=="routine") top.append(favBtn(p.fav, "להוסיף למועדפים", v=>store.updateProject(id, {fav:v||null})));   // a שוטף: no star – it is always in the side bar (13 Dec 2026)
   if (folderOf(p)) top.append(folderRow(id));
   const cb=document.createElement("button"); cb.type="button"; cb.className="cfg-more"; cb.textContent="⋯"; cb.title="הגדרות"; cb.setAttribute("aria-label","הגדרות הפרויקט"); cb.setAttribute("aria-expanded", String(dlgCfg.open));
   cb.addEventListener("click", ()=>{ dlgCfg.open=!dlgCfg.open; renderDialog(); });
@@ -11491,7 +11491,7 @@ function renderDeskNav(byArea){
     item("checks","הפעולות הבאות", tab==="next" && !other, ()=>dkGo("next"), 0, "next"),
     item("eye","ממתין", dkWait, ()=>dkGo("waiting"), 0, "waiting"),
     item("list","רשימות", (tab==="lists" && !other) || (!!dkPid && isListId(dkPid)), ()=>dkGo("lists"), 0, "lists"));
-  { const fv=projectList().filter(p=>p.fav).sort((a,b)=>a.name.localeCompare(b.name,"he"));   // favorites on top
+  { const fv=projectList().filter(p=>p.fav && kindOf(p)!=="routine").sort((a,b)=>a.name.localeCompare(b.name,"he"));   // favorites on top
     if (fv.length){ top.append(dkEl("div","dn-h dn-fh","מועדפים")); const l=dkEl("div","dn-ps dn-fav");
       for (const p of fv){ const b=dkEl("button","dn-p"+(dkPid===p.id?" on":"")); b.dataset.drop=p.id; if (kindOf(p)==="list") b.append(svgIcon("list")); else { const d=dkEl("span","dot"); d.style.background=`var(--${areaById(p.area)?.hue||"a8"})`; b.append(d); }
         b.append(dkEl("span","dn-t",p.name)); b.addEventListener("click", ()=>dkGo("p:"+p.id)); l.append(b); }
@@ -11506,8 +11506,9 @@ function renderDeskNav(byArea){
     tg.addEventListener("click", ()=>{ if (dkAreasOpen.has(ar.id)) dkAreasOpen.delete(ar.id); else dkAreasOpen.add(ar.id); try{ localStorage.setItem("desk-areas", JSON.stringify([...dkAreasOpen])); }catch(e){} renderDeskNav(byArea); });
     const nm=dkEl("button","dn-an"); nm.dataset.drop=areaKey(ar.id); nm.append(dkEl("span","dot"), dkEl("span","dn-t",ar.name)); nm.addEventListener("click", ()=>dkGo(ar.id));
     r.append(tg, nm); top.append(r);
-    if (open && list.length){ const l=dkEl("div","dn-ps");
-      l.append(...foldered(list, "area:"+ar.id, p=>{ const b=dkEl("button","dn-p"+(dkPid===p.id?" on":"")+(kindOf(p)!=="project"?" k-"+kindOf(p):"")); b.append(dkEl("span","dn-t",p.name)); b.dataset.drop=p.id;
+    const shownL = open ? list : list.filter(p=>kindOf(p)==="routine");   // the area's שוטף is always in view (13 Dec 2026, Matityahu)
+    if (shownL.length){ const l=dkEl("div","dn-ps");
+      l.append(...foldered(shownL, "area:"+ar.id, p=>{ const b=dkEl("button","dn-p"+(dkPid===p.id?" on":"")+(kindOf(p)!=="project"?" k-"+kindOf(p):"")); b.append(dkEl("span","dn-t",p.name)); b.dataset.drop=p.id;
         if (kindOf(p)!=="project") b.title=KINDS[kindOf(p)]?.label||"";
         b.addEventListener("click", ()=>dkGo("p:"+p.id)); return b; }, {cls:"dn-f", openIf:p=>p.id===dkPid}));   // folders here too (7 Dec 2026); the open project's folder stays open
       top.append(l); }
@@ -11706,7 +11707,7 @@ function renderDeskProject(view, pid){
     const mb=dkEl("button","quiet-link","+ אבן דרך"); mb.addEventListener("click", e=>openMilestone(pid, null, mb.getBoundingClientRect(), e.clientX)); meta.append(mb);
     const full=dkEl("button","quiet-link","התוכנית המלאה ←"); full.title="חלקים, ציר זמן, סיעור מוחות"; full.addEventListener("click", ()=>openProjectPage(pid)); meta.append(full);
   }
-  meta.append(favBtn(p.fav, "להוסיף למועדפים", v=>store.updateProject(pid, {fav:v||null})), ...(k==="routine" ? [] : [folderRow(pid)]));   // a שוטף: no kind or folder to set (13 Dec 2026)
+  if (k!=="routine") meta.append(favBtn(p.fav, "להוסיף למועדפים", v=>store.updateProject(pid, {fav:v||null})), folderRow(pid));   // a שוטף: no star, kind or folder (13 Dec 2026)   // a שוטף: no kind or folder to set (13 Dec 2026)
   if (p.noReview) meta.append(noReviewChip(pid));
   if (!KINDS[k].asList && k!=="routine") meta.append(listLinkRow(pid, true));
   if (!KINDS[k].asList && k!=="routine"){ const mv=dkEl("button","quiet-link","להעביר לתחום…"); mv.addEventListener("click", e=>openMenu(pid, e.clientX, mv.getBoundingClientRect(), "move")); meta.append(mv); }   // Yoav, 7 Dec 2026
