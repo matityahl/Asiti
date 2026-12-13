@@ -3320,7 +3320,7 @@ function subRows(id, subs){
 function placeOf(a){
   for (const c of actionProjects(a)){
     if (isAreaKey(c)){ const ar=areaById(c.slice(5)); if (ar) return {area:ar}; }
-    else { const p=projects.get(c); if (p) return {name:p.name, pid:c, area:areaById(p.area)}; }
+    else { const p=projects.get(c); if (p) return {name:projLabel(p), pid:c, area:areaById(p.area)}; }
   }
   return {};
 }
@@ -7079,7 +7079,9 @@ const containerName = id => isAreaKey(id) ? (areaById(id.slice(5))?.name||"") : 
 const triageDlg=$("#triageDlg");
 let tri=null;
 const SUG_CACHE=new Map();
-const asCand = p => ({id:p.id, name:p.name, outcome:p.outcome||"", hue:areaById(p.area)?.hue||"a8", areaName:areaById(p.area)?.name||"", group:"p"});
+/* a project's name outside its area (13 Dec 2026, Matityahu: "לא כתוב שוטף של מה"): a שוטף carries its area – "שוטף · עבודה" */
+const projLabel = p => { if (!p) return ""; const ar=kindOf(p)==="routine" ? areaById(p.area) : null; return ar && !String(p.name||"").includes(ar.name) ? p.name+" · "+ar.name : p.name; };
+const asCand = p => ({id:p.id, name:projLabel(p), outcome:p.outcome||"", hue:areaById(p.area)?.hue||"a8", areaName:areaById(p.area)?.name||"", group:"p"});
 const areaCand = a => ({id:areaKey(a.id), name:a.name, outcome:"", hue:a.hue||"a8", areaName:"", group:"a"});
 function triCands(scope){   // "areas": the life areas (for a suggestion); "all": every project and list, then the areas
   if (scope==="areas") return areasList().map(areaCand);
@@ -7524,7 +7526,7 @@ function sgApply(S, g){
 }
 const sgAgenda = S => S.kind==="action" && (!!S.person || (S.personNew && !!(S.personName||"").trim()));
 const sgPersonName = S => S.person ? (people.find(p=>p.id===S.person)?.name||"") : (S.personNew ? personName(S.personName) : "");
-function sgDestLabel(d){ if (!d) return ""; if (isAreaKey(d)) return (areaById(d.slice(5))?.name||"")+" · כללי"; return projects.get(d)?.name||""; }
+function sgDestLabel(d){ if (!d) return ""; if (isAreaKey(d)) return (areaById(d.slice(5))?.name||"")+" · כללי"; return projLabel(projects.get(d)); }
 function sgDestOk(d, k){
   if (!d) return false;
   if (isAreaKey(d)) return k!=="item" && !!areaById(d.slice(5));
@@ -8252,7 +8254,7 @@ function sgDestPicker(S, done, opts={}){
   const all=()=>{ const out=[];
     if (k!=="item") for (const ar of areasList()) out.push({id:areaKey(ar.id), name:ar.name+" · כללי", area:ar.id, hue:ar.hue||"a8", sub:""});
     for (const p of projectList()){ const isL=kindOf(p)==="list"; if (k==="item" ? !isL : (k==="action"||k==="follow") ? isL : false) continue;
-      out.push({id:p.id, name:p.name, area:p.area||null, hue:areaById(p.area)?.hue||"a8", sub:areaById(p.area)?.name||""}); }
+      out.push({id:p.id, name:projLabel(p), area:p.area||null, hue:areaById(p.area)?.hue||"a8", sub:areaById(p.area)?.name||""}); }
     return out; };
   const pick=x=>{ S.dest=x.id; S.area=x.area||S.area; S.newOn=false; S.touched=true; S.auto?.delete("dest"); S.edit=null; done(); };
   const draw=()=>{
@@ -9178,7 +9180,7 @@ function renderActDlg(fresh){
   for (const c of actionProjects(a)){
     const b=document.createElement("button"); b.type="button"; b.className="ad-place";
     if (isAreaKey(c)){ const ar=areaById(c.slice(5)); if (!ar) continue; b.style.setProperty("--c",`var(--${ar.hue||"a8"})`); b.textContent=ar.name+(a.idea?" · רעיון":a.ref?" · חומר עזר":" · כללי"); b.disabled=true; }
-    else { const pr=projects.get(c); if (!pr) continue; b.style.setProperty("--c",`var(--${areaById(pr.area)?.hue||"a8"})`); b.textContent=pr.name; b.addEventListener("click", ()=>{ actDlg.close(); openProject(c); }); }
+    else { const pr=projects.get(c); if (!pr) continue; b.style.setProperty("--c",`var(--${areaById(pr.area)?.hue||"a8"})`); b.textContent=projLabel(pr); b.addEventListener("click", ()=>{ actDlg.close(); openProject(c); }); }
     if (pl.children.length) pl.append(Object.assign(document.createElement("span"),{className:"ad-dot", textContent:"·"}));
     pl.append(b);
   }
@@ -11173,7 +11175,7 @@ function rvFillPage(view){
   const rowEl=r=>{ const a=r.a, on=inQueue(a.id); const b=document.createElement("button"); b.type="button"; b.className="rf-row"+(on?" on":""); b.style.setProperty("--c",`var(--${r.area?.hue||"a8"})`); b.setAttribute("aria-pressed",String(on));
     const mk=document.createElement("span"); mk.className="rf-mk"; mk.textContent = on ? "✓" : "+";
     const tx=document.createElement("span"); tx.className="rf-tx"; tx.append(Object.assign(document.createElement("span"),{className:"rf-t", textContent:a.text||""}));
-    const meta=[r.proj?.name || (r.area ? r.area.name+" · כללי" : ""), datesOf(a).length ? dueLabel(a) : ""].filter(Boolean).join(" · ");
+    const meta=[(r.proj && projLabel(r.proj)) || (r.area ? r.area.name+" · כללי" : ""), datesOf(a).length ? dueLabel(a) : ""].filter(Boolean).join(" · ");
     if (meta) tx.append(Object.assign(document.createElement("span"),{className:"rf-m", textContent:meta}));
     b.append(mk, tx); b.addEventListener("click", ()=>queueToggle(a.id).catch(report)); return b; };
   const group=(title, list, open=true)=>{ if (!list.length) return; const sec=document.createElement(open ? "section" : "details"); sec.className="rf-group";
