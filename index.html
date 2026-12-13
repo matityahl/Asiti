@@ -5400,8 +5400,10 @@ function listPick(rect, x, onPick){
    project.folder = the folder's name. A folder lives in one place: the lists wing ("lists"), or one area ("area:<id>"); it is there
    while something is in it. It shows where its first member would be, folded; a tap opens it in place (remembered on this device).
    Into a folder: long press on the row (or ⋯/right click) → "לתיקייה", or the "+ לתיקייה" line on the project's / list's page. */
-const FOLD_LS="gtd-folders-open";
-let folderOpen=new Set(); const folderShut=new Set();   // shut by hand: not opened for the open project try{ folderOpen=new Set(JSON.parse(localStorage.getItem(FOLD_LS)||"[]")); }catch(e){}
+/* open by default (13 Dec 2026, Matityahu: "שתיקיות כברירת מחדל בתצוגה יהיו פתוחות ולא מקופלות"): only what was folded by hand is kept, on this device */
+const FOLD_SHUT_LS="gtd-folders-shut";
+let folderShut=new Set(); try{ folderShut=new Set(JSON.parse(localStorage.getItem(FOLD_SHUT_LS)||"[]")); }catch(e){}
+const folderToggle = key => { if (folderShut.has(key)) folderShut.delete(key); else folderShut.add(key); try{ localStorage.setItem(FOLD_SHUT_LS, JSON.stringify([...folderShut])); }catch(e){} render(); };
 const folderOf = p => (p && typeof p.folder==="string" && p.folder.trim()) || "";
 const folderScope = p => kindOf(p)==="list" ? "lists" : "area:"+(p.area||"");
 const folderMembers = (scope, name) => [...projects.entries()].map(([id,p])=>({id,...p})).filter(p=>folderScope(p)===scope && folderOf(p)===name);
@@ -5414,12 +5416,12 @@ function foldered(items, scope, row, opts={}){
     if (rt.length) return [rtGroup(rt, scope, row, opts), ...foldered(items.filter(p=>kindOf(p)!=="routine"), scope, row, {...opts, noRt:true})]; }
   const out=[], done=new Set();
   for (const p of items){ const f=folderOf(p); if (!f){ out.push(row(p)); continue; } if (done.has(f)) continue; done.add(f);
-    const mem=items.filter(q=>folderOf(q)===f), key=scope+"/"+f, open=folderOpen.has(key) || (!folderShut.has(key) && !!(opts.openIf && mem.some(opts.openIf)));
+    const mem=items.filter(q=>folderOf(q)===f), key=scope+"/"+f, open=!folderShut.has(key);
     const h=document.createElement("button"); h.type="button"; h.className="fold-h"+(opts.cls?" "+opts.cls:""); h.setAttribute("aria-expanded", String(open));
     h.append(svgIcon("chev"), svgIcon("folder"), Object.assign(document.createElement("span"),{className:"fold-n", textContent:f}), Object.assign(document.createElement("span"),{className:"fold-c", textContent:String(mem.length)}));
     if (scope==="lists" && mem.some(q=>q.fsync)){ const m=Object.assign(document.createElement("span"),{className:"fold-sync", textContent:syncBusy.has("f:"+f) ? "⇄ …" : "⇄"}); m.title="מסונכרנת עם Todoist"; h.append(m); if (mcpNs && !syncBusy.has("f:"+f)) setTimeout(()=>folderSync(f, {auto:true}), 0); }
     let held=false;
-    h.addEventListener("click", ()=>{ if (held){ held=false; return; } if (open){ folderOpen.delete(key); folderShut.add(key); } else { folderOpen.add(key); folderShut.delete(key); } try{ localStorage.setItem(FOLD_LS, JSON.stringify([...folderOpen])); }catch(e){} render(); });
+    h.addEventListener("click", ()=>{ if (held){ held=false; return; } folderToggle(key); });
     longPress(h, ()=>true, x=>{ held=true; folderMenu(scope, f, x, h.getBoundingClientRect()); });
     h.addEventListener("contextmenu", e=>{ e.preventDefault(); folderMenu(scope, f, e.clientX, h.getBoundingClientRect()); });
     if (open){ const b=document.createElement("div"); b.className="fold-b"; b.append(...mem.map(row));   // open: a frame around the folder and what is in it (Matityahu: "לא מספיק ברור מה בתוכה")
@@ -5429,10 +5431,10 @@ function foldered(items, scope, row, opts={}){
   return out;
 }
 function rtGroup(rt, scope, row, opts){
-  const key=scope+"/~rt", open=folderOpen.has(key) || (!folderShut.has(key) && !!(opts.openIf && rt.some(opts.openIf)));
+  const key=scope+"/~rt", open=!folderShut.has(key);
   const h=document.createElement("button"); h.type="button"; h.className="fold-h rt-h"+(opts.cls?" "+opts.cls:""); h.setAttribute("aria-expanded", String(open));
   h.append(svgIcon("chev"), Object.assign(document.createElement("span"),{className:"fold-n", textContent:"שוטף"}), Object.assign(document.createElement("span"),{className:"fold-c", textContent:String(rt.length)}));
-  h.addEventListener("click", ()=>{ if (open){ folderOpen.delete(key); folderShut.add(key); } else { folderOpen.add(key); folderShut.delete(key); } try{ localStorage.setItem(FOLD_LS, JSON.stringify([...folderOpen])); }catch(e){} render(); });
+  h.addEventListener("click", ()=>{ folderToggle(key); });
   if (!open) return h;
   const b=document.createElement("div"); b.className="fold-b"; b.append(...rt.map(row));
   const box=document.createElement("div"); box.className="fold-box rt-box"; box.append(h, b); return box;
@@ -5443,7 +5445,7 @@ function folderMenu(scope, name, x, rect){
   const inp=document.createElement("input"); inp.className="pop-filter"; inp.value=name; inp.maxLength=40; inp.setAttribute("aria-label","שם התיקייה");
   const save=async()=>{ const v=inp.value.trim().replace(/\s+/g," "); closeMenu(); if (!v || v===name) return;
     try{ for (const p of folderMembers(scope, name)) await store.updateProject(p.id, {folder:v});
-      const k=scope+"/"+name; if (folderOpen.delete(k)){ folderOpen.add(scope+"/"+v); try{ localStorage.setItem(FOLD_LS, JSON.stringify([...folderOpen])); }catch(e){} } render(); }catch(e){ report(e); } };
+      const k=scope+"/"+name; if (folderShut.delete(k)){ folderShut.add(scope+"/"+v); try{ localStorage.setItem(FOLD_SHUT_LS, JSON.stringify([...folderShut])); }catch(e){} } render(); }catch(e){ report(e); } };
   inp.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); save(); } });
   const ok=document.createElement("button"); ok.type="button"; ok.className="pop-item"; ok.textContent="לשמור את השם"; ok.addEventListener("click", save);
   const rm=document.createElement("button"); rm.type="button"; rm.className="pop-item"; rm.textContent="לפרק את התיקייה (מה שבתוכה נשאר)";
