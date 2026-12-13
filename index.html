@@ -6022,7 +6022,8 @@ function renderDialog(fresh){
   top.append(favBtn(p.fav, "להוסיף למועדפים", v=>store.updateProject(id, {fav:v||null})));
   if (folderOf(p)) top.append(folderRow(id));
   const cb=document.createElement("button"); cb.type="button"; cb.className="cfg-more"; cb.textContent="⋯"; cb.title="הגדרות"; cb.setAttribute("aria-label","הגדרות הפרויקט"); cb.setAttribute("aria-expanded", String(dlgCfg.open));
-  cb.addEventListener("click", ()=>{ dlgCfg.open=!dlgCfg.open; renderDialog(); }); top.append(cb);
+  cb.addEventListener("click", ()=>{ dlgCfg.open=!dlgCfg.open; renderDialog(); });
+  if (kindOf(p)==="routine") dlgCfg.open=false; else top.append(cb);   // שוטף is שוטף (13 Dec 2026, Matityahu: "אין מה לשנות"): no kind, folder or sync to set
   const cfg=[];
   if (dlgCfg.open){ const c=document.createElement("div"); c.className="proj-cfg"; c.append(ks);
     const ln=document.createElement("div"); ln.className="cfg-links";
@@ -11694,7 +11695,7 @@ function renderDeskProject(view, pid){
   oc.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); oc.blur(); } });
   frag.append(crumb, nm, ...((KINDS[k].asList && !p.outcome) || k==="routine" ? [] : [oc]));   // a שוטף: no outcome line (13 Dec 2026)   // a list is not "done" (Noa, 20 Dec): no outcome question
   const meta=dkEl("div","dk-pmeta");
-  { const ks=dkEl("select","dk-ksel"); ks.setAttribute("aria-label","סוג"); ks.title="סוג: פרויקט, שוטף או רשימה";
+  if (k!=="routine"){ const ks=dkEl("select","dk-ksel"); ks.setAttribute("aria-label","סוג"); ks.title="סוג: פרויקט, שוטף או רשימה";
     for (const [v,d] of Object.entries(KINDS)){ const o=dkEl("option","",d.label); o.value=v; o.selected=v===k; ks.append(o); }
     ks.addEventListener("change", ()=>store.updateProject(pid,{kind:ks.value}).catch(report)); meta.append(ks);
     if (k==="project" && !p.outcome){ const rt=dkEl("button","quiet-link dk-kroutine","לא נגמר אף פעם? שוטף"); rt.title=KIND_HINT.routine||""; rt.addEventListener("click", ()=>store.updateProject(pid,{kind:"routine"}).catch(report)); meta.append(rt); } }   // Noa: "אמא זה לא פרויקט שנגמר"
@@ -11705,10 +11706,10 @@ function renderDeskProject(view, pid){
     const mb=dkEl("button","quiet-link","+ אבן דרך"); mb.addEventListener("click", e=>openMilestone(pid, null, mb.getBoundingClientRect(), e.clientX)); meta.append(mb);
     const full=dkEl("button","quiet-link","התוכנית המלאה ←"); full.title="חלקים, ציר זמן, סיעור מוחות"; full.addEventListener("click", ()=>openProjectPage(pid)); meta.append(full);
   }
-  meta.append(favBtn(p.fav, "להוסיף למועדפים", v=>store.updateProject(pid, {fav:v||null})), folderRow(pid));
+  meta.append(favBtn(p.fav, "להוסיף למועדפים", v=>store.updateProject(pid, {fav:v||null})), ...(k==="routine" ? [] : [folderRow(pid)]));   // a שוטף: no kind or folder to set (13 Dec 2026)
   if (p.noReview) meta.append(noReviewChip(pid));
-  if (!KINDS[k].asList) meta.append(listLinkRow(pid, true));
-  if (!KINDS[k].asList){ const mv=dkEl("button","quiet-link","להעביר לתחום…"); mv.addEventListener("click", e=>openMenu(pid, e.clientX, mv.getBoundingClientRect(), "move")); meta.append(mv); }   // Yoav, 7 Dec 2026
+  if (!KINDS[k].asList && k!=="routine") meta.append(listLinkRow(pid, true));
+  if (!KINDS[k].asList && k!=="routine"){ const mv=dkEl("button","quiet-link","להעביר לתחום…"); mv.addEventListener("click", e=>openMenu(pid, e.clientX, mv.getBoundingClientRect(), "move")); meta.append(mv); }   // Yoav, 7 Dec 2026
   frag.append(meta, ...(KINDS[k].asList ? [...listLinksLine(pid), ...listSyncRow(pid)] : listSyncRow(pid)));
   if (KINDS[k].asList) meta.append(reuseToggle(pid));
   frag.append(dkAddLine("dkpAdd", KINDS[k].asList ? "+ פריט חדש" : "+ פעולה חדשה", t=>addStep(pid,t)));
