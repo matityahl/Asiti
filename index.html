@@ -537,11 +537,7 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .rv-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .rv-chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:999px;padding:1px 4px 1px 10px;color:var(--ink)}
 .rv-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.rv-padd{display:flex;flex-direction:column;gap:4px}
-.rv-padd .quiet-link.on{color:var(--ink);font-weight:600}
-.rv-padd-f{flex-wrap:nowrap}
-.rv-padd-f .rv-in{flex:1;min-width:0}
-.rv-padd-f .rv-who{flex:0 0 32%}
+.rv-padd .quiet-link{color:var(--ink)}
 .rv-trig{margin:0;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--ink)}
 .rv-ag{display:flex;flex-direction:column;gap:2px;margin:2px 0}
 .rv-ag-r{display:flex;align-items:center;gap:6px;font-size:14px}
@@ -9903,7 +9899,6 @@ function rvHandle(k, reviewed){ rvPush({key:k, rev:!!reviewed, pre:rvPres[k]||nu
    Everything Matityahu answers sits in a small speech bubble that comes out of the bird. While the tour runs, the
    rest of the app is locked (a transparent blocker with a spotlight hole); windows the review opens on purpose
    (sorting from the bucket, action details, dates, picking the focus) work as usual and the tour waits for them. */
-let rvPAdd=null;   // the project station: {pid, k:"next"|"wait"} – the small form open in the bubble
 let rvOn=false, rvCal=null, rvConfirm=null, rvBusy=false, rvRaf=0, rvSeq=0, rvTakeoff=false, rvLandingOut=false, rvWasFree=false;
 // the bucket step: which item the sorting was opened for, the quiet pull from Todoist and the funnel, and whether we came here going back
 let rvInbox={opened:null, pulled:false, pulling:false}, rvBackward=false;
@@ -10210,35 +10205,32 @@ function rvProjList(lists){   // projects; with lists – the routines and the l
   const ord=new Map(areasList().map((a,i)=>[a.id,i]));
   return [...projects.entries()].map(([id,p])=>({id,...p})).filter(p=>(kindOf(p)==="project")!==!!lists && !p.noReview).sort((a,b)=>((ord.get(a.area)??99)-(ord.get(b.area)??99)) || ((a.order??1e9)-(b.order??1e9)));
 }
-/* the project station: "+ פעולה הבאה" / "+ ממתין ל…" – one line each, saved into the project, and the station stays on it */
+/* the project station (13 Dec 2026, Matityahu: "שממשק הוספת פעולה או שינוי... יהיה דומה למה שיש בשאר האפליקציה, שיהיה את כל האפשרויות,
+   כולל תזמון"): each button opens the app's own sorting card, the project already chosen – every kind, the date, the repeat, "מתי זה יופיע".
+   "+ פעולה" / "+ ממתין" / "להשהות עד…" (a "לחזור ל…" action in the project, its day chosen in the card's תזמון – Allen's tickler).
+   Closed without saving – the new item goes away. Saved – back to the same project in the review. */
+async function rvProjCard(pid, kind, text, pause){
+  const p=projects.get(pid); if (!p) return;
+  let nid; try{ nid=await Actions.add(null, text||"", {noSplit:true}); }catch(e){ report(e); return; }
+  openTriage(nid, {seed:{area:p.area||null, kind, dest:pid, ...(pause ? {dr:{...DRAFT0(), show:"date"}} : {})}});   // pausing: it shows only from its day
+  if (pause) setTimeout(()=>triageDlg.querySelector(".sg-sched")?.click(), 250);   // pausing: the day is the point – the card's תזמון opens by itself
+  else if (!matchMedia("(pointer:coarse)").matches) setTimeout(()=>{ const i=document.getElementById("triText"); if (i){ i.focus(); if (text) i.select(); } }, 120);
+  triageDlg.addEventListener("close", async()=>{ const n=actions.get(nid); if (n && isInbox(n) && !n.done){ try{ await store.deleteAction(nid); }catch(e){ report(e); } }
+    else if (pause && n && !n.done && n.due && n.show!=="date"){ try{ await store.updateAction(nid, {show:"date"}); toast("מושהה עד "+fmtDue(n.due.d,null)); }catch(e){ report(e); } }   // paused: out of sight until its day
+    if (rvOn) renderReview(); }, {once:true});
+}
 function rvProjAdd(pid){
-  const box=rvEl("div","rv-padd"), open=rvPAdd && rvPAdd.pid===pid ? rvPAdd.k : null;
-  const tog=k=>{ rvPAdd = open===k ? null : {pid, k}; rvReveal=true; renderReview(); };
-  const r=rvEl("div","rv-quiet");
-  for (const [k,l] of [["next","+ פעולה הבאה"],["wait","+ ממתין ל…"]]){ const b=rvBtn(l, ()=>tog(k), "quiet-link"+(open===k ? " on" : "")); r.append(b); }
-  box.append(r);
-  if (open){
-    const f=document.createElement("form"); f.className="rv-row rv-padd-f"; f.autocomplete="off";
-    const t=rvEl("input","rv-in"); t.id="rvPAddT"; t.maxLength=140; t.placeholder = open==="next" ? "מה הפעולה הבאה?" : "על מה ממתינים?"; t.setAttribute("aria-label", t.placeholder);
-    const who=open==="wait" ? rvEl("input","rv-in rv-who") : null; if (who){ who.id="rvPAddW"; who.maxLength=60; who.placeholder="למי?"; who.setAttribute("aria-label","למי"); who.setAttribute("data-mem",""); }
-    f.append(t); if (who) f.append(who); f.append(rvBtn("לשמור", ()=>f.requestSubmit(), "btn"));
-    f.addEventListener("submit", async e=>{ e.preventDefault(); const v=t.value.trim().replace(/\s+/g," "); if (!v){ t.focus(); return; }
-      const w=who ? who.value.trim() : ""; if (who && !w){ who.focus(); return; }
-      try{ const id=await Actions.add(pid, v, {noSplit:true});
-        if (open==="wait"){ await Actions.setFollow(id, w, dayPlus(7)); toast("ממתין ל"+w+" · לבדוק שוב בעוד שבוע"); }
-        else { await setNx(pid, id, true); toast("נוספה פעולה הבאה"); }
-      }catch(er){ report(er); }
-      rvPAdd=null; renderReview(); });
-    box.append(f);
-    if (rvReveal){ rvReveal=false; rvShowIn(f); setTimeout(()=>{ try{ t.focus({preventScroll:true}); }catch(e){} }, 80); }
-  }
-  return box;
+  const p=projects.get(pid), r=rvEl("div","rv-quiet rv-padd");
+  r.append(rvBtn("+ פעולה", ()=>rvProjCard(pid, "action", ""), "quiet-link"),
+    rvBtn("+ ממתין", ()=>rvProjCard(pid, "follow", ""), "quiet-link"),
+    rvBtn("להשהות עד…", ()=>rvProjCard(pid, "action", "לחזור ל"+(p?.name||"פרויקט"), true), "quiet-link"));
+  return r;
 }
 /* "לא לכלול בסקירות" (13 Dec 2026, Matityahu: "רשימת אריזה לשבת אצל אמא... זה לא משתנה מפעם לפעם"): the project or list is left out of
    the full review's projects / routines-and-lists stations. Undone from its page ("לא בסקירות ×") */
 function rvNoReview(pid){
   const q=rvEl("div","rv-quiet");
-  q.append(rvBtn("לא לכלול בסקירות", async()=>{ try{ await store.updateProject(pid, {noReview:true}); toast("לא ייכלל בסקירות. אפשר להחזיר מהדף שלו"); }catch(e){ report(e); } rvPAdd=null; rvHandle("p:"+pid); }, "quiet-link"));
+  q.append(rvBtn("לא לכלול בסקירות", async()=>{ try{ await store.updateProject(pid, {noReview:true}); toast("לא ייכלל בסקירות. אפשר להחזיר מהדף שלו"); }catch(e){ report(e); } rvHandle("p:"+pid); }, "quiet-link"));
   return q;
 }
 // on its page: a project/list left out of the reviews says so, and × brings it back
@@ -10735,11 +10727,12 @@ function renderReview(){
       if (ms && msDay(ms) && !rvHandled("ms:"+p.id)){   // the next milestone first: on track?
         say("אבן הדרך הבאה: "+ms.text+" עד "+fmtDue(msDay(ms),null)+". במסלול?");
         const mv=rvBtn("להזיז", e=>{ const r=mv.getBoundingClientRect(); openMilestone(p.id, ms.id, r, e.clientX || r.left+r.width/2); rvHandle("ms:"+p.id); });
-        row.append(rvBtn("כן", ()=>rvHandle("ms:"+p.id), "btn"), mv, rvBtn("לעדכן פעולה הבאה", ()=>{ rvHandle("ms:"+p.id); toast("אפשר לעדכן את הפעולה הבאה בחלון"); }));
+        row.append(rvBtn("כן", ()=>rvHandle("ms:"+p.id), "btn"), mv, rvBtn("לעדכן פעולה הבאה", ()=>rvProjCard(p.id, "action", "")));
       } else if (kd==="project"){
-        const w=projWaiting(p.id), n=nextAction(p.id)||w;
+        const w=projWaiting(p.id), pz=nextAction(p.id)||w ? null : actionsOf(p.id).filter(a=>!a.done && !a.idea && !a.ref && a.show==="date" && isHidden(a)).sort((x,y)=>(x.due?.d||"")<(y.due?.d||"")?-1:1)[0];   // paused ("להשהות עד…")
+        const n=nextAction(p.id)||w||pz;
         const miss=partsNoNext(p.id);
-        say(miss.length ? "עדיין רלוונטי? אין פעולה הבאה ב"+miss.map(x=>x.name).join(", ")+"." : w ? "עדיין רלוונטי? הוא מחכה למישהו אחר." : n ? "עדיין רלוונטי? והפעולה הבאה עדיין נכונה?" : "עדיין רלוונטי? אם כן, חסרה לו פעולה הבאה (או ממתין).");
+        say(pz && !miss.length ? "מושהה עד "+fmtDue(pz.due.d,null)+" (\""+pz.text+"\"). עדיין נכון?" : miss.length ? "עדיין רלוונטי? אין פעולה הבאה ב"+miss.map(x=>x.name).join(", ")+"." : w ? "עדיין רלוונטי? הוא מחכה למישהו אחר." : n ? "עדיין רלוונטי? והפעולה הבאה עדיין נכונה?" : "עדיין רלוונטי? אם כן, חסרה לו פעולה הבאה (או ממתין).");
         if (!w && Date.now()-last > 14*86400000) body.append(rvEl("p","rv-stuck","תקוע · אין פעילות כבר שבועיים"));
         const act=rvBtn("פעיל", ()=>rvHandle("p:"+p.id, true), "btn"); if (!n || miss.length){ act.disabled=true; act.title = miss.length ? "קודם פעולה הבאה לכל חלק" : "קודם פעולה הבאה"; }
         row.append(act,
