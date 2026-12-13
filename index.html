@@ -537,6 +537,11 @@ body.rv-pad #view::after,body.rv-pad .proj-dlg::after,body.rv-pad #birdDlg .dlg:
 .rv-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .rv-chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:999px;padding:1px 4px 1px 10px;color:var(--ink)}
 .rv-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.rv-trig{margin:0;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--ink)}
+.rv-ag{display:flex;flex-direction:column;gap:2px;margin:2px 0}
+.rv-ag-r{display:flex;align-items:center;gap:6px;font-size:14px}
+.rv-ag-r>span{flex:1;min-width:0}
+.rv-ag-r .ghost{font-size:13px;padding:4px 8px}
 .rv-stat{border:1px solid var(--line);border-radius:12px;padding:6px;text-align:center;display:flex;flex-direction:column}
 .rv-stat b{font-family:var(--display);font-size:22px;line-height:1.1}
 .rv-stat span{font-size:12px;color:var(--muted)}
@@ -9713,6 +9718,10 @@ const REVIEW_LS="gtd-review-v1", QREVIEW_LS="gtd-quick-review-v1", RSKIP_LS="gtd
 let reviewW={lastAt:0, step:null}, reviewQ={lastAt:0, step:null}, review=reviewW, rvMode="weekly", reviewSkip=[];
 // the three parts of David Allen's weekly review; each step is a station on the bar (line: said once, before its first item)
 const RV_PARTS={clear:{n:"לנקות", line:"קודם כל – לאסוף את כל מה שפתוח."}, current:{n:"להתעדכן", line:"עכשיו – לוודא שהרשימות מעודכנות."}, creative:{n:"לפתוח את הראש", line:"ובסוף – מה כדאי להתחיל או לשנות?"}};
+/* rebuilt 13 Dec 2026 (Matityahu: "תבנה מחדש את תסריט הסקירה המלאה") – in the order of David Allen's weekly review checklist:
+   get clear (loose ends and the head → the bucket to zero), get current (action lists, calendar back and ahead, dates, waiting for,
+   agendas, projects, checklists – the routines and the lists), get creative (someday/maybe, the areas). The weekly focus pick is gone
+   (the queue of "עכשיו" is the quick review's); the closing summary is on the last station. */
 const RV_WEEKLY=[
   {k:"open", part:"", title:"ממעוף הציפור"},
   {k:"mind", part:"clear", title:"ריקון הראש", line:"מה עוד לא נרשם?", fin:"הראש רוקן"},
@@ -9721,10 +9730,13 @@ const RV_WEEKLY=[
   {k:"next", part:"current", title:"הפעולות הבאות", fin:"הפעולות הבאות"},
   {k:"calBack", part:"current", title:"יומן אחורה", line:"נשאר משהו פתוח מאז הסקירה הקודמת?", fin:"היומן אחורה"},
   {k:"calFwd", part:"current", title:"יומן קדימה", line:"למה צריך להתכונן בשבועיים הקרובים?", fin:"היומן קדימה"},
+  {k:"dated", part:"current", title:"תאריכים", fin:"התאריכים"},   // what passed its date, and the dates of the coming week
   {k:"waiting", part:"current", title:"ממתינים", fin:"הממתינים"},
+  {k:"agenda", part:"current", title:"לדבר עם", fin:"לדבר עם"},   // only people with something to raise; otherwise passed over
   {k:"projects", part:"current", title:"פרויקטים", fin:"הפרויקטים"},
+  {k:"lists", part:"current", title:"שוטף ורשימות", fin:"השוטף והרשימות"},
   {k:"ideas", part:"creative", title:"רעיונות", fin:"הרעיונות"},
-  {k:"done", part:"creative", title:"פוקוס", line:"על מה לשים את הדגש השבוע?"},
+  {k:"areas", part:"creative", title:"תחומים", fin:"התחומים"},
 ];
 /* the quick review (6 Dec 2026): short enough for once or twice a day. No emptying of the head.
    The bucket → waiting → today's dates → today's calendar (and, if wanted, the free time drawn on it) → what goes into the queue of "עכשיו".
@@ -9747,13 +9759,16 @@ function rvGroups(){ return RV_STEPS.filter(s=>s.part).map(s=>s.title); }
 function rvGroupOf(i){ let n=-1; for (let j=0;j<=i && j<RV_STEPS.length;j++) if (RV_STEPS[j].part) n++; return Math.max(0,n); }
 /* a rough estimate of the whole review, by what each station will go over */
 function rvEstimate(mode){
-  const sec={mind:180, inbox:20*inboxItems().length, done:120};
+  const sec={mind:180, inbox:20*inboxItems().length};
   try{ sec.next=5*rvNextList().reduce((t,g)=>t+g.rows.length,0); }catch(e){}
   try{ sec.waiting=10*rvWaitList().length; }catch(e){}
   sec.projects=20*projectList().filter(p=>kindOf(p)==="project").length;
+  sec.lists=8*projectList().filter(p=>kindOf(p)!=="project").length;
+  sec.areas=30*areasList().length;
+  try{ sec.agenda=15*rvAgendaList().length; }catch(e){}
   sec.ideas=5*allActions().filter(a=>a.idea && !a.done).length;
   sec.calBack=15*rvBackDays(); sec.calFwd=15*14; sec.calSoon=40; sec.fill=60;
-  sec.dated=10*allActions().filter(a=>!a.done && datesOf(a).some(e=>e.k!=="follow")).length;
+  try{ const was=rvMode; rvMode=mode; sec.dated=10*rvDatedList().length; rvMode=was; }catch(e){}
   const steps = mode==="quick" ? RV_QUICK : RV_WEEKLY;
   const t=steps.reduce((x,st)=>x+(sec[st.k]||0),0)/60;
   return mode==="quick" ? Math.max(1, Math.round(t)) : Math.max(5, Math.round(t/5)*5);
@@ -9839,7 +9854,9 @@ function rvBackOut(k){
   if (k==="inbox") return key.startsWith("in:") ? b : null;
   if (k==="waiting") return key.startsWith("w:") && !rvWaitList().some(a=>a.id===id) ? b : null;
   if (k==="dated") return (key.startsWith("d:") || key.startsWith("dp:")) && !rvDatedList().some(x=>x.key===key) ? b : null;
-  if (k==="projects") return (key.startsWith("p:") || key.startsWith("ms:")) && !projects.has(id) ? b : null;
+  if (k==="projects" || k==="lists") return (key.startsWith("p:") || key.startsWith("ms:")) && !projects.has(id) ? b : null;
+  if (k==="agenda") return key.startsWith("ag:") && !rvAgendaList().some(x=>x.p.id===id) ? b : null;
+  if (k==="areas") return key.startsWith("ar:") && !areaById(id) ? b : null;
   if (k==="ideas") return key.startsWith("i:") && !rvIdeaList().some(x=>x.it.id===id) ? b : null;
   if (k==="dups") return key.startsWith("dup:") && !rvDupList().some(d=>d.key===key) ? b : null;
   return null;
@@ -9858,6 +9875,8 @@ function rvBackUI(b, body, say){
   else if (key.startsWith("dup:")) say("אלה כבר אוחדו או הופרדו.");
   else if (key.startsWith("p:") || key.startsWith("ms:")) say("הפרויקט הזה כבר לא כאן (נמחק, הושלם או הפך לרעיון).");
   else if (key.startsWith("i:")) say("הרעיון הזה כבר לא כאן.");
+  else if (key.startsWith("ag:")) say("כבר אין על מה לדבר איתו.");
+  else if (key.startsWith("ar:")) say("התחום הזה כבר לא כאן.");
   else if (!a) say("זה נמחק.");
   else if (a.done) say("זה סומן כבוצע.");
   else say("זה עודכן, ולכן יצא מהרשימה.");
@@ -10017,14 +10036,14 @@ const rvShowIn = el => setTimeout(()=>{ try{ el.scrollIntoView({block:"nearest",
 function openReview(mode, from){
   if (rvOn) return;
   rvUse(mode==="quick" ? "quick" : "weekly");
-  if (review.step!=null && review.step>0 && review.v!==(mode==='quick' ? 4 : 2)) review.step=0;   // saved before the stations were reordered (4 Dec; the quick one 6 Dec, again 8 Dec)
+  if (review.step!=null && review.step>0 && review.v!==(mode==='quick' ? 4 : 3)) review.step=0;   // saved before the stations were reordered (4 Dec, 13 Dec; the quick one 6 Dec, again 8 Dec)
   rvResumed = review.step!==null && review.step!==undefined && review.step>0;   // picked up half way: the first stop offers to start over
   if (review.step===null || review.step===undefined){
-    review={v:mode==='quick' ? 4 : 2, lastAt:review.lastAt||0, prevStart:review.prevStart||0, step:0, sub:0, startedAt:Date.now(), stats:{reviewed:0, mind:0, inboxSeen:[]}, handled:[]};
+    review={v:mode==='quick' ? 4 : 3, lastAt:review.lastAt||0, prevStart:review.prevStart||0, step:0, sub:0, startedAt:Date.now(), stats:{reviewed:0, mind:0, inboxSeen:[]}, handled:[]};
     saveReview();
   }
   rvCal=null; rvConfirm=null; rvAt={key:null, scr:null}; rvBirdPos=null; rvBirdTo=""; rvLandingOut=false; rvTakeoff=false; rvWasFree=false;
-  rvInbox={opened:null, pulled:false, pulling:false}; rvFill=null; rvCalDays=1; rvBackward=false; rvBackTo=null; rvPres={}; rvIntroSeen=new Set(); rvBarOpen=false; rvFlash=null;
+  rvInbox={opened:null, pulled:false, pulling:false}; rvFill=null; rvCalDays=1; rvTrig=0; rvBackward=false; rvBackTo=null; rvPres={}; rvIntroSeen=new Set(); rvBarOpen=false; rvFlash=null;
   rvQGate = rvMode==="quick" && !rvResumed && !review.step;
   if (rvPark){ rvPark=null; nowPin=null; }
   rvBird.classList.remove("landing"); rvBird.style.transition="none";
@@ -10135,7 +10154,7 @@ function rvWaitList(){
 function rvWaitFar(){ const end=rvWaitEnd(); return rvWaitAll().filter(a=>followDay(a)>end).sort((x,y)=>followDay(x)<followDay(y)?-1:1); }
 /* the quick review's last part: dates up to two days ahead (and those already past), actions and projects alike */
 function rvDatedList(){
-  const dl=rvDay(2), out=[];
+  const dl=rvDay(rvMode==="quick" ? 2 : 7), out=[];   // the weekly review: what passed its date, and the coming week
   const near=e=>e.k==="deadline" && e.d<=dl;
   for (const a of allActions()){ if (a.done || a.idea || a.ref || isInbox(a) || isHidden(a)) continue;
     if (rvQueuedQ(a.id)) continue;
@@ -10179,10 +10198,19 @@ async function distinguishDup(d){
   const ren = async (id, cur, tag) => { if (!tag || /\(.*\)/.test(cur)) return; const nm=cur+" ("+tag+")"; if (d.kind==="project") await store.updateProject(id, {name:nm}); else await store.updateAction(id, {text:nm}); };
   await ren(d.a, A.name, tags[0]); await ren(d.b, B.name, tags[1]);
 }
-function rvProjList(){
+function rvProjList(lists){   // projects; with lists – the routines and the lists (the checklists of the review)
   const ord=new Map(areasList().map((a,i)=>[a.id,i]));
-  return [...projects.entries()].map(([id,p])=>({id,...p})).sort((a,b)=>((ord.get(a.area)??99)-(ord.get(b.area)??99)) || ((a.order??1e9)-(b.order??1e9)));
+  return [...projects.entries()].map(([id,p])=>({id,...p})).filter(p=>(kindOf(p)==="project")!==!!lists).sort((a,b)=>((ord.get(a.area)??99)-(ord.get(b.area)??99)) || ((a.order??1e9)-(b.order??1e9)));
 }
+// the mind sweep's reminders (Allen's trigger list): loose ends, the areas, the corners of life
+let rvTrig=0;
+function rvTriggers(){
+  return ["ניירות ופתקים – על השולחן, בתיק, במגירה", "הודעות ששלחת לעצמך וצילומי מסך", "מיילים שסימנת לטפל בהם",
+    ...areasList().map(a=>"\""+a.name+"\""),
+    "דברים שהבטחת למישהו", "תשלומים, חשבונות ומסמכים", "בריאות ותורים", "דברים לתקן או לקנות", "אירועים, ימי הולדת ומתנות", "משהו שרצית ללמוד או לנסות"];
+}
+// people with something to raise with them (agendas)
+function rvAgendaList(){ return people.map(p=>({p, list:agendaOf(p.id)})).filter(x=>x.list.length).sort((x,y)=>x.p.name.localeCompare(y.p.name,"he")); }
 function rvIdeaList(){
   const all=[]; for (const ar of areasList()){ for (const it of ideasOf(ar.id)) all.push({it, cont:areaKey(ar.id), ar, from:null});
     for (const [pid,p] of projects) if (p.area===ar.id) for (const it of ideasIn(pid)) all.push({it, cont:pid, ar, from:p.name}); }
@@ -10216,13 +10244,16 @@ function rvPlace(){
   if (k==="dups"){ const d=rvDupList()[0]; if (!d) return {scr:"projects", key:"dup:-", el:()=>null};
     if (d.kind==="action" && !isAreaKey(d.cont)) return {scr:"proj:"+d.cont, key:d.key, pass:true, el:()=>dlg.querySelector(`.step[data-id="${rvq(d.a)}"]`) || dlg.querySelector(".proj-dlg")};
     return {scr:"projects", key:d.key, pass:true, el:()=>document.querySelector(`#view .proj[data-id="${rvq(d.a)}"]`) || null}; }
-  if (k==="projects"){ const p=rvProjList().find(p=>!rvHandled("p:"+p.id)); if (!p) return {scr:"projects", key:"p:-", el:()=>null};
+  if (k==="projects" || k==="lists"){ const p=rvProjList(k==="lists").find(p=>!rvHandled("p:"+p.id)); if (!p) return {scr:"projects", key:"p:-", el:()=>null};
     return {scr:"proj:"+p.id, key:"p:"+p.id, pass:true, el:()=>dlg.open ? dlg.querySelector(".proj-dlg") : null}; }
+  if (k==="agenda"){ const x=rvAgendaList().find(x=>!rvHandled("ag:"+x.p.id)); return {scr:"now", key:"ag:"+(x?.p.id||"-"), el:()=>null}; }
+  if (k==="areas"){ const ar=areasList().find(a=>!rvHandled("ar:"+a.id)); if (!ar) return {scr:"now", key:"ar:-", el:()=>null};
+    return {scr:"area:"+ar.id, key:"ar:"+ar.id, pass:true, el:()=>document.getElementById("view")}; }
   if (k==="next"){ const gs=rvNextList(), g=gs[review.sub||0];
     return {scr:"next", key:"n:"+(g?.area.id||"-"), pass:true, el:()=>g ? document.querySelector(`#view .agroup[data-area="${rvq(g.area.id)}"]`) : null}; }
   if (k==="ideas"){ const x=rvIdeaList().find(x=>!rvHandled("i:"+x.it.id)); if (!x) return {scr:"now", key:"i:-", el:()=>null};
     return {scr:"area:"+x.ar.id, key:"i:"+x.it.id, el:()=>document.querySelector(`#view .idea-row[data-id="${rvq(x.it.id)}"]`)}; }
-  return {scr:"now", key:"done", el:()=>document.querySelector("#view .now-card")};
+  return {scr:"now", key:"end", el:()=>null};
 }
 /* ---- the review in the computer's shell (desk-v2, layer 3): the same stations, on the shell's pages ---- */
 const rvRow2 = id => document.querySelector(`#view .dr[data-id="${rvq(id)}"]`);
@@ -10240,13 +10271,16 @@ function rvPlace2(k){
   if (k==="dups"){ const d=rvDupList()[0]; if (!d) return {scr:"projects", key:"dup:-", el:()=>null};
     if (d.kind==="action") return {scr: isAreaKey(d.cont) ? "area:"+d.cont.slice(5) : "proj:"+d.cont, key:d.key, pass, el:()=>rvRow2(d.a) || rvPage2()};
     const p=projects.get(d.a); return {scr: p ? "area:"+p.area : "projects", key:d.key, pass, el:q(`.dk-o[data-drop="${rvq(d.a)}"]`)}; }
-  if (k==="projects"){ const p=rvProjList().find(p=>!rvHandled("p:"+p.id)); if (!p) return {scr:"projects", key:"p:-", el:()=>null};
+  if (k==="projects" || k==="lists"){ const p=rvProjList(k==="lists").find(p=>!rvHandled("p:"+p.id)); if (!p) return {scr:"projects", key:"p:-", el:()=>null};
     return {scr:"proj:"+p.id, key:"p:"+p.id, pass, el:()=>dkPid===p.id ? $("#view") : null}; }
+  if (k==="agenda"){ const x=rvAgendaList().find(x=>!rvHandled("ag:"+x.p.id)); if (!x) return {scr:"now", key:"ag:-", el:()=>null};
+    return {scr:"person:"+x.p.id, key:"ag:"+x.p.id, pass, el:()=>dkWho===x.p.id ? $("#view") : null}; }
+  if (k==="areas"){ const ar=areasList().find(a=>!rvHandled("ar:"+a.id)); if (!ar) return {scr:"now", key:"ar:-", el:()=>null};
+    return {scr:"area:"+ar.id, key:"ar:"+ar.id, pass, el:()=>$("#view")}; }
   if (k==="next"){ const g=rvNextList()[review.sub||0];
     return {scr:"next", key:"n:"+(g?.area.id||"-"), pass, el:()=>g ? document.querySelector(`#view .dk-group[data-area="${rvq(g.area.id)}"]`) : null}; }
   if (k==="ideas"){ const x=rvIdeaList().find(x=>!rvHandled("i:"+x.it.id)); if (!x) return {scr:"now", key:"i:-", el:()=>null};
     return {scr: isAreaKey(x.cont) ? "area:"+x.ar.id : "proj:"+x.cont, key:"i:"+x.it.id, el:q(`.idea-row[data-id="${rvq(x.it.id)}"]`)}; }
-  if (k==="done") return {scr:"now", key:"done", el:q(".dk-focus")};
   return null;   // the review's own screens (the page, the calendar, the queue) are the same as before
 }
 /* the item in the bar that stands for the place: the gull sits on it */
@@ -10257,6 +10291,7 @@ function rvNavAt(scr){
   if (scr==="now" || scr==="inbox" || scr==="next" || scr==="waiting") return q(`[data-k="${scr}"]`);
   if (scr==="projects" || scr==="bird") return q('[data-k="map"]');
   if (scr.startsWith("area:")) return q(`.dn-an[data-drop="${rvq(areaKey(scr.slice(5)))}"]`);
+  if (scr.startsWith("person:")) return q('.dn-p.on') || q('[data-k="waiting"]');
   if (scr.startsWith("proj:")){ const pid=scr.slice(5); return q(`.dn-p[data-drop="${rvq(pid)}"]`) || q(`.dn-an[data-drop="${rvq(areaKey(projects.get(pid)?.area||""))}"]`); }
   return null;
 }
@@ -10268,7 +10303,7 @@ function rvGoScreen(scr){
     if (rvScreen){ if (was!==rvScreen) render(); return; }
     if (was){ readRoute(); render(); }
     const h = scr==="bird" || scr==="projects" ? "projects" : scr==="now" ? "" : ["inbox","next","waiting"].includes(scr) ? scr
-      : scr.startsWith("area:") ? scr.slice(5) : scr.startsWith("proj:") ? "p:"+scr.slice(5) : null;
+      : scr.startsWith("area:") ? scr.slice(5) : scr.startsWith("proj:") ? "p:"+scr.slice(5) : scr.startsWith("person:") ? "u:"+scr.slice(7) : null;
     if (h!==null) hash(h);
     return;
   }
@@ -10434,6 +10469,9 @@ function renderReview(){
     nextLabel="להתחיל";
   }
   else if (k==="mind"){
+    if (!tourPrac){ const tr=rvTriggers(), i=(rvTrig||0)%tr.length, line=rvEl("p","rv-trig");
+      line.append(rvEl("span","","ומה עם "+tr[i]+"?"), rvBtn("עוד ←", ()=>{ rvTrig=i+1; renderReview(); }, "quiet-link"));
+      body.append(line); }
     if (tourPrac){ say("סבב מעשי · 1 מתוך 3: ריקון הראש");
       body.append(rvEl("p","tour-p","כל מה שמעסיק אותך כרגע – בבית, בעבודה, דברים קטנים וגדולים. שורה לכל דבר, בלי לנסח יפה. \"הבא\" מעביר הכל לדלי.")); }
     nextFn=async()=>{ const ta=document.getElementById("rvPageTa"); if (ta) rvPageDraft=ta.value;
@@ -10490,7 +10528,9 @@ function renderReview(){
       else rvLoadCal(back, k==="calBack" ? rvBackDays() : k==="calSoon" ? rvCalDays : RV_CAL[k].days); }
     const skipped=t=>reviewSkip.some(s=>s && (t||"").includes(s));
     say(S.title);
-    if (!mcpNs && k!=="calSoon") body.append(rvEl("p","rv-note","היומן לא מחובר, אז מדלגים על השלב הזה."));
+    if (!mcpNs && k!=="calSoon"){
+      if (!rvBackward){ mini=true; const st=review.step; if (!rvCal._left){ rvCal._left=true; setTimeout(()=>{ if (rvOn && review.step===st){ if (k==="calBack") toast("היומן לא מחובר – בלי שלבי היומן"); rvGo(st+1, true); } }, 350); } }
+      else body.append(rvEl("p","rv-note","היומן לא מחובר, אז מדלגים על השלב הזה.")); }
     else if (!rvCal.list) body.append(rvEl("p","rv-note", rvCal.err || "מעיינים ביומן…"));
     else {
       const evs=rvCal.list.filter(e=>!skipped(e.t) && !(rvCal.pre && rvCal.pre.has(rvEvKey(e)))), i=rvCal.i;
@@ -10574,8 +10614,8 @@ function renderReview(){
     const doneD=(review.handled||[]).filter(h=>h.startsWith("d:") || h.startsWith("dp:")).length, totalD=doneD+left.length;
     if (!left.length){
       if (totalD || !rvBackward){ mini=true; const st=review.step;
-        setTimeout(()=>{ if (rvOn && review.step===st && !rvFree() && !rvDatedList().some(x=>!rvHandled(x.key))){ toast(totalD ? "עברנו על כל התאריכים" : "אין פעולות עם תאריך להיום"); rvGo(st+1, true); } }, 350); }
-      else say("אין פעולות עם תאריך להיום.");
+        setTimeout(()=>{ if (rvOn && review.step===st && !rvFree() && !rvDatedList().some(x=>!rvHandled(x.key))){ toast(totalD ? "עברנו על כל התאריכים" : rvMode==="quick" ? "אין פעולות עם תאריך להיום" : "אין תאריכים בשבוע הקרוב"); rvGo(st+1, true); } }, 350); }
+      else say(rvMode==="quick" ? "אין פעולות עם תאריך להיום." : "אין תאריכים בשבוע הקרוב.");
     }
     else {
       const x=left[0], row=rvEl("div","rv-row"); if (x.a) rvSeen(x.key, x.a);
@@ -10637,7 +10677,11 @@ function renderReview(){
   else if (k==="projects"){
     const all=rvProjList(), left=all.filter(p=>!rvHandled("p:"+p.id));
     if (rvBackTo){ const id=rvBackTo.key.slice(rvBackTo.key.indexOf(":")+1), j=left.findIndex(p=>p.id===id); if (j>0) left.unshift(...left.splice(j,1)); }
-    if (!left.length) say("עברנו על כל הפרויקטים.");
+    if (!left.length){
+      if (all.length || !rvBackward){ mini=true; const st=review.step;
+        setTimeout(()=>{ if (rvOn && review.step===st && !rvFree() && !rvProjList().some(p=>!rvHandled("p:"+p.id))){ toast(all.length ? "עברנו על כל הפרויקטים" : "אין פרויקטים"); rvGo(st+1, true); } }, 350); }
+      else say("אין פרויקטים.");
+    }
     else {
       const p=left[0], kd=kindOf(p), ar=areaById(p.area);
       const h=rvEl("p","rv-area"); h.style.setProperty("--c",`var(--${ar?.hue||"a8"})`); h.append(rvEl("span","dot"), rvEl("span","",(ar?.name||"")+" · "+KINDS[kd].label+" · "+(all.length-left.length+1)+"/"+all.length)); body.append(h);
@@ -10658,18 +10702,52 @@ function renderReview(){
           rvSure("idea:"+p.id, "לרעיון", async()=>{ try{ await projectToIdea(p.id); }catch(e){ report(e); } rvHandle("p:"+p.id, true); }),
           rvSure("done:"+p.id, "הושלם", async()=>{ try{ for (const a of openActions(p.id)) await Actions.complete(a.id); await store.deleteProject(p.id); toast("הפרויקט הושלם"); }catch(e){ report(e); } rvHandle("p:"+p.id, true); }),
           rvSure("del:"+p.id, "למחוק", async()=>{ try{ await deleteProjectUndoable(p.id); }catch(e){ report(e); } rvHandle("p:"+p.id, true); }));
-      } else if (kd==="routine"){
-        say("שוטף: החזרות עדיין נכונות? לחיצה על פעולה פותחת אותה.");
-        row.append(rvBtn("הכול בסדר", ()=>rvHandle("p:"+p.id, true), "btn"));
-      } else {
-        say("רשימה: משהו כאן כבר לא רלוונטי?");
-        row.append(rvBtn("הבא", ()=>rvHandle("p:"+p.id, true), "btn"));
       }
       body.append(row);
       noNext=true;
       foot.append(rvBtn("לדלג על השאר", ()=>rvGo(review.step+1)));
     }
     if (!left.length) canNext=true;
+  }
+  else if (k==="lists"){   // Allen's "review any relevant checklists": the routines (what is kept in shape) and the lists
+    const all=rvProjList(true), left=all.filter(p=>!rvHandled("p:"+p.id));
+    if (rvBackTo){ const id=rvBackTo.key.slice(rvBackTo.key.indexOf(":")+1), j=left.findIndex(p=>p.id===id); if (j>0) left.unshift(...left.splice(j,1)); }
+    if (!left.length){
+      if (all.length || !rvBackward){ mini=true; const st=review.step;
+        setTimeout(()=>{ if (rvOn && review.step===st && !rvFree() && !rvProjList(true).some(p=>!rvHandled("p:"+p.id))) rvGo(st+1, true); }, 350); }
+      else say("אין שוטף ורשימות.");
+    }
+    else {
+      const p=left[0], kd=kindOf(p), ar=areaById(p.area);
+      const h=rvEl("p","rv-area"); h.style.setProperty("--c",`var(--${ar?.hue||"a8"})`); h.append(rvEl("span","dot"), rvEl("span","",(ar?.name||"")+" · "+KINDS[kd].label+" · "+(all.length-left.length+1)+"/"+all.length)); body.append(h);
+      say(kd==="routine" ? "החזרות עדיין נכונות? חסר משהו שצריך לחזור עליו?" : "משהו כאן כבר לא רלוונטי? חסר משהו?");
+      const row=rvEl("div","rv-row"); row.append(rvBtn("הכל בסדר", ()=>rvHandle("p:"+p.id), "btn")); body.append(row);
+      noNext=true;
+      foot.append(rvBtn("לדלג על השאר", ()=>rvGo(review.step+1)));
+    }
+  }
+  else if (k==="agenda"){   // Allen's agendas: what to raise with each person
+    const all=rvAgendaList(), left=all.filter(x=>!rvHandled("ag:"+x.p.id));
+    if (!left.length){
+      if (all.length || !rvBackward){ mini=true; const st=review.step;
+        setTimeout(()=>{ if (rvOn && review.step===st && !rvFree() && !rvAgendaList().some(x=>!rvHandled("ag:"+x.p.id))) rvGo(st+1, true); }, 350); }
+      else say("אין נושאים לדבר עליהם.");
+    }
+    else {
+      const {p, list}=left[0];
+      say("לדבר עם "+p.name+": עדיין צריך?");
+      body.append(rvEl("p","rv-note",(desk2() ? (list.length===1 ? "נושא אחד" : list.length+" נושאים")+" · מה שכבר דובר – ✓ בדף · " : "")+(all.length-left.length+1)+"/"+all.length));
+      const ul=rvEl("div","rv-ag");
+      if (!desk2()) for (const a of list){ const r=rvEl("div","rv-ag-r"); r.append(rvEl("span","",a.text||""));
+        r.append(rvBtn("דיברנו ✓", async()=>{ try{ await Actions.complete(a.id); }catch(e){ report(e); } renderReview(); }, "quiet-link"),
+          rvSure("agdel:"+a.id, "למחוק", async()=>{ const {id:_i, ...data}=actions.get(a.id)||a; try{ await store.deleteAction(a.id); setUndo({kind:"restore", id:a.id, data}); }catch(e){ report(e); } renderReview(); }));
+        r.lastChild.className="quiet-link"+(rvConfirm==="agdel:"+a.id ? " rv-warn" : "");
+        ul.append(r); }
+      if (ul.childNodes.length) body.append(ul);
+      const row=rvEl("div","rv-row"); row.append(rvBtn("כן, להשאיר", ()=>rvHandle("ag:"+p.id), "btn")); body.append(row);
+      noNext=true;
+      foot.append(rvBtn("לדלג על השאר", ()=>rvGo(review.step+1)));
+    }
   }
   else if (k==="next"){
     rvCountNext();
@@ -10692,7 +10770,11 @@ function renderReview(){
   }
   else if (k==="ideas"){
     const all=rvIdeaList(), left=all.filter(x=>!rvHandled("i:"+x.it.id));
-    if (!left.length) say(all.length ? "עברנו על כל הרעיונות." : "אין רעיונות שמורים.");
+    if (!left.length){
+      if (all.length || !rvBackward){ mini=true; const st=review.step;
+        setTimeout(()=>{ if (rvOn && review.step===st && !rvFree() && !rvIdeaList().some(x=>!rvHandled("i:"+x.it.id))){ toast(all.length ? "עברנו על כל הרעיונות" : "אין רעיונות שמורים"); rvGo(st+1, true); } }, 350); }
+      else say("אין רעיונות שמורים.");
+    }
     else {
       const {it, cont, ar}=left[0];
       say("להשאיר את זה כרעיון, להפוך לפרויקט, או לוותר?");
@@ -10702,25 +10784,37 @@ function renderReview(){
         rvBtn("לפרויקט", async()=>{ const id=await addProject(it.text, ar.id, "project"); if (id){ try{ await Actions.removeFrom(it.id, cont); }catch(e){ report(e); } toast("נוצר פרויקט ב"+ar.name); } rvHandle("i:"+it.id); }),
         rvSure("idel:"+it.id, "למחוק", async()=>{ try{ await Actions.removeFrom(it.id, cont); }catch(e){ report(e); } rvHandle("i:"+it.id); }));
       body.append(row);
+      noNext=true;
+      foot.append(rvBtn("לדלג על השאר", ()=>rvGo(review.step+1)));
     }
   }
-  else if (k==="done"){
-    const f=focusNow();
-    say("בוחרים פעולה ראשית לשבוע, ועד שלוש ל״אחר כך״.");
-    const row=rvEl("div","rv-row");
-    row.append(rvBtn(f.main ? "להחליף את הראשית" : "לבחור ראשית", ()=>openPick("main"), f.main?"ghost":"btn"));
-    if (f.main) row.append(rvBtn("להוסיף ל״אחר כך״", ()=>openPick("later")));
-    body.append(row);
-    const st=review.stats||{}, seen=st.inboxSeen||[], out=seen.filter(id=>{ const a=actions.get(id); return !a || !isInbox(a); }).length;
-    const created=allActions().filter(a=>(a.createdAt||0)>=(review.startedAt||Date.now()) && !isInbox(a) && !a.idea && !a.ref).length;
-    const sum=rvEl("div","rv-sum");
-    for (const [n,t] of [[out,"יצאו מהדלי"],[st.reviewed||0,"פרויקטים נסקרו"],[created,"פעולות חדשות"]]){ const c=rvEl("div","rv-stat"); c.append(rvEl("b","",String(n)), rvEl("span","",t)); sum.append(c); }
-    body.append(sum);
-    nextLabel="לסיים את הסקירה";
-    nextFn=rvFinish;
+  else if (k==="areas"){   // get creative (Allen: "be creative and courageous"): area by area, anything new to start or change
+    const all=areasList(), left=all.filter(a=>!rvHandled("ar:"+a.id));
+    if (left.length){
+      const ar=left[0], np=projectList().filter(p=>p.area===ar.id && kindOf(p)==="project").length;
+      const h=rvEl("p","rv-area"); h.style.setProperty("--c",`var(--${ar.hue||"a8"})`); h.append(rvEl("span","dot"), rvEl("span","",ar.name+" · "+(np ? np+(np===1 ? " פרויקט" : " פרויקטים") : "אין פרויקטים")+" · "+(all.length-left.length+1)+"/"+all.length)); body.append(h);
+      say("משהו כאן דורש תשומת לב ועוד לא נרשם? משהו חדש שכדאי להתחיל?");
+      const ta=rvEl("textarea","rv-ta"); ta.id="rvAreaTa"; ta.rows=1; ta.placeholder="כל שורה – לדלי"; ta.setAttribute("aria-label","מה להתחיל");
+      // "הבא" in the body, next to the field: while typing on the phone the foot steps aside (the keyboard), and this one must stay in sight
+      const row=rvEl("div","rv-row");
+      row.append(rvBtn("הבא", async()=>{ const ls=rvLines(ta); ta.value=""; if (ls.length) try{ await rvToInbox(ls); toast(ls.length===1 ? "נכנס לדלי" : ls.length+" נכנסו לדלי"); }catch(er){ report(er); } rvHandle("ar:"+ar.id); }, "btn"));
+      body.append(ta, row);
+      noNext=true;
+      foot.append(rvBtn("לדלג על השאר", ()=>rvGo(review.step+1)));
+    } else {   // the end: what the review did
+      say("הסקירה הושלמה.");
+      const st=review.stats||{}, seen=st.inboxSeen||[], out=seen.filter(id=>{ const a=actions.get(id); return !a || !isInbox(a); }).length;
+      const created=allActions().filter(a=>(a.createdAt||0)>=(review.startedAt||Date.now()) && !isInbox(a) && !a.idea && !a.ref).length;
+      const sum=rvEl("div","rv-sum");
+      for (const [n,t] of [[out,"יצאו מהדלי"],[st.reviewed||0,"פרויקטים נסקרו"],[created,"פעולות חדשות"]]){ const c=rvEl("div","rv-stat"); c.append(rvEl("b","",String(n)), rvEl("span","",t)); sum.append(c); }
+      body.append(sum);
+      if (inboxItems().length) body.append(rvEl("p","rv-note","בדלי "+inboxItems().length+" פריטים חדשים – למיין בסקירה המהירה."));
+      nextLabel="לסיים את הסקירה";
+      nextFn=rvFinish;
+    }
   }
 
-  if (review.step===RV_STEPS.length-1 && k!=="done" && nextLabel==="הבא") nextLabel="לסיים";
+  if (review.step===RV_STEPS.length-1 && nextLabel==="הבא") nextLabel="לסיים";
   if (!mini){
     if ((review.step>0 || (review.hist||[]).length) && !tourPrac) foot.prepend(rvBtn("לחזור", rvBack));
     if (!noNext){ const nb=rvBtn(nextLabel, nextFn, "btn rv-next-btn"); nb.disabled=!canNext; foot.append(nb); }
@@ -11959,7 +12053,7 @@ const TOUR=[
   {t:"ממתינים ואנשים", h:"next", spot:()=>tourNav("next"), say:["כשהצעד הבא תלוי במישהו אחר, רושמים אותו כממתין: אצל מי הכדור, ומתי לבדוק. הממתין לא מפריע ברשימה, וביום שנקבע הוא חוזר ומזכיר לשאול.","ויש דברים שלא צריך לעשות, רק לדבר עליהם עם מישהו בהזדמנות הבאה. אלה נשמרים אצל אותו אדם, תחת \"לדבר עם\"."], ex:["\"ממתין: הצעת מחיר מהנגר\" – לבדוק ביום ראשון.","\"לדבר עם אבא: מה עושים בחג\" – יעלה כשתפתחו את הדף של אבא."]},
   {t:"רעיונות וחומר עזר", h:"projects", spot:()=>tourNav("map"), say:["לא כל דבר הוא פעולה. מה שאולי יקרה פעם – רעיון. מה שצריך רק לשמור ולעיין בו – חומר עזר.","שניהם נשמרים בתוך הפרויקט או התחום, ולא נכנסים לשום רשימת עבודה, כך שהרשימות נשארות נקיות. בסקירה השבועית עוברים על הרעיונות, ומה שהבשיל הופך לפעולה או לפרויקט."], ex:["\"ללמוד לנגן בעוד\" – רעיון.","\"מספר הפוליסה של ביטוח הרכב\" – חומר עזר בתחום \"רכב\"."]},
   {t:"עכשיו: פעולה אחת", h:"", spot:()=>tourNav("now"), say:["כשמגיע הזמן לעבוד, לא צריך לעבור על כל הרשימות. במסך \"עכשיו\" בוחרים פעולה אחת ועובדים רק עליה.","ההצעות נבנות לפי מה שדחוף (דדליינים ותאריכים) ולפי המקום שבו נמצאים. מה שלא מתאים עכשיו – \"אחר כך\".","מכל פעולה אפשר לפתוח שיחה עם Claude שכבר יודע את הפרטים: \"לעבוד על זה עם Claude\"."], ex:["בבית בערב מוצע \"לתקן את ידית הארון\", ולא \"להתקשר לספק\" – המשרד כבר סגור."]},
-  {t:"הסקירות: לשמור על האמון", h:"", spot:()=>tourNav("review"), say:["השיטה עובדת רק כשסומכים על הרשימות, וסומכים עליהן רק כשהן מעודכנות. לכן חוזרים אליהן בקביעות, והשחף מוביל את הדרך – מסך אחרי מסך.","הסקירה המהירה – פעם או פעמיים ביום, כמה דקות: לרוקן את הדלי, לבדוק את הממתינים, להחליט מה להיום.","הסקירה המלאה – פעם בשבוע, כחצי שעה: לרוקן את הראש, לעבור על היומן אחורה וקדימה, לוודא שלכל פרויקט יש פעולה הבאה, לעבור על הרעיונות, ולבחור על מה לשים דגש בשבוע הקרוב."]},
+  {t:"הסקירות: לשמור על האמון", h:"", spot:()=>tourNav("review"), say:["השיטה עובדת רק כשסומכים על הרשימות, וסומכים עליהן רק כשהן מעודכנות. לכן חוזרים אליהן בקביעות, והשחף מוביל את הדרך – מסך אחרי מסך.","הסקירה המהירה – פעם או פעמיים ביום, כמה דקות: לרוקן את הדלי, לבדוק את הממתינים, להחליט מה להיום.","הסקירה המלאה – פעם בשבוע, כחצי שעה: לרוקן את הראש, לעבור על היומן אחורה וקדימה, לעבור על הממתינים ועל מה שצריך לדבר עליו עם אנשים, לוודא שלכל פרויקט יש פעולה הבאה, לעבור על הרעיונות, ובסוף – לעבור על התחומים ולשאול מה חדש כדאי להתחיל."]},
   {t:"סדר עבודה מומלץ", h:"", say:["בבוקר: סקירה מהירה, ואז \"עכשיו\".","במהלך היום: כל דבר חדש נרשם מיד ונכנס לדלי, בלי לעצור את מה שעושים.","פעם ביום: לרוקן את הדלי עד הסוף.","פעם בשבוע: הסקירה המלאה."], ex:["יום רגיל: 8:30 סקירה מהירה, חמש דקות. אחר כך \"עכשיו\" – פעולה אחר פעולה. בצהריים עולים שלושה דברים, ונרשמים בפלוס. בערב: שלושת הפריטים בדלי ממוינים בדקה. ביום שישי בבוקר: הסקירה המלאה, עם קפה."], note:"GTD® ו־Getting Things Done® הם סימנים רשומים של David Allen Company. אין קשר לחברה ואין ממנה אישור."},
 ];
 /* the short tour (Matityahu, 7 Dec 2026, after Yoav read 4 of 14 stations): the same welcome, then four stations – only what is needed to start.
