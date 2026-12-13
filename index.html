@@ -2523,7 +2523,7 @@ function renderHomeMap(view, areas, byArea){
   const map=document.createElement("div"); map.className="hb-map";
   const svg=document.createElementNS(SVGNS,"svg"); svg.classList.add("hb-blobs"); svg.setAttribute("aria-hidden","true"); map.append(svg);
   for (const r of regs){
-    const ar=r.ar, el=document.createElement("section"); el.className="hb-reg"; el.style.setProperty("--c",`var(--${ar.hue||"a8"})`);
+    const ar=r.ar, el=document.createElement("section"); el.className="hb-reg"; el.dataset.area=ar.id; el.style.setProperty("--c",`var(--${ar.hue||"a8"})`);
     const rh=document.createElement("button"); rh.type="button"; rh.className="bm-rh"; rh.title="לפתוח את התחום";
     const rn=document.createElement("span"); rn.className="bm-rn"; rn.textContent=ar.name;
     const rart=artEl(ar.id); rh.append(rart, rn); rh.addEventListener("click", ()=>go(ar.id)); longPress(rh, ()=>true, x=>areaMenu(ar, x, rh.getBoundingClientRect(), rart));
@@ -8867,7 +8867,7 @@ function renderBird(fresh){
   for (const ar of areas){
     const list=byArea.get(ar.id)||[], singles=shownActions(areaKey(ar.id));
     if (!list.length && !singles.length) continue;
-    const sec=document.createElement("section"); sec.className="bd-area"; sec.style.setProperty("--c",`var(--${ar.hue||"a8"})`);
+    const sec=document.createElement("section"); sec.className="bd-area"; sec.dataset.area=ar.id; sec.style.setProperty("--c",`var(--${ar.hue||"a8"})`);
     const hd=document.createElement("button"); hd.type="button"; hd.className="bd-ah"; const dot=document.createElement("span"); dot.className="dot"; const nm=document.createElement("span"); nm.textContent=ar.name; const chev=svgIcon("chev"); chev.classList.add("chev"); hd.append(dot,nm,chev);
     const body=document.createElement("div"); body.className="bd-body";
     const projRow=p=>{
@@ -8973,7 +8973,7 @@ function renderBirdMap(){
   const map=document.createElement("div"); map.className="bm-map";
   if (!regs.length){ const e=document.createElement("p"); e.className="bm-empty"; e.textContent="עוד אין כאן פרויקטים"; map.append(e); }
   for (const r of regs){
-    const ar=r.ar, el=document.createElement("section"); el.className="bm-reg"; el.style.setProperty("--c",`var(--${ar.hue||"a8"})`);
+    const ar=r.ar, el=document.createElement("section"); el.className="bm-reg"; el.dataset.area=ar.id; el.style.setProperty("--c",`var(--${ar.hue||"a8"})`);
     const wm=artEl(ar.id); wm.classList.add("bm-wm"); el.append(wm);
     const rh=document.createElement("button"); rh.type="button"; rh.className="bm-rh"; rh.title="לפתוח את התחום";
     const rn=document.createElement("span"); rn.className="bm-rn"; rn.textContent=ar.name;
@@ -9725,22 +9725,43 @@ const RV_PARTS={clear:{n:"לנקות", line:"קודם כל – לאסוף את �
    get clear (loose ends and the head → the bucket to zero), get current (action lists, calendar back and ahead, dates, waiting for,
    agendas, projects, checklists – the routines and the lists), get creative (someday/maybe, the areas). The weekly focus pick is gone
    (the queue of "עכשיו" is the quick review's); the closing summary is on the last station. */
-const RV_WEEKLY=[
+/* 13 Dec 2026, evening (Matityahu: "הבנתי מה הפריע לי בסקירה – הערבוב בין התחומים... כל תחום בנפרד"; "היומן משותף... בתחילת הסקירה"):
+   shared first – the head, the calendar back and ahead, the bucket, duplicates; then area after area – the gull flies to the area on the map,
+   and every station looks only at that area (step.ar → rvAr()); then "כללי" – what belongs to no area (lists, loose follow-ups); the summary. */
+const RV_WEEK_SHARED=[
   {k:"open", part:"", title:"ממעוף הציפור"},
   {k:"mind", part:"clear", title:"ריקון הראש", line:"מה עוד לא נרשם?", fin:"הראש רוקן"},
+  {k:"calBack", part:"clear", title:"יומן אחורה", line:"נשאר משהו פתוח מאז הסקירה הקודמת?", fin:"היומן אחורה"},
+  {k:"calFwd", part:"clear", title:"יומן קדימה", line:"למה צריך להתכונן בשבועיים הקרובים?", fin:"היומן קדימה"},
   {k:"inbox", part:"clear", title:"הדלי", line:"לכל פריט – החלטה ומקום.", fin:"הדלי ריק"},
   {k:"dups", part:"clear", title:"כפילויות", quiet:true, fin:"הכפילויות"},   // only when there are duplicates; otherwise passed over without a word
-  {k:"next", part:"current", title:"הפעולות הבאות", fin:"הפעולות הבאות"},
-  {k:"calBack", part:"current", title:"יומן אחורה", line:"נשאר משהו פתוח מאז הסקירה הקודמת?", fin:"היומן אחורה"},
-  {k:"calFwd", part:"current", title:"יומן קדימה", line:"למה צריך להתכונן בשבועיים הקרובים?", fin:"היומן קדימה"},
-  {k:"dated", part:"current", title:"תאריכים", fin:"התאריכים"},   // what passed its date, and the dates of the coming week
-  {k:"waiting", part:"current", title:"ממתינים", fin:"הממתינים"},
-  {k:"agenda", part:"current", title:"לדבר עם", fin:"לדבר עם"},   // only people with something to raise; otherwise passed over
-  {k:"projects", part:"current", title:"פרויקטים", fin:"הפרויקטים"},
-  {k:"lists", part:"current", title:"שוטף ורשימות", fin:"השוטף והרשימות"},
-  {k:"ideas", part:"creative", title:"רעיונות", fin:"הרעיונות"},
-  {k:"areas", part:"creative", title:"תחומים", fin:"התחומים"},
 ];
+const RV_WEEK_AREA=[
+  {k:"fly", title:"על המפה"},   // the gull flies to the area's patch on the map
+  {k:"next", title:"הפעולות הבאות", fin:"הפעולות הבאות"},
+  {k:"dated", title:"תאריכים", fin:"התאריכים"},   // what passed its date, and the dates of the coming week
+  {k:"waiting", title:"ממתינים", fin:"הממתינים"},
+  {k:"agenda", title:"לדבר עם", fin:"לדבר עם"},   // only people with something to raise here; otherwise passed over
+  {k:"projects", title:"פרויקטים", fin:"הפרויקטים"},
+  {k:"lists", title:"שוטף", fin:"השוטף"},
+  {k:"ideas", title:"רעיונות", fin:"הרעיונות"},
+  {k:"areas", title:"משהו חדש?", fin:"התחום"},
+];
+const RV_WEEK_GEN=[   // what belongs to no area: the lists, and loose dates, follow-ups and agendas
+  {k:"dated", title:"תאריכים", fin:"התאריכים"},
+  {k:"waiting", title:"ממתינים", fin:"הממתינים"},
+  {k:"agenda", title:"לדבר עם", fin:"לדבר עם"},
+  {k:"lists", title:"רשימות", fin:"הרשימות"},
+];
+function rvWeekly(){
+  const out=[...RV_WEEK_SHARED];
+  const busy = id => openActions(areaKey(id)).length || [...projects.values()].some(p=>projAreaOf(p)===id);   // an empty area: not flown to
+  for (const ar of areasList()) if (busy(ar.id)) for (const st of RV_WEEK_AREA) out.push({...st, part:"a:"+ar.id, ar:ar.id});
+  for (const st of RV_WEEK_GEN) out.push({...st, part:"gen", ar:""});
+  out.push({k:"sum", part:"", title:"סיכום"});
+  return out;
+}
+let RV_WEEKLY=RV_WEEK_SHARED;
 /* the quick review (6 Dec 2026): short enough for once or twice a day. No emptying of the head.
    The bucket → waiting → today's dates → today's calendar (and, if wanted, the free time drawn on it) → what goes into the queue of "עכשיו".
    Each station is one entry, so a future settings menu can switch stations on and off. */
@@ -9756,7 +9777,19 @@ let RV_STEPS=RV_WEEKLY;
 const RV_CAL={calBack:{back:true, days:7}, calFwd:{back:false, days:14}, calSoon:{back:false, days:1}};   // calSoon: today; "גם מחר" opens tomorrow too (rvCalDays)
 // back in the weekly review: since the last weekly review (7 days when there was none), at most 60
 const rvBackDays = () => reviewW.lastAt ? Math.max(1, Math.min(60, Math.ceil((Date.now()-reviewW.lastAt)/86400000))) : 7;
-function rvUse(mode){ rvMode=mode; RV_STEPS = mode==="quick" ? RV_QUICK : RV_WEEKLY; review = mode==="quick" ? reviewQ : reviewW; }
+function rvUse(mode){ rvMode=mode; RV_STEPS = mode==="quick" ? RV_QUICK : (RV_WEEKLY=rvWeekly()); review = mode==="quick" ? reviewQ : reviewW; }
+// a part: the three of Allen's, or an area ("a:<id>"), or "כללי"
+function rvPartInfo(p){ if (!p) return null; if (RV_PARTS[p]) return RV_PARTS[p];
+  if (p.startsWith("a:")) return {n:areaById(p.slice(2))?.name||"תחום"};
+  if (p==="gen") return {n:"כללי", line:"ובסוף – מה שלא שייך לאף תחום."};
+  return null; }
+/* the area the review is in right now: undefined = all (the shared stations, the quick review), "" = no area (כללי) */
+const rvAr = () => rvOn && rvMode==="weekly" ? RV_STEPS[review.step]?.ar : undefined;
+const projAreaOf = p => !p || kindOf(p)==="list" || !areaById(p.area) ? "" : p.area;
+function actAreaOf(a){ const c=actionProjects(a), pid=c.find(x=>!isAreaKey(x) && projects.has(x)); if (pid) return projAreaOf(projects.get(pid));
+  const ak=c.find(isAreaKey); return ak && areaById(ak.slice(5)) ? ak.slice(5) : ""; }
+const rvIn = id => { const r=rvAr(); return r===undefined || r===id; };
+const rvAreasList = () => areasList().filter(a=>rvIn(a.id));
 // the stations of the bar (the opening is not one)
 function rvGroups(){ return RV_STEPS.filter(s=>s.part).map(s=>s.title); }
 function rvGroupOf(i){ let n=-1; for (let j=0;j<=i && j<RV_STEPS.length;j++) if (RV_STEPS[j].part) n++; return Math.max(0,n); }
@@ -9772,8 +9805,8 @@ function rvEstimate(mode){
   sec.ideas=5*allActions().filter(a=>a.idea && !a.done).length;
   sec.calBack=15*rvBackDays(); sec.calFwd=15*14; sec.calSoon=40; sec.fill=60;
   try{ const was=rvMode; rvMode=mode; sec.dated=10*rvDatedList().length; rvMode=was; }catch(e){}
-  const steps = mode==="quick" ? RV_QUICK : RV_WEEKLY;
-  const t=steps.reduce((x,st)=>x+(sec[st.k]||0),0)/60;
+  const steps = mode==="quick" ? RV_QUICK : rvWeekly();
+  const t=[...new Set(steps.map(st=>st.k))].reduce((x,k)=>x+(sec[k]||0),0)/60;   // area by area: each item still once
   return mode==="quick" ? Math.max(1, Math.round(t)) : Math.max(5, Math.round(t/5)*5);
 }
 // said once per station (and part), before its first item: kept for this run of the review
@@ -10039,10 +10072,10 @@ const rvShowIn = el => setTimeout(()=>{ try{ el.scrollIntoView({block:"nearest",
 function openReview(mode, from){
   if (rvOn) return;
   rvUse(mode==="quick" ? "quick" : "weekly");
-  if (review.step!=null && review.step>0 && review.v!==(mode==='quick' ? 4 : 3)) review.step=0;   // saved before the stations were reordered (4 Dec, 13 Dec; the quick one 6 Dec, again 8 Dec)
+  if (review.step!=null && review.step>0 && review.v!==(mode==='quick' ? 4 : 5)) review.step=0;   // saved before the stations were reordered (4 Dec, 13 Dec, 13 Dec evening – by area; the quick one 6 Dec, again 8 Dec)
   rvResumed = review.step!==null && review.step!==undefined && review.step>0;   // picked up half way: the first stop offers to start over
   if (review.step===null || review.step===undefined){
-    review={v:mode==='quick' ? 4 : 3, lastAt:review.lastAt||0, prevStart:review.prevStart||0, step:0, sub:0, startedAt:Date.now(), stats:{reviewed:0, mind:0, inboxSeen:[]}, handled:[]};
+    review={v:mode==='quick' ? 4 : 5, lastAt:review.lastAt||0, prevStart:review.prevStart||0, step:0, sub:0, startedAt:Date.now(), stats:{reviewed:0, mind:0, inboxSeen:[]}, handled:[]};
     saveReview();
   }
   rvCal=null; rvConfirm=null; rvAt={key:null, scr:null}; rvBirdPos=null; rvBirdTo=""; rvLandingOut=false; rvTakeoff=false; rvWasFree=false;
@@ -10092,7 +10125,7 @@ function rvGo(step, auto){
   // closing: "✓ <done>" for a second; between parts only the names
   { const from=RV_STEPS[review.step], to=RV_STEPS[Math.min(step, RV_STEPS.length-1)];
     if (from && step>review.step && step<RV_STEPS.length && from.part && !rvFlash){
-      const msg = RV_PARTS[from.part] && to.part!==from.part ? "✓ "+RV_PARTS[from.part].n+" · הבא: "+(RV_PARTS[to.part]?.n||to.title) : (!auto && from.fin ? "✓ "+(from.k==="inbox" && inboxItems().length ? "הדלי" : from.fin) : "");
+      const msg = rvPartInfo(from.part) && to.part!==from.part ? "✓ "+rvPartInfo(from.part).n+" · הבא: "+(rvPartInfo(to.part)?.n||to.title) : (!auto && from.fin ? "✓ "+(from.k==="inbox" && inboxItems().length ? "הדלי" : from.fin) : "");
       if (msg){ rvIntroDone(); rvFlash=msg; renderReview(); setTimeout(()=>{ rvFlash=null; if (rvOn) rvGoNow(step, auto); }, 1100); return; }
     } }
   rvGoNow(step, auto);
@@ -10152,17 +10185,17 @@ const rvQueuedQ = id => rvMode==="quick" && inQueue(id);
 async function rvAddQ(id, key){ const f=focusNow(); try{ if (!inQueue(id)) await saveFocus(f.main ? {main:f.main, later:[...f.later, id]} : {main:id, later:f.later}); toast("נוסף לתור"); }catch(e){ report(e); } rvHandle(key); }
 function rvWaitList(){
   const end=rvWaitEnd();
-  return rvWaitAll().filter(a=>followDay(a)<=end && !rvQueuedQ(a.id)).sort((x,y)=>(minDue(x)||"")<(minDue(y)||"")?-1:1);
+  return rvWaitAll().filter(a=>followDay(a)<=end && !rvQueuedQ(a.id) && rvIn(actAreaOf(a))).sort((x,y)=>(minDue(x)||"")<(minDue(y)||"")?-1:1);
 }
-function rvWaitFar(){ const end=rvWaitEnd(); return rvWaitAll().filter(a=>followDay(a)>end).sort((x,y)=>followDay(x)<followDay(y)?-1:1); }
+function rvWaitFar(){ const end=rvWaitEnd(); return rvWaitAll().filter(a=>followDay(a)>end && rvIn(actAreaOf(a))).sort((x,y)=>followDay(x)<followDay(y)?-1:1); }
 /* the quick review's last part: dates up to two days ahead (and those already past), actions and projects alike */
 function rvDatedList(){
   const dl=rvDay(rvMode==="quick" ? 2 : 7), out=[];   // the weekly review: what passed its date, and the coming week
   const near=e=>e.k==="deadline" && e.d<=dl;
   for (const a of allActions()){ if (a.done || a.idea || a.ref || isInbox(a) || isHidden(a)) continue;
-    if (rvQueuedQ(a.id)) continue;
+    if (rvQueuedQ(a.id) || !rvIn(actAreaOf(a))) continue;
     const d=datesOf(a).filter(near).map(e=>e.d).sort()[0]; if (d) out.push({key:"d:"+a.id, a, d}); }
-  for (const [pid,p] of projects){ const d=projDates(p).filter(e=>e.d<=dl).map(e=>e.d).sort()[0]; if (d) out.push({key:"dp:"+pid, pid, p, d}); }
+  for (const [pid,p] of projects){ if (!rvIn(projAreaOf(p))) continue; const d=projDates(p).filter(e=>e.d<=dl).map(e=>e.d).sort()[0]; if (d) out.push({key:"dp:"+pid, pid, p, d}); }
   return out.sort((x,y)=>x.d<y.d?-1:x.d>y.d?1:0);
 }
 function rvWaitPlace(a){ const conts=actionProjects(a); const pid=conts.find(c=>!isAreaKey(c) && projects.has(c)); if (pid) return "proj:"+pid; const ak=conts.find(isAreaKey); return ak ? "area:"+ak.slice(5) : "now"; }
@@ -10203,7 +10236,7 @@ async function distinguishDup(d){
 }
 function rvProjList(lists){   // projects; with lists – the routines and the lists (the checklists of the review)
   const ord=new Map(areasList().map((a,i)=>[a.id,i]));
-  return [...projects.entries()].map(([id,p])=>({id,...p})).filter(p=>(kindOf(p)==="project")!==!!lists && !p.noReview).sort((a,b)=>((ord.get(a.area)??99)-(ord.get(b.area)??99)) || ((a.order??1e9)-(b.order??1e9)));
+  return [...projects.entries()].map(([id,p])=>({id,...p})).filter(p=>(kindOf(p)==="project")!==!!lists && !p.noReview && rvIn(projAreaOf(p))).sort((a,b)=>((ord.get(a.area)??99)-(ord.get(b.area)??99)) || ((a.order??1e9)-(b.order??1e9)));
 }
 /* the project station (13 Dec 2026, Matityahu: "שממשק הוספת פעולה או שינוי... יהיה דומה למה שיש בשאר האפליקציה, שיהיה את כל האפשרויות,
    כולל תזמון"): each button opens the app's own sorting card, the project already chosen – every kind, the date, the repeat, "מתי זה יופיע".
@@ -10246,14 +10279,14 @@ function rvTriggers(){
     "דברים שהבטחת למישהו", "תשלומים, חשבונות ומסמכים", "בריאות ותורים", "דברים לתקן או לקנות", "אירועים, ימי הולדת ומתנות", "משהו שרצית ללמוד או לנסות"];
 }
 // people with something to raise with them (agendas)
-function rvAgendaList(){ return people.map(p=>({p, list:agendaOf(p.id)})).filter(x=>x.list.length).sort((x,y)=>x.p.name.localeCompare(y.p.name,"he")); }
+function rvAgendaList(){ return people.map(p=>({p, list:agendaOf(p.id).filter(a=>rvIn(actAreaOf(a)))})).filter(x=>x.list.length).sort((x,y)=>x.p.name.localeCompare(y.p.name,"he")); }
 function rvIdeaList(){
-  const all=[]; for (const ar of areasList()){ for (const it of ideasOf(ar.id)) all.push({it, cont:areaKey(ar.id), ar, from:null});
+  const all=[]; for (const ar of rvAreasList()){ for (const it of ideasOf(ar.id)) all.push({it, cont:areaKey(ar.id), ar, from:null});
     for (const [pid,p] of projects) if (p.area===ar.id) for (const it of ideasIn(pid)) all.push({it, cont:pid, ar, from:p.name}); }
   return all;
 }
 function rvNextList(){   // one group per area, in the order of the "next actions" screen; follow-ups already gone over are left out
-  const out=[]; for (const area of (lastAreas||areasList())){ const rows=lastRows.filter(r=>r.area.id===area.id && !rvHandled("w:"+r.a.id)); if (rows.length) out.push({area, rows}); }
+  const out=[]; for (const area of (lastAreas||areasList()).filter(a=>rvIn(a.id))){ const rows=lastRows.filter(r=>r.area.id===area.id && !rvHandled("w:"+r.a.id)); if (rows.length) out.push({area, rows}); }
   return out;
 }
 // where the tour stands: {scr: screen id, key: what is in focus, el(): the real element, pass: may the spotlit element be touched}
@@ -10262,6 +10295,7 @@ function rvPlace(){
   const k=RV_STEPS[review.step].k;
   { const bo=rvBackOut(k); if (bo) return rvBackPlace(bo); }
   if (desk2()){ const p2=rvPlace2(k); if (p2) return p2; }
+  if (k==="fly"){ const ar=RV_STEPS[review.step].ar||""; return {scr:"bird", key:"fly:"+ar, el:()=>birdDlg.open ? (birdDlg.querySelector(`.bm-reg[data-area="${rvq(ar)}"], .bd-area[data-area="${rvq(ar)}"]`) || birdDlg.firstElementChild || birdDlg) : null}; }
   if (k==="open") return {scr:"bird", key:"open", el:()=>birdDlg.open ? (birdDlg.firstElementChild||birdDlg) : null};
   if (k==="mind") return {scr:"page", key:"mind", pass:true, el:()=>document.querySelector("#view #rvPage")};
   if (k==="inbox"){ const it=inboxItems()[0];
@@ -10283,7 +10317,7 @@ function rvPlace(){
   if (k==="projects" || k==="lists"){ const p=rvProjList(k==="lists").find(p=>!rvHandled("p:"+p.id)); if (!p) return {scr:"projects", key:"p:-", el:()=>null};
     return {scr:"proj:"+p.id, key:"p:"+p.id, pass:true, el:()=>dlg.open ? dlg.querySelector(".proj-dlg") : null}; }
   if (k==="agenda"){ const x=rvAgendaList().find(x=>!rvHandled("ag:"+x.p.id)); return {scr:"now", key:"ag:"+(x?.p.id||"-"), el:()=>null}; }
-  if (k==="areas"){ const ar=areasList().find(a=>!rvHandled("ar:"+a.id)); if (!ar) return {scr:"now", key:"ar:-", el:()=>null};
+  if (k==="areas"){ const ar=rvAreasList().find(a=>!rvHandled("ar:"+a.id)); if (!ar) return {scr:"now", key:"ar:-", el:()=>null};
     return {scr:"area:"+ar.id, key:"ar:"+ar.id, pass:true, el:()=>document.getElementById("view")}; }
   if (k==="next"){ const gs=rvNextList(), g=gs[review.sub||0];
     return {scr:"next", key:"n:"+(g?.area.id||"-"), pass:true, el:()=>g ? document.querySelector(`#view .agroup[data-area="${rvq(g.area.id)}"]`) : null}; }
@@ -10298,6 +10332,7 @@ const rvIdeasNow = () => rvOn && RV_STEPS[review.step]?.k==="ideas";
 function rvPlace2(k){
   const pass=true, q=sel=>()=>document.querySelector("#view "+sel);
   if (k==="open") return {scr:"projects", key:"open", el:q(".hb-map")};
+  if (k==="fly"){ const ar=RV_STEPS[review.step].ar||""; return {scr:"projects", key:"fly:"+ar, el:()=>document.querySelector(`#view .hb-reg[data-area="${rvq(ar)}"]`) || document.querySelector("#view .hb-map")}; }
   if (k==="inbox"){ const it=inboxItems()[0]; return {scr:"inbox", key:"inbox:"+(it?.id||""), pass, el:()=>(it && rvRow2(it.id)) || document.querySelector("#view .inbox-list")}; }
   if (k==="waiting"){ const a=rvWaitList().find(a=>!rvHandled("w:"+a.id)); if (!a) return {scr:"waiting", key:"w:-", el:()=>null};
     return {scr:"waiting", key:"w:"+a.id, pass, el:()=>rvRow2(a.id)}; }
@@ -10311,7 +10346,7 @@ function rvPlace2(k){
     return {scr:"proj:"+p.id, key:"p:"+p.id, pass, el:()=>dkPid===p.id ? $("#view") : null}; }
   if (k==="agenda"){ const x=rvAgendaList().find(x=>!rvHandled("ag:"+x.p.id)); if (!x) return {scr:"now", key:"ag:-", el:()=>null};
     return {scr:"person:"+x.p.id, key:"ag:"+x.p.id, pass, el:()=>dkWho===x.p.id ? $("#view") : null}; }
-  if (k==="areas"){ const ar=areasList().find(a=>!rvHandled("ar:"+a.id)); if (!ar) return {scr:"now", key:"ar:-", el:()=>null};
+  if (k==="areas"){ const ar=rvAreasList().find(a=>!rvHandled("ar:"+a.id)); if (!ar) return {scr:"now", key:"ar:-", el:()=>null};
     return {scr:"area:"+ar.id, key:"ar:"+ar.id, pass, el:()=>$("#view")}; }
   if (k==="next"){ const g=rvNextList()[review.sub||0];
     return {scr:"next", key:"n:"+(g?.area.id||"-"), pass, el:()=>g ? document.querySelector(`#view .dk-group[data-area="${rvq(g.area.id)}"]`) : null}; }
@@ -10462,7 +10497,7 @@ function rvTick(){
   let bx, by;
   if (rvLandingOut){ bx=(rvBirdPos?.x ?? W/2); by=H+80; }
   else if (rvTakeoff){ bx=(rvBirdPos?.x ?? W/2); by=-80; }
-  else if (d2 && rvNavAt(pl.scr)){ const nb=rvNavAt(pl.scr).getBoundingClientRect(); bx=nb.left+6; by=Math.min(H-60, Math.max(4, nb.top+nb.height/2-38)); }   // the shell: the gull marks the place in the bar
+  else if (d2 && !String(pl.key||"").startsWith("fly:") && rvNavAt(pl.scr)){ const nb=rvNavAt(pl.scr).getBoundingClientRect(); bx=nb.left+6; by=Math.min(H-60, Math.max(4, nb.top+nb.height/2-38)); }   // the shell: the gull marks the place in the bar
   else if (r){ bx=Math.min(W-50, Math.max(4, r.l+r.w-64)); by=Math.min(H-60, Math.max(4, r.t-34)); }
   else { bx=W/2-23; by=Math.round(H*.22); }
   const to=`translate(${Math.round(bx)}px,${Math.round(by)}px)`;
@@ -10502,6 +10537,12 @@ function renderReview(){
   if (bo){ rvBackUI(bo, body, say); noNext=true; }
   else if (k==="open"){
     say("המטרה: ראש פנוי ורשימות שאפשר לסמוך עליהן. בערך "+rvEstimate("weekly")+" דקות.");
+    nextLabel="להתחיל";
+  }
+  else if (k==="fly"){   // into an area: the gull on its patch of the map
+    const ar=areaById(S.ar), first=RV_STEPS.findIndex(st=>st.k==="fly")===review.step;
+    say("עכשיו – "+(ar?.name||"התחום")+".");
+    if (first) body.append(rvEl("p","rv-note","תחום אחרי תחום: הפעולות, התאריכים, הממתינים והפרויקטים – רק של התחום הזה."));
     nextLabel="להתחיל";
   }
   else if (k==="mind"){
@@ -10831,7 +10872,7 @@ function renderReview(){
     }
   }
   else if (k==="areas"){   // get creative (Allen: "be creative and courageous"): area by area, anything new to start or change
-    const all=areasList(), left=all.filter(a=>!rvHandled("ar:"+a.id));
+    const all=rvAreasList(), left=all.filter(a=>!rvHandled("ar:"+a.id));
     if (left.length){
       const ar=left[0], np=projectList().filter(p=>p.area===ar.id && kindOf(p)==="project").length;
       const h=rvEl("p","rv-area"); h.style.setProperty("--c",`var(--${ar.hue||"a8"})`); h.append(rvEl("span","dot"), rvEl("span","",ar.name+" · "+(np ? np+(np===1 ? " פרויקט" : " פרויקטים") : "אין פרויקטים")+" · "+(all.length-left.length+1)+"/"+all.length)); body.append(h);
@@ -10843,7 +10884,10 @@ function renderReview(){
       body.append(ta, row);
       noNext=true;
       foot.append(rvBtn("לדלג על השאר", ()=>rvGo(review.step+1)));
-    } else {   // the end: what the review did
+    } else { mini=true; const st=review.step;   // this area is done: on
+      setTimeout(()=>{ if (rvOn && review.step===st && !rvFree() && !rvAreasList().some(a=>!rvHandled("ar:"+a.id))) rvGo(st+1, true); }, 350); }
+  }
+  else if (k==="sum"){   // the end: what the review did
       say("הסקירה הושלמה.");
       const st=review.stats||{}, seen=st.inboxSeen||[], out=seen.filter(id=>{ const a=actions.get(id); return !a || !isInbox(a); }).length;
       const created=allActions().filter(a=>(a.createdAt||0)>=(review.startedAt||Date.now()) && !isInbox(a) && !a.idea && !a.ref).length;
@@ -10853,7 +10897,6 @@ function renderReview(){
       if (inboxItems().length) body.append(rvEl("p","rv-note","בדלי "+inboxItems().length+" פריטים חדשים – למיין בסקירה המהירה."));
       nextLabel="לסיים את הסקירה";
       nextFn=rvFinish;
-    }
   }
 
   if (review.step===RV_STEPS.length-1 && nextLabel==="הבא") nextLabel="לסיים";
@@ -10872,11 +10915,11 @@ function renderReview(){
   const x=rvBtn("×", rvPause, "rvb-x"); x.setAttribute("aria-label","הפסקה, ממשיכים אחר כך"); x.title="הפסקה, ממשיכים אחר כך";
   if (tourPrac) bar.style.visibility="hidden";   // the practical round is not the weekly review: no stations of its own
   top.append(bar, x);
-  const pn=RV_PARTS[S.part]?.n;
+  const pn=rvPartInfo(S.part)?.n;
   const part=rvEl("div","rv-part", S.part && !tourPrac ? [pn, S.title].filter(Boolean).join(" · ") : "");
   if (rvBarOpen){   // all the stations, ✓ on what is behind
     const all=rvEl("div","rv-all");
-    for (const g of parts){ if (RV_PARTS[g.p]) all.append(rvEl("p","rv-all-h",RV_PARTS[g.p].n));
+    for (const g of parts){ if (rvPartInfo(g.p)) all.append(rvEl("p","rv-all-h",rvPartInfo(g.p).n));
       for (const {st,i} of g.list) all.append(rvEl("p","rv-all-s"+(i===review.step?" c":i<review.step?" d":""), (i<review.step?"✓ ":"")+st.title)); }
     part.append(all);
   }
@@ -10885,7 +10928,7 @@ function renderReview(){
     const intro=[];
     if (rvMode==="quick" && review.step===0 && !rvIntroSeen.has("q")) intro.push("סקירה קצרה: מה נכנס, ומה צפוי היום ומחר. בערך "+rvEstimate("quick")+" דקות.");
     const first=RV_STEPS.findIndex(st=>st.part===S.part);
-    if (RV_PARTS[S.part] && first===review.step || (RV_PARTS[S.part] && RV_STEPS[first]?.quiet && first+1===review.step)) { if (!rvIntroSeen.has("p:"+S.part)) intro.push(RV_PARTS[S.part].line); }
+    if (rvPartInfo(S.part)?.line && (first===review.step || (RV_STEPS[first]?.quiet && first+1===review.step))) { if (!rvIntroSeen.has("p:"+S.part)) intro.push(rvPartInfo(S.part).line); }
     if (S.line && !rvIntroSeen.has("s:"+review.step)) intro.push(S.line);
     { const asked=new Set([...body.querySelectorAll(".rv-say")].map(e=>e.textContent.trim())); for (let i=intro.length-1;i>=0;i--) if (asked.has(String(intro[i]).trim())) intro.splice(i,1); }   // never the same question twice (11 Dec 2026)
     if (intro.length){ const box=rvEl("div","rv-intro"); for (const t of intro) box.append(rvEl("p","",t)); body.prepend(box); }
