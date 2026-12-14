@@ -1954,8 +1954,9 @@ const ART_FILLS=["main","yellow","red","green","blue","pink","cream","brown","li
 const ART_GEOM={path:["d"],circle:["cx","cy","r"],ellipse:["cx","cy","rx","ry"],rect:["x","y","width","height","rx"],line:["x1","y1","x2","y2"],polyline:["points"]};
 function cleanArt(arr){
   if (!Array.isArray(arr)) return null;
-  const out=[]; let fit=null;
-  for (const s of arr.slice(0,17)){
+  const out=[]; let fit=null, n=0;
+  for (const s of arr.slice(0,26)){
+    if (s && s.t==="grp"){ const k=Number(s.k), x=Number(s.x), y=Number(s.y); if (isFinite(k)&&isFinite(x)&&isFinite(y)&&k>=0.2&&k<=2) out.push({t:"grp", k:+k.toFixed(3), x:+x.toFixed(2), y:+y.toFixed(2)}); continue; }
     if (s && s.t==="fit"){ const k=Number(s.k), x=Number(s.x), y=Number(s.y); if (isFinite(k)&&isFinite(x)&&isFinite(y)&&k>=0.5&&k<=2) fit={t:"fit", k:+k.toFixed(3), x:+x.toFixed(2), y:+y.toFixed(2)}; continue; }
     if (!s || !ART_GEOM[s.t]) continue;
     const o={t:s.t}; let ok=true;
@@ -1968,9 +1969,9 @@ function cleanArt(arr){
     if (!ok) continue;
     if (ART_FILLS.includes(s.fill)) o.fill=s.fill;
     if (ART_STROKES.includes(s.stroke)) o.stroke=s.stroke; else if (s.outline!==false) o.outline=true;
-    out.push(o);
+    out.push(o); n++;
   }
-  return out.length>=2 ? (fit ? [fit, ...out] : out) : null;
+  return n>=2 ? (fit ? [fit, ...out] : out) : null;
 }
 /* the picture as SVG; a "fit" entry (measured once, when it was drawn) centres it and scales it to fill the canvas */
 function artSvg(shapes){
@@ -1978,6 +1979,7 @@ function artSvg(shapes){
   let host=svg; const f=shapes[0]?.t==="fit" ? shapes[0] : null;
   if (f){ host=document.createElementNS(SVGNS,"g"); host.setAttribute("transform",`translate(${f.x} ${f.y}) scale(${f.k})`); host.style.setProperty("--k", f.k); svg.append(host); }
   for (const s of shapes){ if (s.t==="fit") continue;
+    if (s.t==="grp"){ host=document.createElementNS(SVGNS,"g"); host.setAttribute("transform",`translate(${s.x} ${s.y}) scale(${s.k})`); host.style.setProperty("--k", s.k); svg.append(host); continue; }   // the second object of a composition
     const el=document.createElementNS(SVGNS,s.t);
     for (const [k,v] of Object.entries(s)) if(!["t","fill","stroke","outline"].includes(k)) el.setAttribute(k,String(v));
     el.setAttribute("class",[s.fill&&"f-"+s.fill, s.stroke&&"s-"+s.stroke, s.outline&&"o"].filter(Boolean).join(" "));
@@ -1997,9 +1999,8 @@ function artMend(base, svg){
     if (drop){ delete s.fill; if (!s.stroke) s.outline=true; el.setAttribute("class",[s.stroke&&"s-"+s.stroke, s.outline&&"o"].filter(Boolean).join(" ")); }
   });
 }
-/* after drawing: measure the real bounds and add a "fit" so the subject sits in the middle and fills ~70% of the canvas */
-function artFit(shapes){
-  if (!shapes) return shapes; const base=shapes.filter(x=>x.t!=="fit");
+/* after drawing: measure the real bounds (fixing the common slips first) */
+function artBox(base){
   let bb=null;
   try{
     const svg=artSvg(base); svg.setAttribute("width","120"); svg.setAttribute("height","120");
@@ -2010,16 +2011,31 @@ function artFit(shapes){
       x0=Math.min(x0,b.x-pad); y0=Math.min(y0,b.y-pad); x1=Math.max(x1,b.x+b.width+pad); y1=Math.max(y1,b.y+b.height+pad); }
     svg.remove(); if (x1>x0 && y1>y0) bb={x:x0, y:y0, w:x1-x0, h:y1-y0};
   }catch(e){ console.warn(e); }
-  if (!bb) return base;
-  const k=Math.max(0.6, Math.min(1.8, 84/Math.max(bb.w, bb.h)));
-  const x=60-(bb.x+bb.w/2)*k, y=60-(bb.y+bb.h/2)*k;
-  if (Math.abs(k-1)<0.04 && Math.abs(x)<2 && Math.abs(y)<2) return base;
-  return [{t:"fit", k:+k.toFixed(3), x:+x.toFixed(2), y:+y.toFixed(2)}, ...base];
+  return bb;
 }
+/* the scale and shift that put a box's centre at (cx,cy) with its longer side `size` */
+const artPlace = (bb, cx, cy, size, kMin=0.6) => { const k=Math.max(kMin, Math.min(1.8, size/Math.max(bb.w, bb.h))); return {k:+k.toFixed(3), x:+(cx-(bb.x+bb.w/2)*k).toFixed(2), y:+(cy-(bb.y+bb.h/2)*k).toFixed(2)}; };
+/* one object: a "fit" so it sits in the middle and fills ~70% of the canvas */
+function artFit(shapes){
+  if (!shapes) return shapes; const base=shapes.filter(x=>x.t!=="fit" && x.t!=="grp");
+  const bb=artBox(base); if (!bb) return base;
+  const f=artPlace(bb, 60, 60, 84);
+  if (Math.abs(f.k-1)<0.04 && Math.abs(f.x)<2 && Math.abs(f.y)<2) return base;
+  return [{t:"fit", ...f}, ...base];
+}
+/* two things (14 Dec 2026, מתיתיה: "ביקשתי כוס קפה ואופניים, למה הציור ככה מכוער" – the cup came out as big as the bicycle, on top of it):
+   Claude draws each on its own canvas; the app composes them – the main one large, a little up and aside, the second small in the lower corner, in front */
+function artCompose(main, extra){
+  const mb=main && artBox(main.filter(x=>x.t!=="fit" && x.t!=="grp")); if (!mb) return null;
+  const eb=extra && artBox(extra.filter(x=>x.t!=="fit" && x.t!=="grp")); if (!eb) return artFit(main);
+  return [{t:"fit", ...artPlace(mb, 54, 54, 82)}, ...main.filter(x=>x.t!=="fit" && x.t!=="grp"), {t:"grp", ...artPlace(eb, 91, 91, 36, 0.2)}, ...extra.filter(x=>x.t!=="fit" && x.t!=="grp")];
+}
+/* Claude's answer → the picture to keep (one object, or the main one and a small second one) */
+const artFromRes = res => { const m=cleanArt(res?.shapes), e=cleanArt(res?.extra?.shapes); return e ? artCompose(m, e) : artFit(m); };
 /* how every picture is drawn (Claude's illustrations: "עכשיו" and the areas). Written after the "בשידור" round: grids inside a
    microphone, pink stripes on orange, parts that did not touch, everything pushed to one side. */
 const ART_STYLE = (subject) => `HOW TO DRAW IT
-1. ${subject} Pick ONE everyday object a person recognises at a glance, drawn in its familiar, iconic silhouette (as it looks in a children's picture book or an emoji). No scene, no background, no ground line, nothing floating around it.
+1. ${subject} Pick ONE everyday object a person recognises at a glance (if a second thing really matters – the user asked for two – it goes in "extra", see below), drawn in its familiar, iconic silhouette (as it looks in a children's picture book or an emoji). No scene, no background, no ground line, nothing floating around it.
 2. Build it from 3 to 12 simple shapes (a simple object needs few; a container with things in it may need more). Every part must touch or overlap the part it is attached to (a handle touches the cup, a stand touches the microphone, a lid sits on its box) – no gaps, nothing hanging in the air. Symmetric objects are drawn symmetric.
 3. Inside a shape, add NO lines, grids, stripes, dots or patterns – unless that detail is the one thing that makes the object recognisable (the keys of a piano, the face of a clock). Flat colour fills only.
 4. Colours: give every part the colour the real thing has – wood and wicker are brown, leaves and vegetables green, bread and lemons yellow, tomatoes red, paper cream, water blue. Use "main" (the app's accent) ONLY for a part that has no natural colour of its own (a mug, a phone, a bag, a plastic case). "line" (near black) only for small dark details – never for a large area. Never decorative colours.
@@ -2029,6 +2045,7 @@ const ART_STYLE = (subject) => `HOW TO DRAW IT
 6. No text, letters or digits. No faces unless the object is a person or an animal.
 First fill in "plan" (what the object is, its 2 to 5 parts and how they connect, the colours), then draw exactly that plan.`;
 const ART_FORMAT = (mainIs) => `Reply with JSON only, in this order: {"plan":{"object":"…","parts":["part – where it connects"],"colours":["main","…"]},"concept":"2-5 English words naming what you drew","shapes":[...]}
+Only when a second thing truly matters (the user named two, e.g. "a coffee cup and a bicycle"): add "extra":{"concept":"…","shapes":[...]} – the second, smaller thing, drawn alone on its own 120x120 canvas the same way (3 to 8 shapes). Then "shapes" holds the main thing alone. Never draw two objects together in "shapes": the app sets them side by side, the main one large and the extra one small in its corner.
 Each shape: {"t":"path"|"circle"|"ellipse"|"rect"|"line"|"polyline", geometry..., "fill":"main|yellow|red|green|blue|pink|cream|brown|line" (optional), "outline":true|false (default true), "stroke":"main|yellow|pink|cream" (optional: a thick coloured line, then there is no outline)}
 Geometry: path {"d":"..."} (only M L H V C S Q T A Z commands), circle {"cx","cy","r"}, ellipse {"cx","cy","rx","ry"}, rect {"x","y","width","height","rx"}, line {"x1","y1","x2","y2"}, polyline {"points":"x,y x,y"}. Shapes are drawn in order: back first.
 "main" is ${mainIs} – use it only where the object has no natural colour.
@@ -2056,7 +2073,7 @@ THE USER DESCRIBED EXACTLY WHAT THEY WANT: "${opts.want}". Draw that (still foll
 ` : ""}${ART_FORMAT("the tile's accent colour")}`;
   try{
     const res=await sample.json(prompt,{modelTier:"default",cache:false});   // the area picture stays: the strong model
-    const art=artFit(cleanArt(res?.shapes));
+    const art=artFromRes(res);
     const cur=areaById(id);
     const concept = typeof res?.concept==="string" ? res.concept.replace(/[^\w\s,\-]/g,"").trim().slice(0,50) : "";
     if (art && cur){ await store.materializeAreas(); const base=areaById(id)||cur; const prev=(base.concepts&&base.concepts.length)?base.concepts:(opts.redraw&&AREA_CONCEPTS[id]?[AREA_CONCEPTS[id]]:[]); await store.setArea({...base, art, artLib:false, ...(concept?{concepts:[...prev,concept].slice(-6)}:{})}); artAdd("area", base.name, concept, art); learnLog("art", base.name, [["art", "", concept, "new", false]]); }
@@ -3226,8 +3243,9 @@ async function drawNowArt(id, opts={}){
 ${ART_STYLE("The object makes this action concrete: the main tool or thing the person will use or handle (a microphone for being on air, a phone for a call, a pot for cooking).")}
 ${opts.redraw && avoid.length ? `THIS IS A REDRAW. Do not reuse these concepts or anything close: ${avoid.join("; ")}.\n` : ""}${opts.want ? `THE USER DESCRIBED EXACTLY WHAT THEY WANT: "${opts.want}". Draw that (still following HOW TO DRAW IT), it overrides everything above about what to depict.\n` : ""}${ART_FORMAT("the accent colour of the action's area")}`;
     const res=await sample.json(prompt,{modelTier: opts.redraw||opts.want ? "default" : "quick", cache:false});   // asked for another: the strong model
-    const art=artFit(cleanArt(res?.shapes)); if (!art) throw new Error("no art");
-    const concept = typeof res?.concept==="string" ? res.concept.replace(/[^\w\s,\-]/g,"").trim().slice(0,50) : "";
+    const art=artFromRes(res); if (!art) throw new Error("no art");
+    const cc=v=>typeof v==="string" ? v.replace(/[^\w\s,\-]/g,"").trim() : "";
+    const concept = [cc(res?.concept), art.some(x=>x.t==="grp") ? cc(res?.extra?.concept) : ""].filter(Boolean).join(" with ").slice(0,50);
     await setItemArt(id, {art, artLib:false, artConcepts:[...avoid, ...(concept?[concept]:[])].slice(-5)});
     artAdd("now", a.text, concept, art); learnLog("art", a.text, [["art", "", concept, "new", false]]);
     nowArtFailed.delete(id);
