@@ -264,6 +264,7 @@ dialog:focus{outline:none}
 .due:hover{border-color:var(--muted)}
 .due.over{color:color-mix(in oklab,var(--a6) 85%,var(--ink));border-color:color-mix(in oklab,var(--a6) 45%,var(--line))}   /* 15% --ink (8 Dec): plain --a6 was 4.38:1 at 12px; --ink darkens it in light mode and lightens it in dark */
 .due.dl:not(.over):not(.today){color:var(--ink)}   /* one kind of date (7 Dec 2026): plain; today – green, past – red */
+.due-w{font-weight:600;color:var(--ink);text-decoration:underline dotted color-mix(in oklab,var(--muted) 60%,transparent);text-underline-offset:3px;cursor:pointer}   /* "עד" / "מ־": a tap flips it */
 .due.ev{display:inline-flex;align-items:center;gap:4px}
 .due.ev svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .pop-seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
@@ -2850,7 +2851,7 @@ function nfOk(r){
   if (nf.date==="deadline" && !ds.some(e=>e.k==="deadline")) return false;
   if (nf.date==="today" && !ds.some(e=>e.d<=t)) return false;
   if (nf.date==="week" && !ds.some(e=>e.d<=dayPlus(7))) return false;
-  if (nf.date==="late" && !ds.some(e=>e.d<t)) return false;
+  if (nf.date==="late" && !ds.some(e=>isLateE(e,t))) return false;
   const p=nf.person && people.find(q=>q.id===nf.person);
   if (p && !((a.waiting && personByName(a.waiting)?.id===p.id) || mentions(p, (a.text||"")+" "+(a.note||"")))) return false;
   return tagOk(a);
@@ -4290,8 +4291,9 @@ const isFollow = a => !!(a && a.follow);
 const showDef = a => isFollow(a) ? "date" : "always";
 const showOf = a => a && (a.show==="date" || a.show==="always") ? a.show : showDef(a);
 const KIND_NAME={deadline:"תאריך", follow:"ממתין"};
-// the date as an entry ({k, d, t}): k "follow" on a follow-up, "deadline" on anything else (the name stays from the days of several kinds)
-function datesOf(a){ const e=dueOf(a); return e ? [{k:isFollow(a)?"follow":"deadline", d:e.d, t:e.t||null}] : []; }
+/* the date as an entry ({k, d, t}): k "follow" on a follow-up; "from" on anything else shown only from its date (show:"date" – the word "מ־" by the date:
+   out of sight until then, and then a plain action, never late); "deadline" on the rest (the word "עד", as always). 15 Dec 2026, מתיתיה */
+function datesOf(a){ const e=dueOf(a); return e ? [{k:isFollow(a)?"follow":showOf(a)==="date"?"from":"deadline", d:e.d, t:e.t||null}] : []; }
 const hasDate = (a,k) => datesOf(a).some(e=>e.k===k);
 const minDue = a => dueOf(a)?.d || null;
 /* shown only from its date, and the date is still ahead: out of the lists until then */
@@ -4606,10 +4608,10 @@ const WEEKDAYS = ["יום א׳","יום ב׳","יום ג׳","יום ד׳","יו�
 // the date booked in the calendar (event): its chip opens Google Calendar
 const eventEntry = a => a && a.event && !isFollow(a) ? (datesOf(a)[0] || null) : null;
 /* the date in words, as in Todoist: "היום", "מחר", "יום ד׳", "14 בדצמ׳" (+ the hour); a follow-up: "לבדוק שוב מחר" */
-function entryLabel(e, a){
+function entryLabel(e, a, bare){
   const time=e.t ? " · "+e.t : "";
   if (e.k==="follow") return followWhen(e.d)+time;
-  return fmtDue(e.d,null)+time;
+  return (e.k==="from" && !bare ? "מ־" : "")+fmtDue(e.d,null)+time;
 }
 const dueLabel = a => datesOf(a).map(e=>entryLabel(e,a)).join(" · ");
 /* A project's own dates: dates:{plan?:{d}, deadline?:{d}} ("מתוכנן" = when I plan to finish, "דדליין" = hard). Not on its actions. */
@@ -4625,7 +4627,8 @@ function openProjDates(pid, rect, x, only){
     onSave:o=>{ setProjDates(pid, o.due ? {deadline:{d:o.due.d}} : {}).catch(report); }});
 }
 /* earlier, a new project's deadline from sorting was kept on its first next action: move it onto the project (once) */
-const entryState = e => e.d<todayStr() ? "over" : e.d===todayStr() ? "today" : "";
+const entryState = e => e.d<todayStr() ? (e.k==="from" ? "" : "over") : e.d===todayStr() ? "today" : "";   // "מ־" is never late
+const isLateE = (e, t) => e.k!=="from" && e.d<(t||todayStr());
 // the date's chip (one at most); an event's chip opens Google Calendar, otherwise the date window. A repeat: "↻ כל שבוע, ביום ד׳ · הבאה: …"
 function dueChips(a, aid, card, onWho){
   const e=datesOf(a)[0], r=recurObj(a); if (!e) return [];
@@ -4639,9 +4642,17 @@ function dueChips(a, aid, card, onWho){
   // the card (13 Dec 2026, מתיתיה: "איפה משנים את 'למי זה ממתין'?"): "ממתין ל…" is its own tap – it opens "אצל מי" (onWho); the rest opens the dates
   if (!onWho && aid && e.k==="follow") onWho=()=>{ actId=aid; adMore="follow"; openActionDetail(aid); };   // in a row: the card opens with "אצל מי" open
   const who = e.k==="follow" && onWho, wt = e.k==="follow" ? " · "+waitText(a.waiting) : "";
+  // "עד" / "מ־" (15 Dec 2026, מתיתיה): one word by the date, a tap flips it – a deadline, or hidden until the date. In the card always; in a row only "מ־"
+  const fr = e.k==="from", word = !!aid && !isEv && e.k!=="follow" && (card || fr);
   const lab = card && r ? "↻ "+recurLabel(r)+(r.from!=="done" && e.d!==recurFirst(r) ? " · הבאה: "+fmtDue(e.d,null) : "")+(e.t ? " · "+e.t : "")+(who ? "" : wt)
-    : entryLabel(e,a)+(who ? "" : wt)+(r?" ↻":"");
-  const sh = card && showOf(a)!==showDef(a) ? (showOf(a)==="date" ? " · מופיע רק מהתאריך" : " · מופיע תמיד") : "";
+    : entryLabel(e,a,word)+(who ? "" : wt)+(r?" ↻":"");
+  const sh = card && e.k==="follow" && showOf(a)!==showDef(a) ? " · מופיע תמיד" : "";
+  if (word){ const w=document.createElement("span"); w.className="due-w"; w.textContent=fr ? "מ־" : "עד"; w.setAttribute("role","button"); w.tabIndex=0;
+    w.title = fr ? "מוסתרת עד התאריך · לחיצה: עד" : "דדליין · לחיצה: מ־ (מוסתרת עד התאריך)";
+    const flip=ev=>{ ev.stopPropagation(); ev.preventDefault(); const to = fr ? null : "date";
+      store.updateAction(aid, {show:to}).then(()=>{ if (to && e.d>todayStr()) toast("מוסתרת עד "+fmtDue(e.d,null)); }).catch(report); };
+    w.addEventListener("click", flip); w.addEventListener("keydown", ev=>{ if (ev.key==="Enter" || ev.key===" ") flip(ev); });
+    dc.append(w, document.createTextNode(fr && !(card && r) ? "" : " ")); }
   dc.append(document.createTextNode(lab+(who ? " · " : "")));
   if (who){ const w=document.createElement("span"); w.className="fu-who"; w.textContent=waitText(a.waiting); w.title="לשנות אצל מי"; w.setAttribute("role","button"); w.tabIndex=0;
     const go=ev=>{ ev.stopPropagation(); ev.preventDefault(); onWho(); };
@@ -5451,7 +5462,7 @@ function stepRow(id, s, kind, opts={}){
   const body=document.createElement("div"); body.className="body"; const meta=document.createElement("div"); meta.className="meta-s"; body.append(inp, meta);
   row.append(chk, body); if (s.fav) row.append(favMark());
   if (opts.proj && opts.proj.extra){ const mo=document.createElement("span"); mo.className="pfx-more"; mo.textContent="+"+opts.proj.extra; mo.title="מופיעה בעוד "+opts.proj.extra+" מקומות"; meta.append(mo); }
-  if (kind==="hid"){ const ht=document.createElement("span"); ht.className="hide-tag"; ht.textContent=hideBackLabel(s); meta.append(ht); }
+  if (kind==="hid" && datesOf(s)[0]?.k!=="from"){ const ht=document.createElement("span"); ht.className="hide-tag"; ht.textContent=hideBackLabel(s); meta.append(ht); }   // "מ־…" on the date says it already
   for (const dc of dueChips(s, s.id)) meta.append(dc);
   // in a שוטף: the repeat itself, not only the next time (13 Dec 2026, Matityahu)
   if (s.recur && projects.get(id) && kindOf(projects.get(id))==="routine"){ const rc=document.createElement("span"); rc.className="rec-tag"; rc.textContent=recurLabel(s.recur); meta.append(rc); }   // no ↻ here: the date chip already carries it
@@ -10116,7 +10127,7 @@ function rvGoNow(step, auto){
 /* "עכשיו" for something whose time has passed: the review waits (the bird beside "עשיתי"), and when it is done: back to the same place */
 let rvPark=null, nowPin=null;
 const nowHM = () => { const d=new Date(); return pad2(d.getHours())+":"+pad2(d.getMinutes()); };
-function rvLate(a){ const t=todayStr(); return datesOf(a).some(e=>e.d<t || (e.d===t && e.k!=="follow" && e.t && e.t<=nowHM())); }
+function rvLate(a){ const t=todayStr(); return datesOf(a).some(e=>isLateE(e,t) || (e.d===t && e.k==="deadline" && e.t && e.t<=nowHM())); }
 /* a follow-up answered on "עכשיו": off the screen (not "idle" – the next one may be offered) */
 function nowOff(aid){ const cur=focusNow(); if (cur.main!==aid) return; if (nowPin===aid) nowPin=null; saveFocus({main:null, later:cur.later.filter(x=>x!==aid)}); }
 function rvToNow(id, key){
@@ -11808,8 +11819,8 @@ function dkHead(title, sub, hue){
 }
 
 /* the offered one's date, after "הבאה בתור"; past = red (Noa: "אצלי זה היה למעלה, 'באיחור'") */
-function offerWhen(cap, a){ const e=dueOf(a); if (!e) return; const late=e.d<todayStr();
-  cap.append(" · ", Object.assign(document.createElement("span"),{className:"offer-when"+(late?" late":""), textContent:(late?"באיחור · ":"")+fmtDue(e.d, null)+(e.t?" "+e.t:"")})); }
+function offerWhen(cap, a){ const e=datesOf(a)[0]; if (!e) return; const late=isLateE(e);
+  cap.append(" · ", Object.assign(document.createElement("span"),{className:"offer-when"+(late?" late":""), textContent:(late?"באיחור · ":"")+(e.k==="from"?"מ־":"")+fmtDue(e.d, null)+(e.t?" "+e.t:"")})); }
 /* ---------- the search in the bar: words filter "הפעולות הבאות" – @תגית או @אדם, #פרויקט, היום, מחר, השבוע, דדליין, ממתין; any other word is looked for in the text ---------- */
 const DKQ_DATES={"היום":0, "מחר":1, "השבוע":7};   // and "באיחור": the date has passed (Noa)
 function dkQOk(r){
@@ -11822,7 +11833,7 @@ function dkQOk(r){
       if (!tagsOf(a).some(t=>normTxt(t.replace(/_/g," ")).startsWith(q)) && !ps.some(p=>(a.waiting && personByName(a.waiting)?.id===p.id) || a.agenda===p.id || mentions(p, (a.text||"")+" "+(a.note||"")))) return false; continue; }
     if (tok in DKQ_DATES){ const lim=dayPlus(DKQ_DATES[tok]); if (!ds.some(e=>e.d<=lim)) return false; continue; }
     if (tok==="דדליין"){ if (!ds.some(e=>e.k==="deadline")) return false; continue; }
-    if (tok==="באיחור"){ if (!ds.some(e=>e.d<todayStr())) return false; continue; }
+    if (tok==="באיחור"){ if (!ds.some(e=>isLateE(e))) return false; continue; }
     if (tok==="ממתין"){ if (!isFollow(a)) return false; continue; }
     const q=normTxt(tok); if (q && !normTxt([a.text, a.note, r.proj?.name, r.area?.name, tagsOf(a).join(" ")].join(" ")).includes(q)) return false;
   }
