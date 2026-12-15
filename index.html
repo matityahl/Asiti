@@ -4308,11 +4308,16 @@ const showOf = a => a && (a.show==="date" || a.show==="always") ? a.show : showD
 const KIND_NAME={deadline:"תאריך", follow:"ממתין"};
 /* the date as an entry ({k, d, t}): k "follow" on a follow-up; "from" on anything else shown only from its date (show:"date" – the word "מ־" by the date:
    out of sight until then, and then a plain action, never late); "deadline" on the rest (the word "עד", as always). 15 Dec 2026, מתיתיה */
-function datesOf(a){ const e=dueOf(a); return e ? [{k:isFollow(a)?"follow":showOf(a)==="date"?"from":"deadline", d:e.d, t:e.t||null}] : []; }
+/* "מ־X עד Y" (15 Dec 2026, מתיתיה: "למלא את לוח השידורים – להופיע מרגע שהלוח נשלח, ועד תאריך המילוי"): a deadline with lead:n – shown only from n days
+   before it (not "hide": the load's conversion of the old dates still eats that key). n days, not a day: a repeat moves it with the deadline */
+const dayAdd = (d, n) => { const x=new Date(d+"T12:00:00"); x.setDate(x.getDate()+n); return isoDay(x); };
+const leadOf = a => a && !isFollow(a) && showOf(a)!=="date" && Number.isInteger(a.lead) && a.lead>=0 ? a.lead : null;
+function datesOf(a){ const e=dueOf(a); if (!e) return []; const k=isFollow(a)?"follow":showOf(a)==="date"?"from":"deadline", n=k==="deadline" ? leadOf(a) : null;
+  return [{k, d:e.d, t:e.t||null, ...(n!=null ? {f:dayAdd(e.d,-n)} : {})}]; }
 const hasDate = (a,k) => datesOf(a).some(e=>e.k===k);
 const minDue = a => dueOf(a)?.d || null;
 /* shown only from its date, and the date is still ahead: out of the lists until then */
-const hideUntil = a => { const e=dueOf(a); return e && showOf(a)==="date" ? e.d : null; };
+const hideUntil = a => { const e=datesOf(a)[0]; return !e || e.k==="follow" && showOf(a)!=="date" ? null : e.k==="deadline" ? e.f || null : e.d; };
 const isHidden = a => { const u=hideUntil(a); return (!!u && u>todayStr()) || listIdle(a); };
 const shownActions = pid => openActions(pid).filter(a=>!isHidden(a));
 const hiddenActions = pid => openActions(pid).filter(isHidden);
@@ -4623,9 +4628,10 @@ const WEEKDAYS = ["יום א׳","יום ב׳","יום ג׳","יום ד׳","יו�
 // the date booked in the calendar (event): its chip opens Google Calendar
 const eventEntry = a => a && a.event && !isFollow(a) ? (datesOf(a)[0] || null) : null;
 /* the date in words, as in Todoist: "היום", "מחר", "יום ד׳", "14 בדצמ׳" (+ the hour); a follow-up: "לבדוק שוב מחר" */
-function entryLabel(e, a, bare){
+function entryLabel(e, a, bare, full){
   const time=e.t ? " · "+e.t : "";
   if (e.k==="follow") return followWhen(e.d)+time;
+  if (e.f && (full || e.f>todayStr())) return (bare ? "" : "מ־")+fmtDue(e.f,null)+" עד "+fmtDue(e.d,null)+time;   // "מ־X עד Y": the start only while it is ahead (or in the card)
   return (e.k==="from" && !bare ? "מ־" : "")+fmtDue(e.d,null)+time;
 }
 const dueLabel = a => datesOf(a).map(e=>entryLabel(e,a)).join(" · ");
@@ -4658,16 +4664,16 @@ function dueChips(a, aid, card, onWho){
   if (!onWho && aid && e.k==="follow") onWho=()=>{ actId=aid; adMore="follow"; openActionDetail(aid); };   // in a row: the card opens with "אצל מי" open
   const who = e.k==="follow" && onWho, wt = e.k==="follow" ? " · "+waitText(a.waiting) : "";
   // "עד" / "מ־" (15 Dec 2026, מתיתיה): one word by the date, a tap flips it – a deadline, or hidden until the date. In the card always; in a row only "מ־"
-  const fr = e.k==="from", word = !!aid && !isEv && e.k!=="follow" && (card || fr);
-  const lab = card && r ? "↻ "+recurLabel(r)+(r.from!=="done" && e.d!==recurFirst(r) ? " · הבאה: "+fmtDue(e.d,null) : "")+(e.t ? " · "+e.t : "")+(who ? "" : wt)
-    : entryLabel(e,a,word)+(who ? "" : wt)+(r?" ↻":"");
+  // 15 Dec, later: "עד" opens a small menu – "+ להופיע מ־…" (→ "מ־X עד Y") or "מ־" instead; "מ־" – back to "עד", "+ עד…", or change/remove the start
+  const fr = e.k==="from", st3 = !!e.f && (card || e.f>todayStr()), word = !!aid && !isEv && e.k!=="follow" && (card || fr || st3);
+  const lab = card && r ? (st3 ? fmtDue(e.f,null)+" עד " : "")+"↻ "+recurLabel(r)+(r.from!=="done" && e.d!==recurFirst(r) ? " · הבאה: "+fmtDue(e.d,null) : "")+(e.t ? " · "+e.t : "")+(who ? "" : wt)
+    : entryLabel(e,a,word,card)+(who ? "" : wt)+(r?" ↻":"");
   const sh = card && e.k==="follow" && showOf(a)!==showDef(a) ? " · מופיע תמיד" : "";
-  if (word){ const w=document.createElement("span"); w.className="due-w"; w.textContent=fr ? "מ־" : "עד"; w.setAttribute("role","button"); w.tabIndex=0;
-    w.title = fr ? "מוסתרת עד התאריך · לחיצה: עד" : "דדליין · לחיצה: מ־ (מוסתרת עד התאריך)";
-    const flip=ev=>{ ev.stopPropagation(); ev.preventDefault(); const to = fr ? null : "date";
-      store.updateAction(aid, {show:to}).then(()=>{ if (to && e.d>todayStr()) toast("מוסתרת עד "+fmtDue(e.d,null)); }).catch(report); };
-    w.addEventListener("click", flip); w.addEventListener("keydown", ev=>{ if (ev.key==="Enter" || ev.key===" ") flip(ev); });
-    dc.append(w, document.createTextNode(fr && !(card && r) ? "" : " ")); }
+  if (word){ const w=document.createElement("span"); w.className="due-w"; w.textContent=fr || st3 ? "מ־" : "עד"; w.setAttribute("role","button"); w.tabIndex=0;
+    w.title = st3 ? "מופיעה מ־… · לשנות" : fr ? "מוסתרת עד התאריך" : "דדליין";
+    const go=ev=>{ ev.stopPropagation(); ev.preventDefault(); fromMenu(aid, ev.clientX||0, w.getBoundingClientRect()); };
+    w.addEventListener("click", go); w.addEventListener("keydown", ev=>{ if (ev.key==="Enter" || ev.key===" ") go(ev); });
+    dc.append(w, document.createTextNode(fr || st3 ? "" : " ")); }
   dc.append(document.createTextNode(lab+(who ? " · " : "")));
   if (who){ const w=document.createElement("span"); w.className="fu-who"; w.textContent=waitText(a.waiting); w.title="לשנות אצל מי"; w.setAttribute("role","button"); w.tabIndex=0;
     const go=ev=>{ ev.stopPropagation(); ev.preventDefault(); onWho(); };
@@ -4675,6 +4681,27 @@ function dueChips(a, aid, card, onWho){
   if (sh) dc.append(document.createTextNode(sh));
   if (!isEv) dc.addEventListener("click", ev2=>{ openDatePicker(aid, dc.getBoundingClientRect(), ev2.clientX); });
   return [dc];
+}
+/* the small menu of the word by the date (15 Dec 2026): three states – "עד Y", "מ־X", "מ־X עד Y" – in one date and lead */
+function fromMenu(aid, x, rect){
+  const a=actions.get(aid), e=a && datesOf(a)[0]; if (!e || e.k==="follow") return;
+  const el=openPop("pop", x, rect), box=document.createElement("div"); box.className="pop-list";
+  const item=(t,fn)=>{ const b=document.createElement("button"); b.type="button"; b.className="pop-item"; b.textContent=t; b.addEventListener("click", ()=>{ closeMenu(); fn(); }); box.append(b); };
+  const save=(patch, msg)=>store.updateAction(aid, patch).then(()=>{ if (msg) toast(msg); }).catch(report);
+  const hid=d=>d>todayStr() ? "מוסתרת עד "+fmtDue(d,null) : "";
+  const pick=(title, cur, fn)=>openDatePicker(null, rect, x, {due:cur ? {d:cur} : null, dayOnly:true, title, onSave:o=>fn(o.due ? o.due.d : null)});
+  const setStart=d=>{ if (!d){ if (e.f) save({lead:null}); return; } const n=dayDiff(e.d, d); if (n<0){ toast("ההתחלה אחרי ה״עד״ – לא נשמר"); return; } save({lead:n, show:null}, hid(d)); };
+  if (e.k==="from"){
+    item("עד במקום מ־", ()=>save({show:null, lead:null}));
+    item("+ עד…", ()=>pick("עד מתי?", null, d=>{ if (!d) return; const n=dayDiff(d, e.d); if (n<0){ toast("ה״עד״ לפני ההתחלה – לא נשמר"); return; } save({due:{...dueOf(a), d}, lead:n, show:null}); }));
+  } else if (e.f){
+    item("לשנות מתי מופיעה…", ()=>pick("להופיע מ־", e.f, setStart));
+    item("בלי מ־", ()=>save({lead:null}));
+  } else {
+    item("+ להופיע מ־…", ()=>pick("להופיע מ־", null, setStart));
+    item("מ־ במקום עד", ()=>save({show:"date", lead:null}, hid(e.d)));
+  }
+  el.append(box); placeMenu();
 }
 function fmtDue(due, time){
   if (!due) return "";
@@ -5477,7 +5504,7 @@ function stepRow(id, s, kind, opts={}){
   const body=document.createElement("div"); body.className="body"; const meta=document.createElement("div"); meta.className="meta-s"; body.append(inp, meta);
   row.append(chk, body); if (s.fav) row.append(favMark());
   if (opts.proj && opts.proj.extra){ const mo=document.createElement("span"); mo.className="pfx-more"; mo.textContent="+"+opts.proj.extra; mo.title="מופיעה בעוד "+opts.proj.extra+" מקומות"; meta.append(mo); }
-  if (kind==="hid" && datesOf(s)[0]?.k!=="from"){ const ht=document.createElement("span"); ht.className="hide-tag"; ht.textContent=hideBackLabel(s); meta.append(ht); }   // "מ־…" on the date says it already
+  if (kind==="hid" && isFollow(s)){ const ht=document.createElement("span"); ht.className="hide-tag"; ht.textContent=hideBackLabel(s); meta.append(ht); }   // "מ־…" on the date says it already
   for (const dc of dueChips(s, s.id)) meta.append(dc);
   // in a שוטף: the repeat itself, not only the next time (13 Dec 2026, Matityahu)
   if (s.recur && projects.get(id) && kindOf(projects.get(id))==="routine"){ const rc=document.createElement("span"); rc.className="rec-tag"; rc.textContent=recurLabel(s.recur); meta.append(rc); }   // no ↻ here: the date chip already carries it
@@ -8480,7 +8507,7 @@ Actions.setDue = (id, o) => {
   const a=actions.get(id); if (!a) return Promise.resolve();
   const r=recurObj(o.recur), due=o.due && DAY_RE.test(o.due.d) ? {d:o.due.d, ...(o.due.t?{t:o.due.t}:{})} : (r ? {d:recurFirst(r)} : null);
   const e=dueOf(a), moved=!due || !e || due.d!==e.d || (due.t||"")!==(e.t||"");
-  return store.updateAction(id, {due, recur:r||null, show: due && (o.show==="date" || o.show==="always") ? o.show : null, ...(moved ? {event:null} : {}), ...("slot" in o ? {slot:o.slot} : {}), ...("slotT" in o ? {slotT:o.slotT} : {})});
+  return store.updateAction(id, {due, recur:r||null, show: due && (o.show==="date" || o.show==="always") ? o.show : null, ...(!due || o.show==="date" ? {lead:null} : {}), ...(moved ? {event:null} : {}), ...("slot" in o ? {slot:o.slot} : {}), ...("slotT" in o ? {slotT:o.slotT} : {})});
 };
 /* "הפעם והבאות": the rule moves with the date – the weekday that was moved becomes the new one ("כל רביעי" → "כל חמישי"),
    the Nth weekday follows the new day; a plain rule counts from the new date anyway (its slot is cleared) */
