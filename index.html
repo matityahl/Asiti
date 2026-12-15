@@ -134,6 +134,7 @@ h1{font-family:var(--display);font-weight:600;font-size:clamp(22px,3.6vw,30px);l
 .ill .f-main{fill:var(--c)} .ill .f-yellow{fill:var(--i-yellow)} .ill .f-red{fill:var(--i-red)} .ill .f-green{fill:var(--i-green)}
 .ill .f-blue{fill:var(--i-blue)} .ill .f-pink{fill:var(--i-pink)} .ill .f-cream{fill:var(--i-cream)} .ill .f-brown{fill:var(--i-brown)} .ill .f-line{fill:var(--ill-line)}
 .ill .s-yellow,.ill .s-cream,.ill .s-pink,.ill .s-main{stroke-width:calc(3 / var(--k,1));stroke-linecap:round}
+.ill .f-gw{fill:color-mix(in oklab,var(--accent) 38%,var(--i-cream))} .ill .f-gt{fill:var(--accent)}
 .ill .s-yellow{stroke:var(--i-yellow)} .ill .s-cream{stroke:var(--i-cream)} .ill .s-pink{stroke:var(--i-pink)} .ill .s-main{stroke:var(--c)}
 
 /* ---- Area view ---- */
@@ -1477,12 +1478,13 @@ body.desk .step.bucket:hover .rm-s,body.desk .step.bucket:hover .bk-ok,body.desk
 .tour-go:hover{border-color:var(--accent)}
 .tour-go svg{width:26px;height:22px;fill:currentColor}
 /* ---------- the computer, v2 (desk-v2 layer 1): a bar on the right, a dense list, the open item in its row (body.desk2) ---------- */
-:root{--dn-w:224px;--dk-w:720px}   /* --dk-w: the one column of every page (UI review, 7 Dec 2026) */
+:root{--dn-w:calc(224px * var(--fz,1));--dk-w:100%}   /* --dk-w: the one column of every page (UI review, 7 Dec 2026); the whole width since 15 Dec 2026 (Matityahu: "שזה יתפוס את כל המסך, ורק כשנפתח סרגל לצד... יקפל") */
+body.desk2.side-open .app{padding-left:calc(var(--side-w) + 32px)}   /* a side panel open: the page makes room for it */
 .dnav{position:fixed;top:0;bottom:0;right:0;width:var(--dn-w);z-index:3;display:flex;flex-direction:column;background:color-mix(in oklab,var(--ink) 4%,var(--bg));border-inline-start:1px solid var(--line);padding:14px 10px 12px;box-sizing:border-box;font-size:14px}
 .dnav[hidden]{display:none}
 body.rv-running .dnav{pointer-events:none}   /* the review (layer 3): the bar stays in sight, the gull sits on it */
 .dnav .dn-i.drop-over{background:color-mix(in oklab,var(--accent,#2d6a5a) 16%,transparent);outline:2px dashed color-mix(in oklab,var(--accent,#2d6a5a) 60%,transparent);outline-offset:-2px}
-body.desk2 .app{max-width:none;margin:0;padding-right:calc(var(--dn-w) + 28px);padding-left:28px}
+body.desk2 .app{max-width:none;margin:0;padding-right:calc(var(--dn-w) + 28px);padding-left:calc(var(--dn-w) + 28px)}   /* a left margin as wide as the bar on the right, the page centred between them (15 Dec 2026, Matityahu: "תשאיר שוליים... מקבילים בגודלם לסרגל הצד"); a side panel takes it over (body.desk2.side-open) */
 body.desk2 .tabs,body.desk2 #birdBtn,body.desk2 #qrBtn{display:none!important}
 body.desk2:not(.rv-running) header.top:not(:has(#summary:not(:empty))){display:none}   /* each page has its own title (dkHead); "+" = the line at the top of the list, N, or "+ חדש" in the bar */
 body.desk2:not(.rv-running) .app{padding-top:28px}
@@ -1532,6 +1534,7 @@ body.desk2 .dk-head .nf-bar:not(:has(:not(.nf-btn))){display:none}
 .dk-empty{color:var(--muted);padding:10px 8px;margin:0}
 .dr{border-radius:8px;position:relative}
 .dr-line{display:flex;align-items:center;gap:9px;min-height:32px;padding:2px 8px;border-radius:8px;cursor:default;-webkit-user-select:none;user-select:none}
+body.desk2 .inboxview .dr:not(.open)>.dr-line,body.desk2 .nextview .dr:not(.open)>.dr-line{min-height:calc(40px * var(--fz,1));padding-block:5px}   /* the bucket and the next actions: roomier rows (15 Dec 2026, Matityahu: "השורות קצת צפופות") */
 .dr-line:hover{background:color-mix(in oklab,var(--ink) 5%,transparent)}
 .dr.kb-on{outline:none}
 .dr.kb-on>.dr-line{background:color-mix(in oklab,var(--accent) 13%,transparent)}
@@ -1752,7 +1755,7 @@ body.dk-dragging .dk-focus[data-drop]{border-style:dashed;border-color:color-mix
 .dk-focus .dr{flex:1;min-width:0}
 .dk-fx .dr-t{font-size:18px;font-weight:600;white-space:normal}
 .dk-fx .dr-t .pfx,.dk-fx .dr-t .pfx-tx{white-space:normal}
-.dk-art{width:56px;height:56px;flex:none}
+.dk-art{width:calc(56px * var(--fz,1));height:calc(56px * var(--fz,1));flex:none}
 .dk-art svg{width:100%;height:100%}
 .art-re-host{position:relative}
 .art-re{position:absolute;inset-block-end:-4px;inset-inline-start:-4px;width:24px;height:24px;padding:0;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;opacity:0;transition:opacity .15s}
@@ -2435,7 +2438,7 @@ function render(){
   const d2=desk2();
   if (dkPid && !d2 && !rvOn){ const pid=dkPid; dkPid=null; history.replaceState(null,"","#projects"); if (projects.has(pid)) setTimeout(()=>openProject(pid), 0); }   // a project's page on a narrow screen: its window
   const scr = tab==="rv" ? "rv-"+rvScreen : d2 && dkPid ? "p:"+dkPid : d2 && dkWho ? "u:"+dkWho : d2 && dkWait ? "waiting" : route ? "area:"+route : tab, same = view.dataset.scr===scr;
-  document.body.classList.toggle("desk", isDesk()); document.body.classList.toggle("desk2", d2);
+  document.body.classList.toggle("desk", isDesk()); document.body.classList.toggle("desk2", d2); fzApply();
   if (rvOn) for (const d of SIDE_DLGS()) if (d.open && d.classList.contains("side")){ if (d===triageDlg) triClose(); else if (d===dlg) closeDialog(); else d.close(); }   // the review walks the real screens in full windows
   if (!same){ kbRow=null; dkOpen=null; dkPick=null; dkSel.clear(); if (tab==="inbox" && !route) deskTriOff=false; else if (triageDlg.open && triageDlg.classList.contains("side") && tri && tri.mode==="sort") triClose(); }
   const inner = () => view.querySelector(".now-scroll");
@@ -3227,6 +3230,16 @@ function artFrom(shapes, fallbackKey, drawingNow){
   if (!shapes){ wrap.innerHTML=`<svg class="ill" viewBox="0 0 120 120">${ILL[fallbackKey]||ILL.other}</svg>`; return wrap; }
   wrap.append(artSvg(shapes)); return wrap;
 }
+/* the review's own picture (15 Dec 2026, Matityahu: "את אייקון השחף של האפליקציה, אולי בגרסה טיפה צבעונית"):
+   the app's gull, in colour, in place of a drawing for the review actions (סקירה יומית / שבועית / מלאה / מהירה) */
+const GULL_ACT=/סקירה\s+(יומית|שבועית|מלאה|מהירה)/; let gullArtN=0;
+function gullArt(){
+  const n=++gullArtN, w="M61 61C65 49 71 42.5 80 41.5C90 40.5 101 46 113 53C102 52 92 51 84 52.5C76 54 70 59 66 68Z";
+  const wing=`<path class="f-gw" d="${w}"/><circle class="f-gt" cx="122" cy="34" r="30" clip-path="url(#gw${n})"/><path class="o" d="${w}"/>`;
+  const wrap=document.createElement("span"); wrap.className="art"; wrap.setAttribute("aria-hidden","true");
+  wrap.innerHTML=`<svg class="ill" viewBox="0 0 120 120"><defs><clipPath id="gw${n}"><path d="${w}"/></clipPath></defs><g>${wing}</g><g transform="translate(120 0) scale(-1 1)">${wing}</g><ellipse class="f-cream o" cx="60" cy="66" rx="8.5" ry="10"/><circle class="f-line" cx="56.8" cy="62.5" r="1.4"/><circle class="f-line" cx="63.2" cy="62.5" r="1.4"/><path class="f-yellow o t" d="M57.6 66h4.8L60 70.6z"/></svg>`;
+  return wrap;
+}
 const setItemArt = (id, patch) => isMoment(id) ? saveMoments(moments.map(m=>m.id===id ? {...m, ...patch} : m)) : store.updateAction(id, patch);
 async function drawNowArt(id, opts={}){
   const a=itemOf(id); if (!a || nowArtBusy.has(id)) return;
@@ -3295,7 +3308,8 @@ const FOCUS_MAX=60;   // the queue of "עכשיו" (6 Dec 2026: no longer 3 – 
 const focusOk=id=>{ if (isMoment(id)) return !!momentOf(id); const a=actions.get(id); return !!a && !a.done && !a.inbox && !isHidden(a) && !datesOf(a).some(e=>e.k==="follow" && e.d>todayStr()); };   // waiting = off "עכשיו" until its day to check (Yoav, 7 Dec 2026)
 
 /* "חבילה" (7 Dec 2026): a tag chosen in "מה עושים עכשיו?" – "עכשיו עושים טלפונים". The actions with that tag come one after another on "עכשיו". */
-const bundleOk = (a, id) => !a.idea && !a.ref && !a.agenda && !a.milestone && focusOk(id);
+const agendaOnly = a => !!a.agenda && !(Array.isArray(a.projects) && a.projects.length);   // an old "לדבר עם" with no place: on the person's card only (15 Dec 2026)
+const bundleOk = (a, id) => !a.idea && !a.ref && !agendaOnly(a) && !a.milestone && focusOk(id);
 function bundleList(tag){ const c=[...actions.entries()].filter(([id,a])=>tagsOf(a).includes(tag) && bundleOk(a,id));
   c.sort((p,q)=>{ const x=minDue(p[1])||"9999", y=minDue(q[1])||"9999"; return x<y?-1:x>y?1:(p[1].createdAt||0)-(q[1].createdAt||0); }); return c.map(x=>x[0]); }
 const bundleNext = tag => bundleList(tag)[0] || null;
@@ -3395,7 +3409,7 @@ function openPick(mode){
   const sfF=document.createElement("form"); sfF.className="pick-box"; sfF.autocomplete="off";
   const sf=document.createElement("input"); sf.className="pick-find"; sf.placeholder="מה עושים? (פעולה או שגרה)"; sf.setAttribute("aria-label","מה עושים"); sf.maxLength=80; sf.enterKeyHint="go";
   sfF.append(sf);
-  const openActs=()=>[...actions.entries()].map(([id,a])=>({id,...a})).filter(a=>!a.done && !a.inbox && !a.idea && !a.ref && !a.agenda && !a.milestone && !isHidden(a));
+  const openActs=()=>[...actions.entries()].map(([id,a])=>({id,...a})).filter(a=>!a.done && !a.inbox && !a.idea && !a.ref && !agendaOnly(a) && !a.milestone && !isHidden(a));
   const startText=async v=>{ v=String(v||"").trim().replace(/\s+/g," "); if (!v){ sf.focus(); return; } memHide();
     const n=normTxt(v), act=openActs().find(a=>normTxt(a.text)===n);
     if (act){ if (!taken.has(act.id)) await choose(mode, act.id); return; }
@@ -3482,7 +3496,7 @@ function openPick(mode){
 /* what to offer when "עכשיו" is empty: after "עשיתי" – the next one of the same project; otherwise the best suggestion, else the first next action */
 let nowLastPid=null;
 function nowProposal(){
-  const f=focusNow(), taken=new Set(f.later), okA=a=>a && !a.idea && !a.ref && !a.agenda && !a.milestone && focusOk(a.id) && !isFollow(a);
+  const f=focusNow(), taken=new Set(f.later), okA=a=>a && !a.idea && !a.ref && !agendaOnly(a) && !a.milestone && focusOk(a.id) && !isFollow(a);
   // a repeat done today: its next time (the copy) is not offered before its day (8 Dec 2026, מתיתיה: "אחרי שלוחצים עשיתי היא נעלמת משם")
   { const t=todayStr(); for (const a of actions.values()) if (a.done && a.recurNext && a.doneAt && isoDay(new Date(a.doneAt))===t){ const nx=actions.get(a.recurNext), d=nx && minDue(nx); if (!d || d>t) taken.add(a.recurNext); } }
   const rows=(lastRows||[]).filter(r=>!taken.has(r.a.id) && okA({...r.a, id:r.a.id}));
@@ -3531,11 +3545,11 @@ function renderNow(view, areas, rows){
     const pl = mom ? {} : placeOf(a); card.style.setProperty("--c", `var(--${mom ? "a1" : (pl.area?.hue||"a8")})`);
     card.classList.add("front"); if (f.later.length) card.classList.add("stack");   // a front card, with the rest as a small stack behind it
     if (!mom && isFollow(a)) card.classList.add("follow");
-    { const art=artFrom(cleanArt(a.art), mom ? "other" : (pl.area?.id||"other"), nowArtBusy.has(aid)); art.classList.add("now-art");
-      if (sample) longPress(art, ()=>!nowArtBusy.has(aid), x=>openRedraw(x, art.getBoundingClientRect(), w=>{ nowArtFailed.delete(aid); drawNowArt(aid,{redraw:true, want:w}); }, "now:"+aid,
+    { const gl=GULL_ACT.test(a.text||""), art=gl ? gullArt() : artFrom(cleanArt(a.art), mom ? "other" : (pl.area?.id||"other"), nowArtBusy.has(aid)); art.classList.add("now-art");
+      if (sample && !gl) longPress(art, ()=>!nowArtBusy.has(aid), x=>openRedraw(x, art.getBoundingClientRect(), w=>{ nowArtFailed.delete(aid); drawNowArt(aid,{redraw:true, want:w}); }, "now:"+aid,
         a.art ? {on:artKept("now", a.text, a.art), fn:()=>{ artKeep("now", a.text, (a.artConcepts||[]).slice(-1)[0]||"", a.art); toast("נשמר. כל פעולה בשם הזה תקבל את האיור הזה"); }} : null));
       card.append(art);
-      if ((sample || artLib.length) && !a.art && !nowArtBusy.has(aid) && !nowArtFailed.has(aid)) setTimeout(()=>drawNowArt(aid), 0); }
+      if (!gl && (sample || artLib.length) && !a.art && !nowArtBusy.has(aid) && !nowArtFailed.has(aid)) setTimeout(()=>drawNowArt(aid), 0); }
     const body=document.createElement("div"); body.className="now-body";
     const t=pfxFill(document.createElement("p"), mom ? null : pl.name, a.text, mom ? null : ()=>openProject(pl.pid)); t.className="now-title"; if (!mom){ t.classList.add("tap"); t.addEventListener("click", ()=>openActionDetail(aid)); } body.append(t);
     if (!mom && focus.bundle && tagsOf(a).includes(focus.bundle)){ const n=bundleList(focus.bundle).filter(i=>i!==aid).length;
@@ -4008,7 +4022,8 @@ function placeMenu(){
   const vv=window.visualViewport, vt=vv?Math.max(0,vv.offsetTop):0, vb=innerHeight-kbH();
   el.style.maxHeight=Math.max(120, vb-vt-2*pad)+"px";
   const w=el.offsetWidth, h=el.offsetHeight;
-  let left=Math.min(Math.max(pad, pop.x-w/2), innerWidth-w-pad);
+  const px = pop.x>0 ? pop.x : (r.left+r.right)/2;   // no click point given (the sorting card's "תזמון" passed 0): under the middle of what was pressed, not at the screen's edge (15 Dec 2026, Matityahu)
+  let left=Math.min(Math.max(pad, px-w/2), innerWidth-w-pad);
   let top=r.bottom+6; if(top+h>vb-pad) top=r.top-h-6; top=Math.min(Math.max(vt+pad,top), vb-h-pad);
   el.style.left=left+"px"; el.style.top=top+"px";
 }
@@ -6273,7 +6288,7 @@ function ppSide(pid){
     const waits=op.filter(a=>isFollow(a));
     if (waits.length){ s.append(ppEl("p","pp-sub","ממתין")); for (const a of waits){ const f=datesOf(a).find(e=>e.k==="follow");
       const b=ppBtn("pp-line", waitText(a.waiting)+(isWaitText(a.text) ? "" : " · "+a.text)+(f ? " · "+followWhen(f.d) : ""), ()=>openActionDetail(a.id)); b.prepend(svgIcon("eye")); s.append(b); } }
-    const ag=op.filter(a=>a.agenda);
+    const ag=op.filter(a=>a.agenda && !nx.some(n=>n.id===a.id));
     if (ag.length){ s.append(ppEl("p","pp-sub","לדבר עם")); for (const a of ag){ const who=people.find(x=>x.id===a.agenda)?.name||"";
       const b=ppBtn("pp-line", (who ? who+": " : "")+a.text, ()=>openActionDetail(a.id)); b.prepend(svgIcon("person")); s.append(b); } }
     const miss=partsNoNext(pid); if (miss.length) s.append(ppEl("p","pp-warn","בלי פעולה הבאה: "+miss.map(x=>x.name).join(", ")));
@@ -6605,7 +6620,7 @@ function sortFollowDate(S, nk){
   if (nk==="follow" && !S.dr.due){ S.dr={...S.dr, due:{d:dayPlus(7)}}; S.followAuto=true; }
   else if (nk!=="follow" && S.followAuto){ S.dr={...S.dr, due:null}; S.followAuto=false; }
 }
-const sortComplete = S => S.kind==="done" || (S.kind==="item" && (!!S.dest || (S.newOn && !!S.newName.trim()))) || (S.kind==="follow" && !!S.area && sortWho(S) && (!!S.dest || (S.newOn && !!S.newName.trim()))) || (S.kind==="action" && (!!S.person || (S.personNew && !!(S.personName||"").trim()))) || (!!S.area && (S.kind==="project" || (["action","item","idea","ref"].includes(S.kind) && (!!S.dest || (S.newOn && !!S.newName.trim())))));
+const sortComplete = S => S.kind==="done" || (S.kind==="item" && (!!S.dest || (S.newOn && !!S.newName.trim()))) || (S.kind==="follow" && !!S.area && sortWho(S) && (!!S.dest || (S.newOn && !!S.newName.trim()))) || (!!S.area && (S.kind==="project" || (["action","item","idea","ref"].includes(S.kind) && (!!S.dest || (S.newOn && !!S.newName.trim())))));
 async function sortSuggest(S, text, repaint){
   const t=(text||"").trim(); if (!t || S.sugFor===t) return; S.sugFor=t;
   S.sug = learnArea(t) || (localSuggest(t, triCands("areas"))[0]||"").replace(/^area:/,"") || null; repaint();
@@ -6817,16 +6832,16 @@ function buildSortPanel(panel, S, getText, repaint, opts={}){
     const chips=[];
     if (general) chips.push(chipB(general, S.dest===ak, ()=>set({dest:ak, newOn:false})));
     for (const p of list) chips.push(chipB(p.name, S.dest===p.id, ()=>set({dest:S.dest===p.id?null:p.id, newOn:false})));
-    chips.push(chipB(k==="item"?"+ רשימה חדשה":"+ פרויקט חדש", S.newOn, ()=>set({newOn:!S.newOn, dest:null, focusIn:"new", ...(k==="follow"?{}:{person:null})})));
+    chips.push(chipB(k==="item"?"+ רשימה חדשה":"+ פרויקט חדש", S.newOn, ()=>set({newOn:!S.newOn, dest:null, focusIn:"new"})));
     line("לאן", chips);
     if (S.newOn){ const ni=document.createElement("input"); ni.className="qs-in"; ni.maxLength=80; ni.placeholder=k==="item"?"שם הרשימה":"שם הפרויקט"; ni.value=S.newName; ni.autocomplete="off"; ni.dataset.fin="new";
       const dw=document.createElement("div");
       const chk=()=>{ const d=findDup(ni.value, null); dw.replaceChildren(...(d?[dupLine(d)]:[])); };
       ni.addEventListener("input", ()=>{ S.newName=ni.value; repaint.light?.(); chk(); }); panel.append(ni, dw); chk(); }
   }
-  if (k==="action"){   // or to a person's agenda: something to raise with them (not a next action)
-    const pc=people.map(pp=>chipB(pp.name, S.person===pp.id, ()=>set({person:S.person===pp.id?null:pp.id, dest:null, newOn:false, personNew:false})));
-    pc.push(chipB("+ אדם", !!S.personNew, ()=>set({personNew:!S.personNew, person:null, dest:null, newOn:false, focusIn:"who"})));
+  if (k==="action"){   // and with a person: something to raise with them – still an action in its place (15 Dec 2026)
+    const pc=people.map(pp=>chipB(pp.name, S.person===pp.id, ()=>set({person:S.person===pp.id?null:pp.id, personNew:false})));
+    pc.push(chipB("+ אדם", !!S.personNew, ()=>set({personNew:!S.personNew, person:null, focusIn:"who"})));
     line("לדבר עם", pc);
     if (S.personNew){ const pi=document.createElement("input"); pi.className="qs-in"; pi.maxLength=40; pi.placeholder="שם"; pi.value=S.personName||""; pi.autocomplete="off"; pi.dataset.fin="who"; pi.addEventListener("input", ()=>{ S.personName=pi.value; repaint.light?.(); }); panel.append(pi); }
   }
@@ -6888,12 +6903,14 @@ async function sortSaveCore(S, t, id){
     if (id) await Actions.remove(id);
     return "נוצר פרויקט: "+t;
   }
+  let ag=null;   // "לדבר עם" (15 Dec 2026, מתיתיה: "זה מתנהג כפעולה לכל דבר, רק עם שיוך לכרטיס דמות"): an action in its place, the person as a tag
   if (k==="action" && (S.person || (S.personNew && (S.personName||"").trim()))){
-    const pp = S.person ? people.find(x=>x.id===S.person) : await ensurePerson(S.personName);
-    if (!pp) throw new Error("no person");
-    if (id){ if (t!==actions.get(id)?.text) await Actions.rename(id, t); await store.updateAction(id, {projects:[], ord:{}, inbox:false, agenda:pp.id}); }
-    else await addAgenda(pp.id, t);
-    return "לדבר עם "+pp.name+": נוסף";
+    ag = S.person ? people.find(x=>x.id===S.person) : await ensurePerson(S.personName);
+    if (!ag) throw new Error("no person");
+    if (!S.dest && !(S.newOn && S.newName.trim())){   // no place given (an old saved choice): on the person's card only, as before
+      if (id){ if (t!==actions.get(id)?.text) await Actions.rename(id, t); await store.updateAction(id, {projects:[], ord:{}, inbox:false, agenda:ag.id}); }
+      else await addAgenda(ag.id, t);
+      return "לדבר עם "+ag.name+": נוסף"; }
   }
   if (k==="follow"){
     const pp = S.person ? people.find(x=>x.id===S.person) : await ensurePerson(S.personName);
@@ -6908,6 +6925,7 @@ async function sortSaveCore(S, t, id){
   if (id){ if (t!==actions.get(id)?.text) await Actions.rename(id, t); await Actions.setProjects(id, [dest, ...also]); }
   else { nid=await Actions.add(dest, t); if (also.length) await Actions.setProjects(nid, [dest, ...also]); }
   if (k==="idea" || k==="ref") await store.updateAction(nid, k==="ref"?{ref:true}:{idea:true}); else { await draftDates(nid, dr, k==="follow" ? who : null); if (Array.isArray(S.tags) && S.tags.length) await store.updateAction(nid, {tags:S.tags}); }
+  if (ag) await store.updateAction(nid, {agenda:ag.id});
   let later=false;
   // sorted into a project: always one of its next actions (11 Dec 2026)
   if (nxP){ const on = S.nx ?? true; if (on) await setNx(dest, nid, true); else if (!hadNext || actions.get(nid)?.nx) await store.updateAction(nid, {nx:false}); later=!on; }
@@ -6917,7 +6935,7 @@ async function sortSaveCore(S, t, id){
     if (!seen) return "נוסף ל״בהמשך״ של "+nm+". ב״הפעולות הבאות״ מופיעה רק הבאה של כל פרויקט – השאר מחכות בדף הפרויקט."; }
   if (k==="item" && S.buy){ const la=await listEnsureAction(dest, S.buy.place); if (la) return "נוסף לרשימה "+nm+" · "+la; }
   if (also.length) return "נוסף אל "+[nm, ...also.map(l=>projects.get(l)?.name)].join(" + ");
-  return k==="idea" ? "נשמר כרעיון ב"+nm : k==="ref" ? "נשמר כחומר עזר ב"+nm : k==="follow" ? waitText(who)+" · "+nm : "נוסף אל "+nm;
+  return k==="idea" ? "נשמר כרעיון ב"+nm : k==="ref" ? "נשמר כחומר עזר ב"+nm : k==="follow" ? waitText(who)+" · "+nm : ag ? "לדבר עם "+ag.name+" · "+nm : "נוסף אל "+nm;
 }
 sheetScrim.addEventListener("pointerdown", e=>{ e.preventDefault(); closeSheet(); });
 document.addEventListener("keydown", e=>{ if(e.key==="Escape" && sheetOpen && !pop) closeSheet(); });
@@ -7409,10 +7427,10 @@ function sgGuess(text){
   if (!g.person && !g.personName){ if (known) g.whoCand=known.name;
     else { const m=/^\s*(\S{2,})\s+(?:צריך|צריכה|צריכים|אמור|אמורה|אמורים|חייב|חייבת|תחזיר|יחזיר|תשלח|ישלח|תאשר|יאשר|תענה|יענה|תבדוק|יבדוק)(?=\s|$)/.exec(t) || /(?:^|\s)(?:אצל|של)\s+(\S{2,})/.exec(t);
       const w=m && m[1]; if (w && !SG_STOP.has(w) && !/^\d/.test(w) && !/^(?:אני|אתה|את|הוא|היא|הם|הן|מישהו|מישהי|מי|זה|זאת|הבית|העבודה)$/.test(w) && !/^ל/.test(w)) g.whoCand=w; } }
-  // where to: an existing project with words in common (not for an agenda item, which lives with the person)
-  if (g.kind!=="agenda" && g.kind!=="done" && !g.dest){ const ld=learnLead(L.d, d=>sgDestOk(d, g.kind)); if (ld){ g.dest=ld; g.area=isAreaKey(ld) ? ld.slice(5) : (projects.get(ld)?.area||null); g.keys.push("dest"); } }
-  if (g.kind!=="agenda" && g.kind!=="done" && !g.dest){
-    const fits = g.kind==="item" ? (p=>kindOf(p)==="list") : (g.kind==="action"||g.kind==="follow") ? (p=>kindOf(p)!=="list") : (()=>true);
+  // where to: an existing project with words in common (an agenda item too, since 15 Dec 2026)
+  if (g.kind!=="done" && !g.dest){ const ld=learnLead(L.d, d=>sgDestOk(d, g.kind==="agenda" ? "action" : g.kind)); if (ld){ g.dest=ld; g.area=isAreaKey(ld) ? ld.slice(5) : (projects.get(ld)?.area||null); g.keys.push("dest"); } }
+  if (g.kind!=="done" && !g.dest){
+    const fits = g.kind==="item" ? (p=>kindOf(p)==="list") : (g.kind==="action"||g.kind==="follow"||g.kind==="agenda") ? (p=>kindOf(p)!=="list") : (()=>true);
     const strip = who ? t.replace(new RegExp("(?:^|\\s)\\S?"+who.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?=\\s|$)","g")," ") : t;
     const p=sgProject(strip, fits);
     if (p){ g.dest=p.id; g.area=p.area||null; g.keys.push("dest"); }
@@ -7464,7 +7482,7 @@ function sgKindLabel(S){ if (sgAgenda(S)) return "לדבר עם"; if (S.kind==="
 /* an action into a project: always "הבאה" since 11 Dec 2026 (the pill is gone; sgNxShow/sgNxOn kept for the old saved sortings) */
 const sgNxShow = S => S.kind==="action" && !sgAgenda(S) && !S.newOn && !!S.dest && !isAreaKey(S.dest) && !!projects.get(S.dest) && kindOf(projects.get(S.dest))==="project";
 const sgNxOn = S => S.nx ?? true;
-const sgNeedsDest = S => ["action","follow","item","idea","ref"].includes(S.kind) && !sgAgenda(S);
+const sgNeedsDest = S => ["action","follow","item","idea","ref"].includes(S.kind);   // "לדבר עם" too (15 Dec 2026)
 /* the sorting as one Hebrew sentence (6 Dec 2026): "פעולה הבאה בשיפוצים בבית, עד יום ה׳", "ממתין לאביב בביטוח, לבדוק שוב מחר".
    Each part: {key, label, conn ("ב"/"ל" glued before it, "," after the part before it), need, hue}. The joining words are plain text. */
 const heIn = l => /^ה[^\s]/.test(l||"") ? l.slice(1) : l;   // "הבית" → (ב)"בית" – an area's name only; a project's stays whole (11 Dec 2026, Matityahu: "הזמנת שלט לחניה" came out "זמנת…")
@@ -7482,7 +7500,7 @@ function sgParts(S){
   add("kind", sgKindLabel(S), {need:!S.kind});
   const who=sgPersonName(S);
   if (sgAgenda(S) || (S.kind==="action" && S.edit==="who")) add("who", who || "עם מי?", {need:!who});
-  else {
+  {   // and its place, like any action (15 Dec 2026)
     if (S.kind==="follow") add("who", who || "למי?", {conn: who ? "ל" : "", need:!who});
     if (sgNeedsDest(S)){
       if (S.newOn) add("dest", (S.kind==="item"?"רשימה חדשה: ":"פרויקט חדש: ")+S.newName, {conn:"ב", need:!S.newName.trim(), hue:S.area && S.kind!=="item" ? areaById(S.area)?.hue : null});
@@ -7515,7 +7533,7 @@ function sgSetKind(S, k){
   const agenda=k==="agenda", nk=agenda ? "action" : k;
   sortFollowDate(S, nk);
   S.kind=nk; S.touched=true; S.auto?.delete("kind");
-  if (agenda){ S.edit = (S.person || S.personNew) ? null : "who"; return; }
+  if (agenda){ if (!S.newOn && !sgDestOk(S.dest, "action")) S.dest = S.area ? areaKey(S.area) : null; S.edit = !(S.person || S.personNew) ? "who" : (!S.dest && !S.newOn) ? "dest" : null; return; }
   if (nk!=="follow"){ S.person=null; S.personNew=false; S.personName=""; }
   if (nk!=="item" && S.buy){   // "לקנות X" that is not a list item after all (Noa: a gift): the words stay as they were, and the new list goes
     if (S.clean===S.buy.item){ S.clean=""; S.cleanFrom=""; } if (S.newOn && /^קניות/.test(S.newName||"")){ S.newOn=false; S.newName=""; } S.buy=null; }
@@ -7604,7 +7622,7 @@ LIFE AREAS (id | name):\n${ar}\n\nPROJECTS, ROUTINES AND LISTS (id | name | area
 }
 const TEACH_RULES=`You sort captured items in a personal GTD app (Hebrew). For each item decide:
 - kind: "action" (I do it), "follow" (waiting for someone else to do something: "X יחזור אליי", "X מטפל ב…", "מחכה ל…"), "agenda" (something to talk about with a person), "project" (needs more than one step), "item" (an entry for a list, e.g. shopping), "idea", "ref" (reference only), "event" (a calendar appointment), "done" (already done).
-- dest: the id of the existing project/routine/list it belongs to, or "area:<area id>" for an area's general place. Lists only for "item". Leave null for agenda/project/event/done.
+- dest: the id of the existing project/routine/list it belongs to, or "area:<area id>" for an area's general place. Lists only for "item". Leave null for project/event/done (an agenda item has a place like any action).
 - area: the life area id.
 - person: the id of a known person it is with/waiting on (follow or agenda), or newPerson: a name when the person is not known.
 - date: {"d":"YYYY-MM-DD","t":"HH:MM"|null} when the text has a time ("עוד שבועיים" = 14 days from today, "עד ה־15", "מחר ב־10"); one date per item, whatever it is. Otherwise null.
@@ -7979,7 +7997,7 @@ function sgFieldsOf(o){   // o: a guess {kind,dest,area,person,personName,date} 
   const dest = isS ? (o.newOn ? "new:"+o.newName.trim() : (o.dest||"")) : (o.dest||"");
   const who = isS ? sgPersonName(o) : (o.person ? people.find(p=>p.id===o.person)?.name||"" : o.personName||"");
   let date=""; if (isS){ if (o.dr && o.dr.due) date=o.dr.due.d; } else if (o.date) date=o.date.d;
-  const needDest = ["action","follow","item","idea","ref"].includes(kind);
+  const needDest = ["action","follow","item","idea","ref","agenda"].includes(kind);
   return {kind, dest:needDest?dest:"", area:o.area||"", who:(kind==="follow"||kind==="agenda")?normTxt(who):"", date:["idea","ref","done","event"].includes(kind)?"":date};
 }
 /* Claude's guess, over the fields Matityahu has not changed since the last suggestion */
@@ -7993,7 +8011,7 @@ function sgTeachApply(S, c){
   if (!man("dest") && !man("area") && !S.newOn){
     if (c.dest && sgDestOk(c.dest, S.kind)){ S.dest=c.dest; got.push("dest"); } else if (!sgDestOk(S.dest, S.kind)) S.dest=null;
     if (c.area){ S.area=c.area; got.push("area"); }
-    if (!S.dest && S.area && ["action","follow","idea","ref"].includes(S.kind) && !sgAgenda(S)) S.dest=areaKey(S.area);
+    if (!S.dest && S.area && ["action","follow","idea","ref"].includes(S.kind)) S.dest=areaKey(S.area);
     if (c.newSug) S.newSug=c.newSug;
   }
   if (c.recur && !man("date")){ S.dr={...S.dr, recur:c.recur}; got.push("date"); }
@@ -8154,7 +8172,7 @@ function sortRemember(S){
     let d=S.dest;
     if (!d && S.newOn){ const n=S.newName.trim().replace(/\s+/g," "); d=[...projects.entries()].filter(([,p])=>p.name===n).sort((x,y)=>(y[1].createdAt||0)-(x[1].createdAt||0))[0]?.[0]||null; }
     const pid = S.person || (S.personNew ? personByName(S.personName)?.id : null) || null;
-    if (sgAgenda(S)){ if (pid) localStorage.setItem("gtd-sort-last", JSON.stringify({kind:"agenda", person:pid})); return; }
+    if (sgAgenda(S)){ if (pid && d){ localStorage.setItem("gtd-sort-recent", JSON.stringify([d, ...sortRecent().filter(x=>x!==d)].slice(0,8))); localStorage.setItem("gtd-sort-last", JSON.stringify({kind:"agenda", person:pid, dest:d})); } return; }
     if (!d || ["done","project","event"].includes(S.kind)) return;
     localStorage.setItem("gtd-sort-recent", JSON.stringify([d, ...sortRecent().filter(x=>x!==d)].slice(0,8)));
     localStorage.setItem("gtd-sort-last", JSON.stringify({kind:S.kind, dest:d, person:S.kind==="follow"?pid:null}));
@@ -8162,17 +8180,17 @@ function sortRemember(S){
 }
 function sortLast(){
   try{ const l=JSON.parse(localStorage.getItem("gtd-sort-last")||"null"); if (!l) return null;
-    if (l.kind==="agenda") return people.some(p=>p.id===l.person) ? l : null;
+    if (l.kind==="agenda") return people.some(p=>p.id===l.person) && sgDestOk(l.dest, "action") ? l : null;
     if (!sgDestOk(l.dest, l.kind==="follow"?"action":l.kind)) return null;
     return l; }catch(e){ return null; }
 }
 function sortFromLast(l, dr){
   const S={...SORT0(), open:true, dr:{...dr}};
-  if (l.kind==="agenda"){ S.kind="action"; S.person=l.person; return S; }
+  if (l.kind==="agenda"){ S.kind="action"; S.person=l.person; S.dest=l.dest; S.area=isAreaKey(l.dest) ? l.dest.slice(5) : (projects.get(l.dest)?.area||null); return S; }
   S.kind = l.kind==="follow" ? "action" : l.kind; S.dest=l.dest; S.area=isAreaKey(l.dest) ? l.dest.slice(5) : (projects.get(l.dest)?.area||null);   // the same place; a follow-up's person stays with that item
   return S;
 }
-const sortLastLabel = l => l.kind==="agenda" ? "לדבר עם "+(people.find(p=>p.id===l.person)?.name||"") : sgDestLabel(l.dest);
+const sortLastLabel = l => l.kind==="agenda" ? "לדבר עם "+(people.find(p=>p.id===l.person)?.name||"")+" · "+sgDestLabel(l.dest) : sgDestLabel(l.dest);
 /* "לאן": one field instead of area → project. Recent places first, then search by words; the project sets the area. */
 function sgDestPicker(S, done, opts={}){
   const k=S.kind, w=document.createElement("div"); w.className="sg-pick";
@@ -8287,10 +8305,10 @@ function sortCard(card, S, ctx){
   } else if (S.edit==="who"){
     const r=document.createElement("div"); r.className="qs-chips";
     for (const pp of people){ const b=document.createElement("button"); b.type="button"; b.className="qs-chip"; b.setAttribute("aria-pressed",String(S.person===pp.id)); b.textContent=pp.name;
-      b.addEventListener("click", ()=>{ S.person=pp.id; S.personNew=false; S.personName=""; S.touched=true; S.auto?.delete("who"); S.edit=null; ctx.repaint(); }); r.append(b); }
+      b.addEventListener("click", ()=>{ S.person=pp.id; S.personNew=false; S.personName=""; S.touched=true; S.auto?.delete("who"); S.edit = sgNeedsDest(S) && !S.dest && !S.newOn ? "dest" : null; ctx.repaint(); }); r.append(b); }
     const f=document.createElement("form"); f.className="sg-who"; f.autocomplete="off"; const pi=document.createElement("input"); pi.className="qs-in"; pi.maxLength=40; pi.placeholder=(people.length?"או שם חדש":"שם")+(isDesk()?" · Enter":""); pi.value=S.personNew?S.personName:"";
     const ok=document.createElement("button"); ok.type="submit"; ok.className="btn"; ok.textContent="לאשר"; f.append(pi, ok);
-    f.addEventListener("submit", e=>{ e.preventDefault(); const v=personName(pi.value); if (!v) return; const ex=personByName(v); if (ex){ S.person=ex.id; S.personNew=false; } else { S.person=null; S.personNew=true; S.personName=v; } S.touched=true; S.auto?.delete("who"); S.edit=null; ctx.repaint(); });
+    f.addEventListener("submit", e=>{ e.preventDefault(); const v=personName(pi.value); if (!v) return; const ex=personByName(v); if (ex){ S.person=ex.id; S.personNew=false; } else { S.person=null; S.personNew=true; S.personName=v; } S.touched=true; S.auto?.delete("who"); S.edit = sgNeedsDest(S) && !S.dest && !S.newOn ? "dest" : null; ctx.repaint(); });
     if (people.length) ed.append(r); ed.append(f); card.append(ed);
     if (!people.length) setTimeout(()=>pi.focus(), 30);
   }
@@ -9115,6 +9133,7 @@ function renderActDlg(fresh){
     pl.append(b);
     if (!isAreaKey(c)){ const nc=nxChip(id, c, false); if (nc) pl.append(nc); }
   }
+  if (a.agenda && pl.children.length){ const pn=people.find(q=>q.id===a.agenda)?.name; if (pn) pl.append(Object.assign(document.createElement("span"),{className:"ad-dot", textContent:"·"}), Object.assign(document.createElement("span"),{textContent:"לדבר עם "+pn})); }
   if (!pl.children.length) pl.append(Object.assign(document.createElement("span"),{textContent: a.inbox ? "בדלי" : a.agenda ? "לדבר עם "+(people.find(q=>q.id===a.agenda)?.name||"") : "לא משויכת"}));
   if (actionProjects(a).some(isListId) && !a.done && projectList().filter(p=>kindOf(p)==="list").length>1){ const ab=document.createElement("button"); ab.type="button"; ab.className="quiet-link ad-also"; ab.textContent="+ עוד רשימה"; ab.addEventListener("click", ()=>{ adMore="item"; renderActDlg(); }); pl.append(ab); }
   box.insertBefore(pl, head.nextSibling);
@@ -10692,7 +10711,8 @@ function renderReview(){
           say(past ? "הדדליין של הפרויקט הזה עבר ("+c+"). מה עכשיו?" : "הדדליין של הפרויקט הזה "+(/^\d/.test(c) ? "ב-"+c : c)+". זה עדיין התאריך?");
           body.append(rvEl("p","rv-note",(doneD+1)+"/"+totalD));
           const ch=rvBtn(past ? "תאריך חדש…" : "להזיז…", e=>{ const r=ch.getBoundingClientRect(); openProjDates(x.pid, r, e.clientX || r.left+r.width/2, "deadline"); });
-          row.append(rvBtn(past ? "נשאר ככה" : "כן", ()=>rvHandle(x.key), "btn"), ch, rvBtn("בלי דדליין", ()=>pdl(null)));
+          row.append(rvBtn(past ? "נשאר ככה" : "כן", ()=>rvHandle(x.key), "btn"), ch, rvBtn("בלי דדליין", ()=>pdl(null)),
+            rvSure("done:"+x.pid, "עשיתי", async()=>{ try{ for (const a of openActions(x.pid)) await Actions.complete(a.id); await store.deleteProject(x.pid); toast("הפרויקט הושלם"); }catch(e){ report(e); } rvHandle(x.key); }));   // 15 Dec 2026 (מתיתיה: "חסר לי פה עשיתי"): the project is done, as in the projects step
         } else {
           say("לפרויקט הזה נשאר תאריך \"מתוכנן\" ישן ("+c+"). לפרויקט יש עכשיו רק דדליין – להפוך אותו לדדליין?");
           body.append(rvEl("p","rv-note",(doneD+1)+"/"+totalD));
@@ -11401,6 +11421,16 @@ document.addEventListener("keydown", e=>{
    It uses the data and the logic (Actions, sgFor, sortSave, the review), not the phone's parts (no side panel, no cards of chips).
    Not in the review (the review walks the old screens until layer 3), and the phone is unchanged. ---------- */
 const desk2 = () => isDesk();   // layer 3: the review walks this shell too (rvPlace2, rvGoScreen)
+/* the computer: text grows with the window (15 Dec 2026, Matityahu: "שגודל הפונטים... יותאם לגודל החלון... עד גבול מסוים").
+   Every font size in px is multiplied by --fz, set only on a wide window: 1 up to 1400px wide, then growing, at most 1.25. The phone stays at 1. */
+(function fzSheets(){
+  const walk=rules=>{ for (const r of rules){ if (r.cssRules) { try{ walk(r.cssRules); }catch(e){} }
+    const st=r.style; if (!st) continue; const v=st.getPropertyValue("font-size").trim();
+    if (/^\d+(\.\d+)?px$/.test(v)) st.setProperty("font-size", "calc("+v+" * var(--fz,1))", st.getPropertyPriority("font-size")); } };
+  for (const sh of document.styleSheets){ try{ walk(sh.cssRules); }catch(e){} }
+})();
+function fzApply(){ const v = desk2() ? Math.min(1.25, Math.max(1, innerWidth/1400)) : 1; document.documentElement.style.setProperty("--fz", v.toFixed(3)); }
+addEventListener("resize", fzApply);
 let dkOpen=null, dkPick=null, dkPid=null;   // the row open for editing, the row whose "where" picker is open, the project page shown
 const dkS=new Map();   // a bucket item's sorting state while it is being edited in its row
 let dkAreasOpen=new Set(); try{ dkAreasOpen=new Set(JSON.parse(localStorage.getItem("desk-areas")||"[]")); }catch(e){}
@@ -11524,6 +11554,7 @@ function dkCard(a){
   const lk=(cap, val, fn, cls)=>{ const w=dkEl("span","dr-f"+(cls?" "+cls:"")); w.append(dkEl("span","dr-cap",cap)); const b=dkEl("button","dr-v",val); b.addEventListener("click", fn); w.append(b); info.append(w); return b; };
   const where=actionProjects(a).map(containerName).filter(Boolean).join(", ") || (a.agenda ? "לדבר עם "+(people.find(q=>q.id===a.agenda)?.name||"") : "לא משויכת");
   lk("איפה", where, ()=>{ dkPick = dkPick===id ? null : id; render(); });
+  if (a.agenda && actionProjects(a).length){ const pn=people.find(q=>q.id===a.agenda)?.name; if (pn) lk("לדבר עם", pn, e=>openPerson(a.agenda, e.currentTarget.getBoundingClientRect(), e.clientX)); }
   { const ps=actionProjects(a).filter(c=>!isAreaKey(c)), chs=ps.map(c=>nxChip(id, c, ps.length>1)).filter(Boolean); if (chs.length){ const w=dkEl("span","dr-f dr-nx"); w.append(...chs); info.append(w); } }
   const db=lk("מתי", dueLabel(a) || "בלי תאריך", e=>openDatePicker(id, db.getBoundingClientRect(), e.clientX));
   if (!a.done && isFollow(a)) lk("ממתין", waitFor(a.waiting), ()=>{ dkOpen=null; actId=id; adMore="follow"; openActionDetail(id); render(); }).title="לשנות אצל מי";
@@ -11893,13 +11924,15 @@ function renderDeskToday(view){
     const sw=dkEl("button","quiet-link","להחליף"); sw.addEventListener("click", ()=>openPick("main")); r.append(go, sw); fx.append(r);
   } else if (!a){
     const b=dkEl("button","dk-pick","מה עושים עכשיו? לבחור פעולה"); b.addEventListener("click", ()=>openPick("main")); fx.append(b);
-  } else if (isMoment(aid)) fx.append(dkMomentRow(aid, a, true));
-  else {
+  } else if (isMoment(aid)){   // a routine gets its picture here too, as on the phone (15 Dec 2026, Matityahu: "אני לא רואה את האיור... בגרסת המחשב")
+    const gl=GULL_ACT.test(a.text||""), art=gl ? gullArt() : artFrom(cleanArt(a.art), "other", nowArtBusy.has(aid)); art.classList.add("dk-art"); fx.append(art, dkMomentRow(aid, a, true));
+    if (!gl && (sample || artLib.length) && !a.art && !nowArtBusy.has(aid) && !nowArtFailed.has(aid)) setTimeout(()=>drawNowArt(aid), 0);
+  } else {
     const pl=placeOf(a); fx.style.setProperty("--c",`var(--${pl.area?.hue||"a8"})`);
-    const art=artFrom(cleanArt(a.art), pl.area?.id||"other", nowArtBusy.has(aid)); art.classList.add("dk-art"); fx.append(art);
-    if (sample) artRedrawUI(art, ()=>!nowArtBusy.has(aid), x=>openRedraw(x, art.getBoundingClientRect(), w=>{ nowArtFailed.delete(aid); drawNowArt(aid,{redraw:true, want:w}); }, "now:"+aid,
+    const gl=GULL_ACT.test(a.text||""), art=gl ? gullArt() : artFrom(cleanArt(a.art), pl.area?.id||"other", nowArtBusy.has(aid)); art.classList.add("dk-art"); fx.append(art);
+    if (sample && !gl) artRedrawUI(art, ()=>!nowArtBusy.has(aid), x=>openRedraw(x, art.getBoundingClientRect(), w=>{ nowArtFailed.delete(aid); drawNowArt(aid,{redraw:true, want:w}); }, "now:"+aid,
       a.art ? {on:artKept("now", a.text, a.art), fn:()=>{ artKeep("now", a.text, (a.artConcepts||[]).slice(-1)[0]||"", a.art); toast("נשמר. כל פעולה בשם הזה תקבל את האיור הזה"); }} : null));
-    if ((sample || artLib.length) && !a.art && !nowArtBusy.has(aid) && !nowArtFailed.has(aid)) setTimeout(()=>drawNowArt(aid), 0);
+    if (!gl && (sample || artLib.length) && !a.art && !nowArtBusy.has(aid) && !nowArtFailed.has(aid)) setTimeout(()=>drawNowArt(aid), 0);
     fx.append(dkRow({...a, id:aid}, {pname:pl.name, pid:pl.pid, hue:pl.area?.hue, cls:"dk-fx"}));   // the stored action has no id in it (Noa: ✓ here did nothing)
   }
   if (a && isFollow(a) && !isMoment(aid)) fx.append(waitBox({...a, id:aid}, {after:()=>nowOff(aid)}));   // a follow-up (11 Dec 2026)
@@ -12192,7 +12225,7 @@ function pracNow(){   // out of the review, which was only the vehicle: nothing 
   setTimeout(()=>pracShow("now"), 450);
 }
 function pracShow(stage){
-  const hasActs = allActions().some(a=>!a.done && !isInbox(a) && !a.idea && !a.ref && !a.agenda && !a.milestone && !isHidden(a));
+  const hasActs = allActions().some(a=>!a.done && !isInbox(a) && !a.idea && !a.ref && !agendaOnly(a) && !a.milestone && !isHidden(a));
   const T = stage==="go"
     ? {t:"יוצאים לדרך", say:["הפעולה במסך. כשהיא גמורה – "+(desk2() ? "מסמנים את העיגול שלידה" : "\"עשיתי\"")+", ובוחרים את הבאה.","כל דבר חדש שעולה – לפלוס, והוא מחכה בדלי.","פעם או פעמיים ביום – הסקירה המהירה: מה נכנס לדלי, ומה צריך להיום."], btn:"לסיים", fn:pracEnd}
     : hasActs
