@@ -7123,8 +7123,18 @@ const SUG_CACHE=new Map();
 const projLabel = p => { if (!p) return ""; const ar=kindOf(p)==="routine" ? areaById(p.area) : null; return ar && !String(p.name||"").includes(ar.name) ? p.name+" · "+ar.name : p.name; };
 const asCand = p => ({id:p.id, name:projLabel(p), outcome:p.outcome||"", hue:areaById(p.area)?.hue||"a8", areaName:areaById(p.area)?.name||"", group:"p"});
 const areaCand = a => ({id:areaKey(a.id), name:a.name, outcome:"", hue:a.hue||"a8", areaName:"", group:"a"});
-function triCands(scope){   // "areas": the life areas (for a suggestion); "all": every project and list, then the areas
+/* an area's folder as a place for a single action (16 Dec 2026, Matityahu: also in "לאן לשייך?" and wherever an action's place is chosen):
+   id "area:<id>#<folder>"; moveToPlace() puts it in the area with action.folder */
+const foldCands = () => areasList().flatMap(ar=>foldersIn(areaKey(ar.id)).map(f=>({id:areaKey(ar.id)+"#"+f, name:ar.name+" · "+f, outcome:"", hue:ar.hue||"a8", areaName:"", group:"f"})));
+const placeSplit = cid => { const i=String(cid).indexOf("#"); return i>0 && isAreaKey(cid) ? [cid.slice(0,i), cid.slice(i+1)] : [cid, null]; };
+const placeKeys = a => actionProjects(a).map(c=>isAreaKey(c) && folderOf(a) ? c+"#"+folderOf(a) : c);   // where it is, its folder too
+async function moveToPlace(aid, cid){
+  const [pid, f]=placeSplit(cid); learnMoved(aid, pid); await Actions.setProjects(aid, [pid]);
+  if ((actions.get(aid)?.folder||null)!==f) await store.updateAction(aid, {folder:f});
+}
+function triCands(scope){   // "areas": the life areas (for a suggestion); "all": every project and list, then the areas; "where": and the areas' folders
   if (scope==="areas") return areasList().map(areaCand);
+  if (scope==="where") return [...projectList().map(asCand), ...areasList().map(areaCand), ...foldCands()];
   return [...projectList().map(asCand), ...areasList().map(areaCand)];
 }
 
@@ -7153,7 +7163,7 @@ async function suggestIds(text, cands, scope){
    the list of every project, list and area to mark where an action belongs */
 function openTriage(id, opts={}){
   const a=actions.get(id); if (!a) return;
-  if (opts.mode==="assign") tri={id, mode:"assign", sel:new Set(actionProjects(a).slice(0,1)), sug:null, back:!!opts.back};   // one place only (3 Dec 2026)
+  if (opts.mode==="assign") tri={id, mode:"assign", sel:new Set(placeKeys(a).slice(0,1)), sug:null, back:!!opts.back};   // one place only (3 Dec 2026)
   else {
     const S={...SORT0(), ...(opts.seed||{}), open:true};
     S.dr=sgDr(a);
@@ -8533,7 +8543,7 @@ let bkSel=null;   // the bucket's multi-select: a Set of ids while choosing
 function renderAssign(box, a){
   const q=document.createElement("h3"); q.className="tri-q"; q.textContent="לאן לשייך?";
   const p0=document.createElement("p"); p0.className="tri-in"; p0.textContent=a.text;
-  const cands=triCands("all"), byId=new Map(cands.map(c=>[c.id,c]));
+  const cands=triCands("where"), byId=new Map(cands.map(c=>[c.id,c]));
   const wrap=document.createElement("div"); wrap.className="tri-pick";
   const filter=document.createElement("input"); filter.className="pop-filter"; filter.id="triFilter"; filter.placeholder="חיפוש…"; filter.setAttribute("aria-label","חיפוש"); filter.autocomplete="off";
   const list=document.createElement("div"); list.className="tri-list";
@@ -8549,17 +8559,18 @@ function renderAssign(box, a){
     const qv=filter.value.trim(); list.replaceChildren();
     const sugIds=new Set(tri.sug||[]);
     const ok=c=>qv ? c.name.includes(qv) : !sugIds.has(c.id);
-    const rp=cands.filter(c=>c.group==="p"&&ok(c)).map(c=>rowFor(c)), ra=cands.filter(c=>c.group==="a"&&ok(c)).map(c=>rowFor(c));
+    const rp=cands.filter(c=>c.group==="p"&&ok(c)).map(c=>rowFor(c)), ra=cands.filter(c=>c.group==="a"&&ok(c)).map(c=>rowFor(c)), rf=cands.filter(c=>c.group==="f"&&ok(c)).map(c=>rowFor(c));
     if (!qv){ const ids=[...sugIds].filter(i=>byId.has(i)); if (ids.length) list.append(...ids.map(i=>rowFor(byId.get(i), true))); }
     const cap=t=>{ const e=document.createElement("p"); e.className="tri-cap"; e.textContent=t; return e; };
     if (rp.length) list.append(...(ra.length?[cap("פרויקטים ורשימות")]:[]), ...rp);
     if (ra.length) list.append(cap("תחומים"), ...ra);
-    if (!rp.length && !ra.length){ const e=document.createElement("p"); e.className="pop-none"; e.textContent = cands.length ? "לא נמצא" : "אין עדיין פרויקטים או רשימות."; list.append(e); }
+    if (rf.length) list.append(cap("תיקיות"), ...rf);
+    if (!rp.length && !ra.length && !rf.length){ const e=document.createElement("p"); e.className="pop-none"; e.textContent = cands.length ? "לא נמצא" : "אין עדיין פרויקטים או רשימות."; list.append(e); }
   };
   filter.addEventListener("input", ()=>{ drawList(); paint(); });
   confirm.addEventListener("click", async()=>{
-    if(!tri.sel.size) return; const ids=[...tri.sel]; const names=ids.map(containerName).filter(Boolean).join(", ");
-    confirm.disabled=true; try{ const aid=tri.id, back=tri.back; learnMoved(aid, ids[0]); await Actions.setProjects(aid,ids.slice(0,1)); toast(`שויכה אל ${names}`); triClose(); if (back) openActionDetail(aid); }catch(e){ report(e); confirm.disabled=false; } });
+    if(!tri.sel.size) return; const ids=[...tri.sel]; const names=ids.map(i=>byId.get(i)?.name || containerName(i)).filter(Boolean).join(", ");
+    confirm.disabled=true; try{ const aid=tri.id, back=tri.back; await moveToPlace(aid, ids[0]); toast(`שויכה אל ${names}`); triClose(); if (back) openActionDetail(aid); }catch(e){ report(e); confirm.disabled=false; } });
   if (cands.length>6) wrap.append(filter); wrap.append(list);
   // "+ new project": a name in place, then the action goes there at once, with anything else marked
   const nb=document.createElement("button"); nb.type="button"; nb.className="tri-new"; nb.textContent="+ פרויקט חדש";
@@ -11717,12 +11728,12 @@ function dkWherePicker(a){
   const id=a.id, w=dkEl("div","dr-pick");
   const inp=dkEl("input","dr-pin"); inp.id="drP-"+id; inp.placeholder="לאן? להקליד שם של פרויקט, רשימה או תחום"; inp.autocomplete="off"; inp.setAttribute("aria-label","לאן");
   const list=dkEl("div","dr-plist");
-  const cands=triCands("all"), cur=new Set(actionProjects(a));
+  const cands=triCands("where"), cur=new Set(placeKeys(a));
   const draw=()=>{ const qv=normTxt(inp.value.trim()); list.replaceChildren();
     const rows=cands.filter(x=>!qv || normTxt(x.name+" "+(x.areaName||"")).includes(qv)).slice(0,9);
     for (const x of rows){ const b=dkEl("button","dr-prow"+(cur.has(x.id)?" on":"")); b.style.setProperty("--c",`var(--${x.hue})`); b.append(dkEl("span","dot"), dkEl("span","",x.group==="a" ? x.name+" · כללי" : x.name));
       if (x.areaName) b.append(dkEl("span","dr-psub",x.areaName));
-      b.addEventListener("click", async()=>{ try{ learnMoved(id, x.id); await Actions.setProjects(id,[x.id]); toast("עבר אל "+x.name); }catch(e){ report(e); } dkPick=null; render(); }); list.append(b); }
+      b.addEventListener("click", async()=>{ try{ await moveToPlace(id, x.id); toast("עבר אל "+x.name); }catch(e){ report(e); } dkPick=null; render(); }); list.append(b); }
     if (!rows.length) list.append(dkEl("p","dr-pnone","לא נמצא"));
   };
   inp.addEventListener("input", draw);
@@ -12254,7 +12265,7 @@ function dkMarkSel(){
 function dkWhereList(onPick, cur){
   const w=dkEl("div","dr-pick");
   const inp=dkEl("input","dr-pin"); inp.placeholder="לאן? להקליד שם של פרויקט, רשימה או תחום"; inp.autocomplete="off"; inp.setAttribute("aria-label","לאן");
-  const list=dkEl("div","dr-plist"), cands=triCands("all"), on=new Set(cur||[]);
+  const list=dkEl("div","dr-plist"), cands=triCands("where"), on=new Set(cur||[]);
   const draw=()=>{ const qv=normTxt(inp.value.trim()); list.replaceChildren();
     const rows=cands.filter(x=>!qv || normTxt(x.name+" "+(x.areaName||"")).includes(qv)).slice(0,9);
     for (const x of rows){ const b=dkEl("button","dr-prow"+(on.has(x.id)?" on":"")); b.style.setProperty("--c",`var(--${x.hue})`); b.append(dkEl("span","dot"), dkEl("span","",x.group==="a" ? x.name+" · כללי" : x.name));
@@ -12266,8 +12277,7 @@ function dkWhereList(onPick, cur){
 }
 function dkMoveTo(ids, target, name){
   ids=ids.filter(i=>actions.get(i)); if (!ids.length) return;
-  for (const i of ids) learnMoved(i, target);
-  Promise.all(ids.map(i=>Actions.setProjects(i,[target]))).then(()=>toast((ids.length===1 ? "עבר" : ids.length+" עברו")+" אל "+name)).catch(report);
+  Promise.all(ids.map(i=>moveToPlace(i, target))).then(()=>toast((ids.length===1 ? "עבר" : ids.length+" עברו")+" אל "+name)).catch(report);
 }
 function dkMovePop(ids, rect, x){
   const el=openPop("pop dk-mvpop", x, rect);
