@@ -3060,7 +3060,7 @@ function scoreRow(r){
   const a=r.a, t=todayStr(), place=placeNow(); let sc=0; const why=[];
   const cands=[];
   for (const e of datesOf(a)){ const d=dayDiff(e.d,t);
-    if (e.k==="deadline"){ if (d<0) cands.push([110,"התאריך עבר"]); else if (d===0) cands.push([100,"להיום"]); else if (d<=3) cands.push([70-d*5,"בעוד "+d+" ימים"]); else if (d<=7) cands.push([30,"השבוע"]); }
+    if (e.k==="deadline"){ if (d<0) cands.push([110,"התאריך עבר"]); else if (d===0) cands.push([100,"להיום"]); else if (d<=3) cands.push([70-d*5,fmtDue(e.d,null)]); else if (d<=7) cands.push([30,fmtDue(e.d,null)]); }   // "מחר", "יום ד׳", then the date (16 Dec 2026, מתיתיה: "השבוע" for next week's 23.12 was confusing; "בעוד 1 ימים")
     else if (e.k==="follow"){ if (d<=0) cands.push([60,"לבדוק היום"]); }
     else if (d===0) cands.push([55,"להיום"]);
   }
@@ -3642,7 +3642,7 @@ function renderNow(view, areas, rows){
       const rc=document.createElement("button"); rc.type="button"; rc.className="now-review";
       const ic=document.createElement("span"); ic.className="nr-bird"; ic.append(birdSvg());
       const tx=document.createElement("span"); tx.className="nr-t"; tx.textContent = "הגיע זמן לסקירה השבועית";
-      const sb=document.createElement("span"); sb.className="nr-s"; sb.textContent = (review.lastAt ? "הסקירה האחרונה הייתה לפני "+Math.floor((Date.now()-review.lastAt)/86400000)+" ימים" : "לנקות, לעדכן ולחשוב קדימה");
+      const sb=document.createElement("span"); sb.className="nr-s"; sb.textContent = (review.lastAt ? (n=>n<1 ? "הסקירה האחרונה הייתה היום" : "הסקירה האחרונה הייתה לפני "+(n===1 ? "יום" : n===2 ? "יומיים" : n+" ימים"))(Math.floor((Date.now()-review.lastAt)/86400000)) : "לנקות, לעדכן ולחשוב קדימה");
       const tw=document.createElement("span"); tw.className="nr-tw"; tw.append(tx,sb); rc.append(ic,tw); rc.addEventListener("click", openReview);
       const rw=document.createElement("div"); rw.className="now-review-w"; rw.append(rc, rvNoteXBtn()); scroll.prepend(rw);
     }
