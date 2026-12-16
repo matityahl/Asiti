@@ -6190,7 +6190,7 @@ function kindSeg(current, onChange){
 const ppDlg=$("#ppDlg");
 let ppId=null, ppBs=null;   // the open page; the brainstorm state while it is on
 let ppView="list"; try{ ppView = localStorage.getItem("pp-view")==="time" ? "time" : "list"; }catch(e){}
-let ppWhyOpen=false, ppDoneOpen=new Set();
+let ppWhyOpen=false, ppOutOpen=false, ppDoneOpen=new Set();
 const partsOf = p => Array.isArray(p && p.parts) ? p.parts.filter(x=>x && x.id) : [];
 const partById = (pid, id) => partsOf(projects.get(pid)).find(x=>x.id===id) || null;
 const actPart = (a, pid) => (a.part && partById(pid, a.part)) ? a.part : "";
@@ -6234,7 +6234,7 @@ function partTag(pid, a){
 }
 function openProjectPage(pid){
   if (!projects.has(pid)) return;
-  ppId=pid; ppBs=null; ppWhyOpen=false; closeMenu();
+  ppId=pid; ppBs=null; ppWhyOpen=false; ppOutOpen=false; closeMenu();
   renderPP(true); showDlg(ppDlg);
 }
 function closeProjectPage(){ if (ppDlg.open) ppDlg.close(); }
@@ -6444,8 +6444,9 @@ function renderPP(fresh){
   if (hasWhy || ppWhyOpen){ const s=ppEl("section","pp-sec"); s.append(ppEl("h3","pp-h","למה"));
     const f=ppField("ppWhy", "textarea", p.why, "המטרה – למה זה חשוב. והעקרונות – מה לשמור עליו בדרך.", "למה", v=>v!==(projects.get(pid)?.why||"") ? store.updateProject(pid,{why:v}) : null, 3);
     s.append(f); main.append(s); }
-  // vision
-  { const s=ppEl("section","pp-sec"); s.append(ppEl("h3","pp-h","איך זה ייראה כשגמור"));
+  // vision – only once there is one (16 Dec 2026, Matityahu: a project starts lean; "+ תוצאה" in the line below)
+  const hasOut=!!((p.outcome||"").trim() || (p.vision||"").trim());
+  if (hasOut || ppOutOpen){ const s=ppEl("section","pp-sec"); s.append(ppEl("h3","pp-h","איך זה ייראה כשגמור"));
     const o=ppField("ppOutcome", "line", p.outcome, KINDS.project.outcomePlaceholder, "משפט התוצאה", v=>v!==(projects.get(pid)?.outcome||"") ? store.updateProject(pid,{outcome:v}) : null); o.className="pp-outcome";
     const v=ppField("ppVision", "textarea", p.vision, "תיאור חופשי: מה יהיה, איך זה ירגיש, מי ישתמש בזה…", "תיאור התוצאה", x=>x!==(projects.get(pid)?.vision||"") ? store.updateProject(pid,{vision:x}) : null, 2);
     s.append(o, v); main.append(s); }
@@ -6453,6 +6454,7 @@ function renderPP(fresh){
   const parts=partsOf(p), mss=msAllOf(pid);
   { const q=ppEl("div","pp-adds");
     const add=(t,fn)=>{ if (q.childElementCount) q.append(ppEl("span","quiet-sep"," · ")); q.append(ppBtn("quiet-link", t, fn)); };
+    if (!hasOut && !ppOutOpen) add("+ תוצאה", ()=>{ ppOutOpen=true; renderPP(); setTimeout(()=>document.getElementById("ppOutcome")?.focus(), 40); });
     if (!hasWhy && !ppWhyOpen) add("+ למה", ()=>{ ppWhyOpen=true; renderPP(); setTimeout(()=>document.getElementById("ppWhy")?.focus(), 40); });
     if (!mss.length) add("+ אבני דרך", e=>openMilestone(pid, null, e.currentTarget.getBoundingClientRect(), e.clientX));
     add("+ חלק", ()=>ppAddPart(pid));
@@ -11583,7 +11585,7 @@ const desk2 = () => isDesk();   // layer 3: the review walks this shell too (rvP
 })();
 function fzApply(){ const v = desk2() ? Math.min(1.25, Math.max(1, innerWidth/1400)) : 1; document.documentElement.style.setProperty("--fz", v.toFixed(3)); }
 addEventListener("resize", fzApply);
-let dkOpen=null, dkPick=null, dkPid=null;   // the row open for editing, the row whose "where" picker is open, the project page shown
+let dkOpen=null, dkPick=null, dkPid=null, dkOcOpen=null;   // the row open for editing, the row whose "where" picker is open, the project page shown
 const dkS=new Map();   // a bucket item's sorting state while it is being edited in its row
 let dkAreasOpen=new Set(); try{ dkAreasOpen=new Set(JSON.parse(localStorage.getItem("desk-areas")||"[]")); }catch(e){}
 let dkNextBy="area"; try{ dkNextBy=localStorage.getItem("desk-next-by")==="proj" ? "proj" : "area"; }catch(e){}
@@ -11818,13 +11820,15 @@ function renderDeskProject(view, pid){
   const oc=dkEl("textarea","dk-outcome"); oc.rows=1; { const fit=()=>{ oc.style.height="auto"; oc.style.height=oc.scrollHeight+"px"; }; oc.addEventListener("input", fit); requestAnimationFrame(fit); } oc.id="dkpOutcome"; oc.value=p.outcome||""; oc.maxLength=200; oc.placeholder=KINDS[k].outcomePlaceholder||"איך זה ייראה כשגמור?"; oc.setAttribute("aria-label","התוצאה");
   oc.addEventListener("change", ()=>{ const v=oc.value.trim().replace(/\s+/g," "); const cur=projects.get(pid); if (cur && v!==(cur.outcome||"")) store.updateProject(pid,{outcome:v}).catch(report); });
   oc.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); oc.blur(); } });
-  frag.append(crumb, nm, ...((KINDS[k].asList && !p.outcome) || k==="routine" ? [] : [oc]));   // a שוטף: no outcome line (13 Dec 2026)   // a list is not "done" (Noa, 20 Dec): no outcome question
+  const ocOn = !!(p.outcome||"").trim() || dkOcOpen===pid;   // starts lean: empty – "+ תוצאה" in the line under the title (16 Dec 2026)
+  frag.append(crumb, nm, ...((KINDS[k].asList && !p.outcome) || k==="routine" || !ocOn ? [] : [oc]));   // a שוטף: no outcome line (13 Dec 2026)   // a list is not "done" (Noa, 20 Dec): no outcome question
   /* 16 Dec 2026 (מתיתיה: "מקטעי טקסט שצפים בחלל בלי היררכיה"): under the title one line of what the project is (kind · deadline · שוטף, and what is set:
      a star, a folder, a linked list), and everything one does to it behind "⋯" – a panel, as the phone's (proj-cfg) */
   const meta=dkEl("div","dk-pmeta"), cfgL=dkEl("div","cfg-links");
   if (k!=="routine"){ const ks=dkEl("select","dk-ksel"); ks.setAttribute("aria-label","סוג"); ks.title="סוג: פרויקט, שוטף או רשימה";
     for (const [v,d] of Object.entries(KINDS)){ const o=dkEl("option","",d.label); o.value=v; o.selected=v===k; ks.append(o); }
     ks.addEventListener("change", ()=>store.updateProject(pid,{kind:ks.value}).catch(report)); meta.append(ks);
+    if (!KINDS[k].asList && !ocOn){ const ob=dkEl("button","quiet-link","+ תוצאה"); ob.addEventListener("click", ()=>{ dkOcOpen=pid; render(); setTimeout(()=>document.getElementById("dkpOutcome")?.focus(), 30); }); meta.append(ob); }
     if (k==="project" && !p.outcome){ const rt=dkEl("button","quiet-link dk-kroutine","לא נגמר אף פעם? שוטף"); rt.title=KIND_HINT.routine||""; rt.addEventListener("click", ()=>store.updateProject(pid,{kind:"routine"}).catch(report)); meta.append(rt); } }   // Noa: "אמא זה לא פרויקט שנגמר"
   if (k==="project"){
     const pds=projDates(p);
