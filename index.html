@@ -1624,6 +1624,9 @@ body.desk2 .inboxview{max-width:var(--dk-w);margin:0}
 .dk-title{font:inherit;font-size:26px;font-weight:700;border:0;background:none;color:var(--ink);padding:2px 0;width:100%;font-family:Fredoka,Assistant,sans-serif}
 .dk-outcome{font:inherit;font-size:15px;border:0;background:none;color:var(--muted);padding:2px 0;width:100%;resize:none;overflow:hidden;line-height:1.45;display:block}
 .dk-title:focus,.dk-outcome:focus{outline:none;color:var(--ink)}
+.dk-outcome:placeholder-shown{background:color-mix(in oklab,var(--ink) 4%,transparent);border-radius:8px;padding:4px 8px;margin-inline:-8px;width:calc(100% + 16px)}   /* empty: a place to fill (16 Dec 2026) */
+.dk-outcome::placeholder,.outcome::placeholder,.pp-outcome::placeholder{color:color-mix(in oklab,var(--muted) 70%,transparent)}
+.outcome:placeholder-shown{background:color-mix(in oklab,var(--ink) 4%,transparent)}
 .dk-pmeta{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;font-size:13px;margin:4px 0 10px}
 .dk-pd{border:0;background:none;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;padding:0;border-bottom:1px dotted var(--line)}
 .dk-pd.over{color:#b3261e}
@@ -1723,6 +1726,15 @@ body.desk2 .listsview{max-width:var(--dk-w);margin:0}
 .dk-foldbody{display:flex;flex-direction:column;gap:2px;padding-inline-start:10px}
 .dk-done{display:flex;gap:10px;align-items:baseline;padding:3px 8px;font-size:13.5px;color:var(--muted)}
 .dk-dt{flex:1;text-decoration:line-through}
+/* the project page (16 Dec 2026): one right edge for everything – rows bleed out so their circle stands on it; folds put the chevron after the words;
+   the sections (פעולות, רעיונות, בוצעו…) one spacing apart */
+.dk-proj .dk-list>.dr>.dr-line,.dk-proj .dk-foldbody .dr>.dr-line{margin-inline:-8px}
+.dk-proj .dk-add input{padding-inline-start:0}
+.dk-proj .dk-fold{flex-direction:row-reverse;padding-inline:0;margin-top:26px}
+.dk-proj .dk-foldbody{padding-inline-start:0}
+.dk-sech{margin:22px 0 2px;font-size:14px;font-weight:400;color:var(--muted);font-family:inherit}
+.dk-cfg{margin:2px 0 8px;font-size:13px}
+.dk-cfg .proj-foot{justify-content:flex-start;margin-top:0}
 .dk-pfoot{margin-top:24px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;opacity:.85}
 /* ---------- desk-v2, layer 2: search, היום with the calendar strip, the outline, ממתין and people, picking several, dragging to the bar ---------- */
 .dn-sw{position:relative;margin:0 0 10px}
@@ -11709,6 +11721,7 @@ function renderDeskNext(view, areas, rows){
 /* ---------- a project's page: its name, the outcome under it, then one list – the next action marked, the rest after it,
    milestones as dividers; ideas and reference material folded at the bottom ---------- */
 function dkSaveOrder(pid){ return ids=>{ const ch=[]; ids.forEach((i,n)=>{ const a=actions.get(i); if (a && ordOf(a,pid)!==n) ch.push([i,n,pid]); }); if (ch.length) Actions.setOrders(ch).catch(report); }; }
+let dkCfgPid=null;   // the project page whose ⋯ panel is open
 function renderDeskProject(view, pid){
   const p=projects.get(pid); if (!p){ dkPid=null; dkGo("projects"); return; }
   const ar=areaById(p.area), k=kindOf(p);
@@ -11723,7 +11736,9 @@ function renderDeskProject(view, pid){
   oc.addEventListener("change", ()=>{ const v=oc.value.trim().replace(/\s+/g," "); const cur=projects.get(pid); if (cur && v!==(cur.outcome||"")) store.updateProject(pid,{outcome:v}).catch(report); });
   oc.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); oc.blur(); } });
   frag.append(crumb, nm, ...((KINDS[k].asList && !p.outcome) || k==="routine" ? [] : [oc]));   // a שוטף: no outcome line (13 Dec 2026)   // a list is not "done" (Noa, 20 Dec): no outcome question
-  const meta=dkEl("div","dk-pmeta");
+  /* 16 Dec 2026 (מתיתיה: "מקטעי טקסט שצפים בחלל בלי היררכיה"): under the title one line of what the project is (kind · deadline · שוטף, and what is set:
+     a star, a folder, a linked list), and everything one does to it behind "⋯" – a panel, as the phone's (proj-cfg) */
+  const meta=dkEl("div","dk-pmeta"), cfgL=dkEl("div","cfg-links");
   if (k!=="routine"){ const ks=dkEl("select","dk-ksel"); ks.setAttribute("aria-label","סוג"); ks.title="סוג: פרויקט, שוטף או רשימה";
     for (const [v,d] of Object.entries(KINDS)){ const o=dkEl("option","",d.label); o.value=v; o.selected=v===k; ks.append(o); }
     ks.addEventListener("change", ()=>store.updateProject(pid,{kind:ks.value}).catch(report)); meta.append(ks);
@@ -11731,17 +11746,29 @@ function renderDeskProject(view, pid){
   if (k==="project"){
     const pds=projDates(p);
     for (const e of pds){ const c=dkEl("button","dk-pd "+entryState(e), projDateLabel(e)); c.addEventListener("click", ev=>openProjDates(pid, c.getBoundingClientRect(), ev.clientX)); meta.append(c); }
-    if (!pds.length){ const c=dkEl("button","quiet-link","+ תאריך יעד"); c.addEventListener("click", ev=>openProjDates(pid, c.getBoundingClientRect(), ev.clientX)); meta.append(c); }
     // "+ אבן דרך" – on the project's page ("התוכנית המלאה"), like on the phone (13 Dec 2026)
-    const full=dkEl("button","quiet-link","התוכנית המלאה ←"); full.title="חלקים, ציר זמן, סיעור מוחות"; full.addEventListener("click", ()=>openProjectPage(pid)); meta.append(full);
+    const full=dkEl("button","quiet-link","התוכנית המלאה ←"); full.title="חלקים, ציר זמן, סיעור מוחות"; full.addEventListener("click", ()=>openProjectPage(pid)); cfgL.append(full);
+    if (!pds.length){ const c=dkEl("button","quiet-link","+ תאריך יעד"); c.addEventListener("click", ev=>openProjDates(pid, c.getBoundingClientRect(), ev.clientX)); cfgL.append(c); }
   }
-  if (k!=="routine") meta.append(favBtn(p.fav, "להוסיף למועדפים", v=>store.updateProject(pid, {fav:v||null})), folderRow(pid));   // a שוטף: no star, kind or folder (13 Dec 2026)   // a שוטף: no kind or folder to set (13 Dec 2026)
+  if (k!=="routine"){   // a שוטף: no star, kind or folder (13 Dec 2026)
+    if (p.fav) meta.append(favBtn(true, "להוסיף למועדפים", v=>store.updateProject(pid, {fav:v||null})));
+    else { const fv=dkEl("button","quiet-link","+ למועדפים"); fv.addEventListener("click", ()=>store.updateProject(pid, {fav:true}).catch(report)); cfgL.append(fv); }
+    (folderOf(p) ? meta : cfgL).append(folderRow(pid)); }
   if (p.noReview) meta.append(noReviewChip(pid));
-  if (!KINDS[k].asList && k!=="routine") meta.append(listLinkRow(pid, true));
-  if (!KINDS[k].asList && k!=="routine"){ const mv=dkEl("button","quiet-link","להעביר לתחום…"); mv.addEventListener("click", e=>openMenu(pid, e.clientX, mv.getBoundingClientRect(), "move")); meta.append(mv); }   // Yoav, 7 Dec 2026
-  frag.append(meta, ...(KINDS[k].asList ? [...listLinksLine(pid), ...listSyncRow(pid)] : listSyncRow(pid)));
-  if (KINDS[k].asList) meta.append(reuseToggle(pid));
-  frag.append(dkAddLine("dkpAdd", KINDS[k].asList ? "+ פריט חדש" : "+ פעולה חדשה", t=>addStep(pid,t)));
+  if (!KINDS[k].asList && k!=="routine") ((p.list && isListId(p.list)) ? meta : cfgL).append(listLinkRow(pid, true));
+  if (!KINDS[k].asList && k!=="routine"){ const mv=dkEl("button","quiet-link","להעביר לתחום…"); mv.addEventListener("click", e=>openMenu(pid, e.clientX, mv.getBoundingClientRect(), "move")); cfgL.append(mv); }   // Yoav, 7 Dec 2026
+  if (KINDS[k].asList) cfgL.append(reuseToggle(pid));
+  const sync=listSyncRow(pid), syncSet=!!(p.sync || (p.fsync && folderOf(p)));
+  if (!syncSet) cfgL.append(...sync);
+  const open=dkCfgPid===pid, more=dkEl("button","cfg-more","⋯"); more.title="עוד"; more.setAttribute("aria-label","עוד פעולות לפרויקט"); more.setAttribute("aria-expanded", String(open));
+  more.addEventListener("click", ()=>{ dkCfgPid = open ? null : pid; render(); }); meta.append(more);
+  frag.append(meta);
+  if (open){ const c=dkEl("div","proj-cfg dk-cfg"); if (cfgL.childElementCount) c.append(cfgL); c.append(projFoot(pid)); frag.append(c); }
+  frag.append(...(KINDS[k].asList ? listLinksLine(pid) : []), ...(syncSet ? sync : []));
+  // the actions are a section like the ones under them: a head of its own, the same spacing
+  frag.append(dkEl("h2","dk-sech", KINDS[k].asList ? "פריטים" : "פעולות"));
+  const none=!shownActions(pid).length && !(k==="project" && msAllOf(pid).length) && !activeParts(pid).length;   // empty: one field that asks (no "עוד אין פעולות" under it)
+  frag.append(dkAddLine("dkpAdd", none && k==="project" ? "מה הפעולה הבאה?" : KINDS[k].asList ? "+ פריט חדש" : "+ פעולה חדשה", t=>addStep(pid,t)));
   if (KINDS[k].asList && listReuse(p) && listDoneOf(pid).length) frag.append(uncheckAllBtn(pid, true));
   const nx=new Set(KINDS[k].byDay || KINDS[k].asList ? [] : nextActions(pid).map(a=>a.id));
   const all=[...shownActions(pid), ...(k==="project" ? msAllOf(pid) : [])].sort((x,y)=>{ const nxx=nx.has(x.id), nxy=nx.has(y.id); if (nxx!==nxy) return nxx ? -1 : 1; return ordKey(x,pid)-ordKey(y,pid); });
@@ -11754,7 +11781,6 @@ function renderDeskProject(view, pid){
   for (const g of partGroups(pid, all)){   // a שוטף's folders (its parts); a project without parts – as before
     if (g.pt){ const {h, open}=partHead(pid, g.pt, g.items.length); list.append(h); if (!open) continue; }
     for (const a of g.items) list.append(rowOf(a)); }
-  if (!all.length && !activeParts(pid).length) list.append(dkEl("p","dk-empty", k==="project" ? "עוד אין פעולות. מה הפעולה הבאה?" : "עוד אין כאן כלום"));
   frag.append(list);
   if (k==="routine") frag.append(dkAddLine("dkpFold", "+ תיקייה", t=>addPartNamed(pid, t)));
   if (KINDS[k].asList) frag.append(...listDoneParts(pid, render, true));
@@ -11766,7 +11792,6 @@ function renderDeskProject(view, pid){
   const ids=ideasIn(pid); fold(":i","רעיונות", ids.length, ()=>[...ids.map(it=>ideaRow(it, pid)), ideaForm(pid, "dkpIdea")], true);
   const refs=refsIn(pid); fold(":r","חומר עזר", refs.length, ()=>refs.map(refRow));
   if (!KINDS[k].asList) frag.append(...doneSection("p:"+pid, projDoneOf(pid), {desk:true}));
-  { const w=dkEl("div","dk-pfoot"); w.append(projFoot(pid)); frag.append(w); }
   view.replaceChildren(frag);
 }
 
