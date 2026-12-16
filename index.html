@@ -3463,7 +3463,7 @@ function openPick(mode){
         for (const a of hits){ const pl=placeOf(a);
           const b=document.createElement("button"); b.type="button"; b.className="pick-row"+(isFollow(a)?" follow":"");
           const t=pfxFill(document.createElement("span"), pl.name, a.text); t.className="pt"; b.append(t);
-          const bits=[pl.name ? "" : pl.area?.name]; if (datesOf(a).length) bits.push(dueLabel(a)); const m=document.createElement("span"); m.className="pm"; m.textContent=bits.filter(Boolean).join(" · "); if (m.textContent) b.append(m);
+          const bits=[pl.name ? "" : pl.area?.name]; if (shownDates(a).length) bits.push(dueLabel(a)); const m=document.createElement("span"); m.className="pm"; m.textContent=bits.filter(Boolean).join(" · "); if (m.textContent) b.append(m);
           if (taken.has(a.id)){ b.disabled=true; b.classList.add("taken"); }
           b.addEventListener("click", ()=>choose(mode, a.id)); extra.append(b); } }
     }
@@ -3515,7 +3515,7 @@ function openPick(mode){
     if (r.area.id!==lastArea){ lastArea=r.area.id; const g=document.createElement("p"); g.className="pick-area"; g.style.setProperty("--c",`var(--${r.area.hue||"a8"})`); g.textContent=r.area.name; list.append(g); }
     const b=document.createElement("button"); b.type="button"; b.className="pick-row"+(isFollow(r.a)?" follow":"");
     const t=pfxFill(document.createElement("span"), r.proj?.name, r.a.text); t.className="pt"; b.append(t);
-    const bits=[]; if (datesOf(r.a).length) bits.push(dueLabel(r.a)); if (isFollow(r.a) && r.a.waiting) bits.push("אצל "+r.a.waiting);
+    const bits=[]; if (shownDates(r.a).length) bits.push(dueLabel(r.a)); if (isFollow(r.a) && r.a.waiting) bits.push("אצל "+r.a.waiting);
     if (bits.length){ const m=document.createElement("span"); m.className="pm"; m.textContent=bits.join(" · "); b.append(m); }
     if (taken.has(r.a.id)){ b.disabled=true; b.classList.add("taken"); }
     b.addEventListener("click", ()=>choose(mode, r.a.id));
@@ -3591,7 +3591,7 @@ function renderNow(view, areas, rows){
       const info=document.createElement("p"); info.className="now-info";
       const put=(txt,cls)=>{ if (!txt) return; if (info.childNodes.length){ info.append(document.createTextNode(" · ")); } const sp=document.createElement("span"); if (cls) sp.className=cls; sp.textContent=txt; info.append(sp); };
       if (!pl.name) put(pl.area?.name);
-      for (const e of datesOf(a)) put(entryLabel(e,a), e.k==="deadline" ? "dl" : e.k==="follow" ? "fu" : entryState(e)==="over" ? "over" : "");
+      for (const e of shownDates(a)) put(entryLabel(e,a), e.k==="deadline" ? "dl" : e.k==="follow" ? "fu" : entryState(e)==="over" ? "over" : "");
       if (isFollow(a)) put(waitText(a.waiting), "fu");
       { const lc=listChip(a); if (lc){ if (info.childNodes.length) info.append(document.createTextNode(" · ")); info.append(lc); } }
       if (info.childNodes.length) body.append(info);
@@ -3648,7 +3648,7 @@ function renderNow(view, areas, rows){
     const row=document.createElement("div"); row.className="later-row"+(!lm && isFollow(la)?" follow":""); row.style.setProperty("--c", `var(--${pl.area?.hue||"a8"})`);
     const b=document.createElement("button"); b.type="button"; b.className="later-main";
     const t=pfxFill(document.createElement("span"), lm ? null : pl.name, la.text); t.className="pt"; b.append(t);
-    if (!lm){ const bits=[pl.name ? "" : pl.area?.name]; if (datesOf(la).length) bits.push(dueLabel(la)); const m=document.createElement("span"); m.className="pm"; m.textContent=bits.filter(Boolean).join(" · "); if (m.textContent) b.append(m); }
+    if (!lm){ const bits=[pl.name ? "" : pl.area?.name]; if (shownDates(la).length) bits.push(dueLabel(la)); const m=document.createElement("span"); m.className="pm"; m.textContent=bits.filter(Boolean).join(" · "); if (m.textContent) b.append(m); }
     b.addEventListener("click", ()=>{ const cur=focusNow(); const l=cur.later.map(i=>i===id ? cur.main : i).filter(Boolean); saveFocus({main:id, later:l}); });
     const rm=document.createElement("button"); rm.type="button"; rm.className="rm-s"; rm.setAttribute("aria-label","להסיר מ״אחר כך״"); rm.textContent="×"; rm.addEventListener("click", ()=>{ const cur=focusNow(); saveFocus({main:cur.main, later:cur.later.filter(i=>i!==id)}); });
     row.dataset.id=id; row.append(b,rm); armLaterDrag(row, b); later.append(row);
@@ -4665,7 +4665,11 @@ function entryLabel(e, a, bare, full){
   if (e.f && (full || e.f>todayStr())) return (bare ? "" : "מ־")+fmtDue(e.f,null)+" עד "+fmtDue(e.d,null)+time;   // "מ־X עד Y": the start only while it is ahead (or in the card)
   return (e.k==="from" && !bare ? "מ־" : "")+fmtDue(e.d,null)+time;
 }
-const dueLabel = a => datesOf(a).map(e=>entryLabel(e,a)).join(" · ");
+/* a "מ־" whose day has come says nothing more (16 Dec 2026, מתיתיה: "אין צורך להציג פה את המאתמול"): off the rows; the action's window keeps it. "עד" – always */
+const quietFrom = e => e.k==="from" && e.d<=todayStr();
+const shownDates = a => datesOf(a).filter(e=>!quietFrom(e));
+const dueLabel = a => shownDates(a).map(e=>entryLabel(e,a)).join(" · ");
+const dueLabelAll = a => datesOf(a).map(e=>entryLabel(e,a)).join(" · ");
 /* A project's own dates: dates:{plan?:{d}, deadline?:{d}} ("מתוכנן" = when I plan to finish, "דדליין" = hard). Not on its actions. */
 const PROJ_KINDS=["deadline","plan"];   // "plan" on a project is old ("מתוכנן"): shown and removable, not offered any more
 const PROJ_NAME={plan:"מתוכנן", deadline:"דדליין"};
@@ -4683,7 +4687,7 @@ const entryState = e => e.d<todayStr() ? (e.k==="from" ? "" : "over") : e.d===to
 const isLateE = (e, t) => e.k!=="from" && e.d<(t||todayStr());
 // the date's chip (one at most); an event's chip opens Google Calendar, otherwise the date window. A repeat: "↻ כל שבוע, ביום ד׳ · הבאה: …"
 function dueChips(a, aid, card, onWho){
-  const e=datesOf(a)[0], r=recurObj(a); if (!e) return [];
+  const e=datesOf(a)[0], r=recurObj(a); if (!e || (!card && quietFrom(e))) return [];
   const isEv = !!eventEntry(a);
   const dc=isEv ? Object.assign(document.createElement("a"), {href:gcalUrl(a,e), target:"_blank", rel:"noopener noreferrer"}) : document.createElement("button");
   if (!isEv) dc.type="button";
@@ -4704,7 +4708,7 @@ function dueChips(a, aid, card, onWho){
     w.title = st3 ? "מופיעה מ־… · לשנות" : fr ? "מוסתרת עד התאריך" : "דדליין";
     const go=ev=>{ ev.stopPropagation(); ev.preventDefault(); fromMenu(aid, ev.clientX||0, w.getBoundingClientRect()); };
     w.addEventListener("click", go); w.addEventListener("keydown", ev=>{ if (ev.key==="Enter" || ev.key===" ") go(ev); });
-    dc.append(w, document.createTextNode(fr || st3 ? "" : " ")); }
+    dc.append(w, document.createTextNode(fr && card && r ? " " : fr || st3 ? "" : " ")); }   // "מ־ ↻ כל חודש": a space before the repeat
   dc.append(document.createTextNode(lab+(who ? " · " : "")));
   if (who){ const w=document.createElement("span"); w.className="fu-who"; w.textContent=waitText(a.waiting); w.title="לשנות אצל מי"; w.setAttribute("role","button"); w.tabIndex=0;
     const go=ev=>{ ev.stopPropagation(); ev.preventDefault(); onWho(); };
@@ -8925,7 +8929,7 @@ $("#birdBtn").addEventListener("click", ()=>{ renderBird(true); showDlg(birdDlg)
 function birdActionRow(a){
   const r=document.createElement("button"); r.type="button"; r.className="bd-act"+(parked(a)?" parked":"")+(isFollow(a)?" follow":"");
   const t=document.createElement("span"); t.className="bd-text"; t.textContent=a.text; r.append(t);
-  const ds=datesOf(a); if (ds.length){ const m=document.createElement("span"); m.className="bd-when"; m.textContent=dueLabel(a); r.append(m); }
+  const ds=shownDates(a); if (ds.length){ const m=document.createElement("span"); m.className="bd-when"; m.textContent=dueLabel(a); r.append(m); }
   r.addEventListener("click", ()=>openActionDetail(a.id));
   return r;
 }
@@ -9022,7 +9026,7 @@ function bmCard(p){
   if (kind==="list"){ /* "הכל" without counts (8 Dec, Matityahu – like the projects screen) */ }
   else {
     const n=nextAction(p.id);
-    if (n){ sub.textContent=n.text; if (datesOf(n).length){ const d=document.createElement("span"); d.className="bm-due"+(hasDate(n,"deadline")?" dl":"")+(isFollow(n)?" fu":""); d.textContent=" · "+dueLabel(n); sub.append(d); } }
+    if (n){ sub.textContent=n.text; if (shownDates(n).length){ const d=document.createElement("span"); d.className="bm-due"+(hasDate(n,"deadline")?" dl":"")+(isFollow(n)?" fu":""); d.textContent=" · "+dueLabel(n); sub.append(d); } }
     else if (kind==="project" && projWaiting(p.id)){ sub.textContent=waitingLabel(projWaiting(p.id)); sub.classList.add("quiet"); }
     else if (kind==="project"){ sub.textContent="אין פעולה הבאה"; sub.classList.add("stalled"); }
     else { sub.textContent=KINDS.routine.label; sub.classList.add("quiet"); }
@@ -11241,7 +11245,7 @@ function rvFillPage(view){
   const rowEl=r=>{ const a=r.a, on=inQueue(a.id); const b=document.createElement("button"); b.type="button"; b.className="rf-row"+(on?" on":""); b.style.setProperty("--c",`var(--${r.area?.hue||"a8"})`); b.setAttribute("aria-pressed",String(on));
     const mk=document.createElement("span"); mk.className="rf-mk"; mk.textContent = on ? "✓" : "+";
     const tx=document.createElement("span"); tx.className="rf-tx"; tx.append(Object.assign(document.createElement("span"),{className:"rf-t", textContent:a.text||""}));
-    const meta=[(r.proj && projLabel(r.proj)) || (r.area ? r.area.name+" · כללי" : ""), datesOf(a).length ? dueLabel(a) : ""].filter(Boolean).join(" · ");
+    const meta=[(r.proj && projLabel(r.proj)) || (r.area ? r.area.name+" · כללי" : ""), shownDates(a).length ? dueLabel(a) : ""].filter(Boolean).join(" · ");
     if (meta) tx.append(Object.assign(document.createElement("span"),{className:"rf-m", textContent:meta}));
     b.append(mk, tx); b.addEventListener("click", ()=>queueToggle(a.id).catch(report)); return b; };
   const group=(title, list, open=true)=>{ if (!list.length) return; const sec=document.createElement(open ? "section" : "details"); sec.className="rf-group";
@@ -11670,7 +11674,7 @@ function dkCard(a){
   lk("איפה", where, ()=>{ dkPick = dkPick===id ? null : id; render(); });
   if (a.agenda && actionProjects(a).length){ const pn=people.find(q=>q.id===a.agenda)?.name; if (pn) lk("לדבר עם", pn, e=>openPerson(a.agenda, e.currentTarget.getBoundingClientRect(), e.clientX)); }
   { const ps=actionProjects(a).filter(c=>!isAreaKey(c)), chs=ps.map(c=>nxChip(id, c, ps.length>1)).filter(Boolean); if (chs.length){ const w=dkEl("span","dr-f dr-nx"); w.append(...chs); info.append(w); } }
-  const db=lk("מתי", dueLabel(a) || "בלי תאריך", e=>openDatePicker(id, db.getBoundingClientRect(), e.clientX));
+  const db=lk("מתי", dueLabelAll(a) || "בלי תאריך", e=>openDatePicker(id, db.getBoundingClientRect(), e.clientX));
   if (!a.done && isFollow(a)) lk("ממתין", waitFor(a.waiting), ()=>{ dkOpen=null; actId=id; adMore="follow"; openActionDetail(id); render(); }).title="לשנות אצל מי";
   if (a.recur) info.append(dkEl("span","dr-f dr-rc","↻ "+recurLabel(a.recur)));
   if (!a.idea && !a.ref && !a.milestone){
@@ -11993,7 +11997,7 @@ function dkHead(title, sub, hue){
 }
 
 /* the offered one's date, after "הבאה בתור"; past = red (Noa: "אצלי זה היה למעלה, 'באיחור'") */
-function offerWhen(cap, a){ const e=datesOf(a)[0]; if (!e) return; const late=isLateE(e);
+function offerWhen(cap, a){ const e=shownDates(a)[0]; if (!e) return; const late=isLateE(e);
   cap.append(" · ", Object.assign(document.createElement("span"),{className:"offer-when"+(late?" late":""), textContent:(late?"באיחור · ":"")+(e.k==="from"?"מ־":"")+fmtDue(e.d, null)+(e.t?" "+e.t:"")})); }
 /* ---------- the search in the bar: words filter "הפעולות הבאות" – @תגית או @אדם, #פרויקט, היום, מחר, השבוע, דדליין, ממתין; any other word is looked for in the text ---------- */
 const DKQ_DATES={"היום":0, "מחר":1, "השבוע":7};   // and "באיחור": the date has passed (Noa)
