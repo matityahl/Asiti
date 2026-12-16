@@ -1053,6 +1053,7 @@ a.tri-opt,a.due{text-decoration:none}
 .due svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px;margin-inline-end:3px}
 .park-card{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--surface)}
 .park-card .eye-mark{margin-top:3px}
+.park-card .pc-chk{flex:none;align-self:center}
 .pc-body{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;flex:1}
 .pc-who{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--ink);cursor:pointer}
 .pc-text{flex-basis:100%;border:0;background:none;padding:0;font:inherit;font-size:14px;color:var(--muted);text-align:start;cursor:pointer}
@@ -6100,7 +6101,10 @@ function parkCard(pid, a){
   if (f){ const d=document.createElement("button"); d.type="button"; d.className="due fu pc-d"; d.textContent=followWhen(f.d); d.addEventListener("click", ev=>openDatePicker(a.id, d.getBoundingClientRect(), ev.clientX)); b.append(d); }
   const auto=isWaitText(a.text);
   if (a.text && !auto){ const t=document.createElement("button"); t.type="button"; t.className="pc-text"; t.textContent=a.text; t.addEventListener("click", ()=>openActionDetail(a.id)); b.append(t); }
-  c.append(b); return c;
+  // "עשיתי" on the card itself (16 Dec 2026, Matityahu: "איפה אני מסמן פה עשיתי"): the same as "טופל" in the action's window
+  const ck=document.createElement("button"); ck.type="button"; ck.className="chk pc-chk"; ck.setAttribute("aria-label","עשיתי ✓"); ck.title="עשיתי"; ck.append(checkIcon());
+  ck.addEventListener("click", ()=>pendDoneTap(a.id, c));
+  c.append(b, ck); return c;
 }
 /* ---------- Milestones ---------- */
 function milestoneRow(pid, m, opts={}){
