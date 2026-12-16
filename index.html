@@ -1187,6 +1187,7 @@ a.tri-opt,a.due{text-decoration:none}
 .sg-auto-note .spark{width:11px;height:11px;fill:var(--accent)}
 .sg-edit{border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
 .sg-edit .qs-chips{justify-content:center}
+.tri-prev{display:block;margin:6px auto 0}
 .sg-pick{display:flex;flex-direction:column;gap:6px}
 .tri-prac{margin:0 0 6px;font-size:13px;color:var(--muted);text-align:center;line-height:1.5}
 .sg-plist{display:flex;flex-direction:column;gap:1px;max-height:240px;overflow:auto}
@@ -6908,7 +6909,10 @@ function buildSortPanel(panel, S, getText, repaint, opts={}){
   }
 }
 /* saves what the panel says. id: the bucket item being sorted, or null for a new line. Returns the note to show */
+/* how a bucket item looked before it was sorted (16 Dec 2026, מתיתיה: "לחזור אחורה גם אם נעשה מיון"): the review's "למיין מחדש" puts it back as it was; pid – the project it became */
+const sortPre=new Map();
 async function sortSave(S, t, id, how){
+  if (id && actions.get(id)){ const {id:_i, ...snap}=actions.get(id); sortPre.set(id, {snap}); }
   if (S.clean && S.cleanFrom && whenNorm(t)===whenNorm(S.cleanFrom)) t=S.clean;   // the words of the time leave the name (7 Dec 2026)
   const msg=await sortSaveCore(S, t, id);
   try{ if (S.kind!=="event") sgLearnSort(S, t, how); }catch(e){ console.warn("learn", e); }
@@ -6929,6 +6933,7 @@ async function sortSaveCore(S, t, id){
     let first=S.first.trim().replace(/\s+/g," ");
     if (!first && S.park && S.park.on) first=waitText(S.park.who);   // parked with no first action: the follow-up item keeps it parked
     { const nid=await Actions.add(pid, first || NEXT_DECIDE); if (first) await applyPark(nid, S.park); }
+    if (id && sortPre.has(id)) sortPre.get(id).pid=pid;
     if (id) await Actions.remove(id);
     return "נוצר פרויקט: "+t;
   }
@@ -7117,6 +7122,10 @@ function renderTriage(){
   if (tri.mode==="sort") renderSortItem(box, a); else renderAssign(box, a);
   // the practical round: the bird stays with you while sorting (Yoav, 7 Dec 2026) – one line over the card
   if (tourPrac && tri.mode==="sort"){ const h=document.createElement("p"); h.className="tri-prac"; h.textContent="סבב מעשי · פריט "+Math.min(tourPrac.sorted+1, PRAC_N)+" מתוך "+PRAC_N+": מה זה, ולאן? מה שסומן – ניחוש, אפשר לשנות. ואז \"לאשר\"."; box.prepend(h); }
+  // the review's bucket: back to the item sorted just before (16 Dec 2026) – the review's own "לחזור", which the card covers
+  if (rvOn && tri.mode==="sort" && !tourPrac && RV_STEPS[review.step]?.k==="inbox" && (review.hist||[]).at(-1)?.inbox){
+    const bk=document.createElement("button"); bk.type="button"; bk.className="quiet-link tri-prev"; bk.textContent="‹ לפריט הקודם";
+    bk.addEventListener("click", ()=>{ triClose(); rvInbox.opened=null; rvBack(); }); box.append(bk); }
   triageDlg.replaceChildren(box,x);
   if (tri.chain) triageDlg.append(undoBtn);   // one after another in a window: the undo of the one before stays in reach (outside, the open window makes it inert)
 }
@@ -9944,7 +9953,8 @@ function rvBackPlace(b){
 function rvBackUI(b, body, say){
   const key=b.key, id=key.slice(key.indexOf(":")+1), a=actions.get(id), p=projects.get(id), pre=b.pre;
   const text = a ? a.text : p ? p.name : pre?.text || "";
-  if (key.startsWith("in:")) say(a ? "זה כבר מוין מהדלי." : "זה כבר לא בדלי.");
+  const sp = key.startsWith("in:") ? sortPre.get(id) : null, became = sp && sp.pid && projects.get(sp.pid);
+  if (key.startsWith("in:")) say(became ? "זה הפך לפרויקט:" : a ? "זה כבר מוין:" : "זה כבר לא בדלי.");
   else if (key.startsWith("dup:")) say("אלה כבר אוחדו או הופרדו.");
   else if (key.startsWith("p:") || key.startsWith("ms:")) say("הפרויקט הזה כבר לא כאן (נמחק, הושלם או הפך לרעיון).");
   else if (key.startsWith("i:")) say("הרעיון הזה כבר לא כאן.");
@@ -9953,15 +9963,28 @@ function rvBackUI(b, body, say){
   else if (!a) say("זה נמחק.");
   else if (a.done) say("זה סומן כבוצע.");
   else say("זה עודכן, ולכן יצא מהרשימה.");
-  if (text) body.append(rvEl("p","rv-ev", text));
+  if (became) body.append(rvEl("p","rv-ev", became.name));
+  else if (text) body.append(rvEl("p","rv-ev", text));
+  if (a && key.startsWith("in:") && !isInbox(a)){ const w=sortedWhere(a); if (w) body.append(rvEl("p","rv-note", w)); }
   const row=rvEl("div","rv-row");
-  const on=()=>{ rvBackTo=null; if (key.startsWith("in:")){ rvPush({inbox:id}); saveReview(); renderReview(); setTimeout(rvInboxAuto, 300); } else rvHandle(key); };
+  const on=()=>{ rvBackTo=null; if (key.startsWith("in:")){ rvPush({inbox:id}); saveReview(); renderReview(); } else rvHandle(key); };   // "in:": the next card opens when the bird lands (rvInboxAuto) – opened before, the move to the bucket closed it
   row.append(rvBtn("הלאה", on, "btn"));
   if (a && pre && !key.startsWith("in:")) row.append(rvBtn("להחזיר כמו שהיה", async()=>{
     try{ await store.updateAction(id, {done:pre.done, doneAt:pre.done ? pre.doneAt : null, due:pre.due, follow:pre.follow, show:pre.show, event:pre.event, waiting:pre.waiting}); }catch(e){ report(e); }
     renderReview(); }));
-  if (a && key.startsWith("in:")) row.append(rvBtn("לפתוח", ()=>openActionDetail(id)));
+  if (a && key.startsWith("in:") && sp && !isInbox(a)) row.append(rvBtn("למיין מחדש", async()=>{   // back in the bucket as it was before, and the card again
+    try{ await store.setAction(id, sp.snap); }catch(e){ report(e); return; }
+    sortPre.delete(id); rvBackTo=null; rvInbox.opened=null; rvInbox.want=id; saveReview(); renderReview(); }));   // the card opens when the bird lands (rvInboxAuto)
+  else if (a && key.startsWith("in:")) row.append(rvBtn("לפתוח", ()=>openActionDetail(id)));
+  if (became) row.append(rvBtn("לפתוח", ()=>openProject(sp.pid)));
   body.append(row);
+}
+/* where a sorted item went, in a few words: "פעולה · בפרויקט X", "בוצע" */
+function sortedWhere(a){
+  if (a.done) return "סומן כבוצע";
+  const pl=actionProjects(a).map(containerName).filter(Boolean).join(" + ");
+  const k = isFollow(a) ? waitText(a.waiting) : a.idea ? "רעיון" : a.ref ? "חומר עזר" : a.agenda ? "לדבר עם" : (()=>{ const p=projects.get(actionProjects(a)[0]); return p && kindOf(p)==="list" ? "פריט ברשימה" : "פעולה"; })();
+  return k+(pl ? " · "+pl : "");
 }
 function rvHandle(k, reviewed){ rvPush({key:k, rev:!!reviewed, pre:rvPres[k]||null}); rvBackTo=null; review.handled=[...(review.handled||[]), k]; if (reviewed){ review.stats={...(review.stats||{}), reviewed:(review.stats?.reviewed||0)+1}; } saveReview(); renderReview(); }
 
@@ -10440,8 +10463,8 @@ function rvGoScreen(scr){
 function rvInboxAuto(){
   if (!rvOn || RV_STEPS[review.step]?.k!=="inbox" || rvFree() || rvBackTo || rvQGate) return;
   if (tourPrac && (tourPrac.gate || (tourPrac.sorted>=PRAC_N && !tourPrac.more))) return;
-  const it=inboxItems()[0];
-  if (it && rvInbox.opened!==it.id){ rvInbox.opened=it.id; openTriage(it.id); }
+  const w=rvInbox.want && actions.get(rvInbox.want), it = w && isInbox(w) ? {id:rvInbox.want} : inboxItems()[0];   // want: the one sent back to be sorted again
+  if (it && rvInbox.opened!==it.id){ rvInbox.opened=it.id; rvInbox.want=null; openTriage(it.id); }
 }
 async function rvPull(){   // Todoist and the funnel, quietly, only where access was already given
   if (!mcpNs){ rvInbox.pulled=true; return; }
