@@ -2813,14 +2813,15 @@ function renderArea(view, a, list){
 
   const listEl=document.createElement("div"); listEl.className="projlist";
   if (!list.length && !openActions(areaKey(a.id)).length){ const e=emptyState("grid", "עוד אין כאן פרויקטים", ""); e.style.gridColumn="1/-1"; listEl.append(e); }
+  const aRow = p => p._a ? stepRow(areaKey(a.id), p._a, "single") : projRow(p, a);   // a folder's single action, or a project
   if (isDesk() && !rvOn && list.length){   // the computer: a column for each kind
     const cols=document.createElement("div"); cols.className="area-cols"; const kk=p=>kindOf(p)==="list" ? "list" : "project";   // the routines: "שוטף" at the top of the projects (13 Dec 2026)
     for (const [k,l] of [["project","פרויקטים"],["list","רשימות"]]){ const ps=list.filter(p=>kk(p)===k); if (!ps.length) continue;
       const c=document.createElement("section"); c.className="area-col"; const h=document.createElement("h3"); h.className="col-h"; h.textContent=l;
-      const cl=document.createElement("div"); cl.className="col-list"; cl.append(...foldered(ps, "area:"+a.id, p=>projRow(p, a))); c.append(h, cl); cols.append(c); }
+      const cl=document.createElement("div"); cl.className="col-list"; cl.append(...foldered(k==="project" ? withFolderActs(ps, a.id) : ps, "area:"+a.id, aRow)); c.append(h, cl); cols.append(c); }
     listEl.append(cols); listEl.classList.add("desk");
-  } else listEl.append(...foldered(list, "area:"+a.id, p=>projRow(p, a)));
-  const singles=shownActions(areaKey(a.id));   // actions that belong straight to this area
+  } else listEl.append(...foldered(withFolderActs(list, a.id), "area:"+a.id, aRow));
+  const singles=shownActions(areaKey(a.id)).filter(s=>!folderOf(s));   // those in a folder are in it   // actions that belong straight to this area
   if (singles.length){
     const hd=document.createElement("h3"); hd.className="subhead fixed"; hd.textContent="כללי"; listEl.append(hd);
     for (const s of singles) listEl.append(stepRow(areaKey(a.id), s, "single"));
@@ -3398,7 +3399,7 @@ function subRows(id, subs){
 }
 function placeOf(a){
   for (const c of actionProjects(a)){
-    if (isAreaKey(c)){ const ar=areaById(c.slice(5)); if (ar) return {area:ar}; }
+    if (isAreaKey(c)){ const ar=areaById(c.slice(5)); if (ar) return folderOf(a) ? {area:ar, name:folderOf(a)} : {area:ar}; }   // a folder's single action: the folder's name as its place
     else { const p=projects.get(c); if (p) return {name:projLabel(p), pid:c, area:areaById(p.area)}; }
   }
   return {};
@@ -4114,7 +4115,8 @@ async function deleteProjectUndoable(pid, msg){
 }
 /* ---------- Project window: title, one-sentence outcome, rest left empty for now ---------- */
 const dlg = $("#dlg");
-function openProject(id){ if (desk2() && projects.has(id)){ for (const d of [actDlg, triageDlg, pickDlg]) if (d.open) d.close(); dkGo("p:"+id); return; }   // the new shell: the project's page
+function openProject(id){ if (!id) return;   // a folder's single action has a place's name with no project
+  if (desk2() && projects.has(id)){ for (const d of [actDlg, triageDlg, pickDlg]) if (d.open) d.close(); dkGo("p:"+id); return; }   // the new shell: the project's page
   openId=id; laterOpen=false; renderDialog(true); showDlg(dlg); autosizeDlg(); requestAnimationFrame(autosizeDlg); }
 function closeDialog(){ openId=null; if (dlg.open) dlg.close(); }
 dlg.addEventListener("close", ()=>{ openId=null; });
@@ -4770,7 +4772,8 @@ const Actions = {
     const phs=[];
     for (const pid of pids){ const ph = !cur.includes(pid) ? namePlaceholder(pid, a.text) : null; if (ph) phs.push(ph);
       ord[pid] = (a.ord && a.ord[pid]!==undefined) ? a.ord[pid] : (cur.includes(pid) ? ordOf(a,pid) : ph ? ordOf(ph,pid) : nextOrd(pid)); }
-    return store.updateAction(id,{projects:pids, ord, inbox:false}).then(()=>Promise.all(phs.map(ph=>dropPlaceholder(ph, id))));
+    const fk = a.folder && !pids.some(p=>isAreaKey(p) && cur.includes(p)) ? {folder:null} : {};   // a folder is its area's: moving out of it leaves it
+    return store.updateAction(id,{projects:pids, ord, inbox:false, ...fk}).then(()=>Promise.all(phs.map(ph=>dropPlaceholder(ph, id))));
   },
   removeFrom(id, pid){
     const a=actions.get(id); if(!a) return Promise.resolve();
@@ -5417,7 +5420,12 @@ const folderToggle = key => { if (folderShut.has(key)) folderShut.delete(key); e
 const folderOf = p => (p && typeof p.folder==="string" && p.folder.trim()) || "";
 const folderScope = p => kindOf(p)==="list" ? "lists" : "area:"+(p.area||"");
 const folderMembers = (scope, name) => [...projects.entries()].map(([id,p])=>({id,...p})).filter(p=>folderScope(p)===scope && folderOf(p)===name);
-const foldersIn = scope => [...new Set([...projects.values()].filter(p=>folderScope(p)===scope).map(folderOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"he"));
+/* a single action in an area's folder (16 Dec 2026, Matityahu: "ועד הבית זו תיקייה בתחום כספים ומנהלה… זו צריכה להיות פעולה בודדת בתיקיית ועד הבית"):
+   an action of the area itself ("area:<id>" in its projects) with action.folder = the folder's name; it shows in the folder, not under "כללי" */
+const folderActs = (scope, name) => scope.startsWith("area:") ? actionsOf(scope).filter(a=>folderOf(a)===name) : [];
+const foldersIn = scope => [...new Set([...[...projects.values()].filter(p=>folderScope(p)===scope).map(folderOf), ...(scope.startsWith("area:") ? openActions(scope).map(folderOf) : [])].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"he"));
+/* an area's projects with its folder actions added at the end, for foldered(): {_a:action, folder} */
+const withFolderActs = (list, arId) => [...list, ...shownActions(areaKey(arId)).filter(a=>folderOf(a)).map(a=>({_a:a, folder:a.folder}))];
 /* the rows of a place with its folders folded in: row(p) makes one row (an element or a fragment) */
 function foldered(items, scope, row, opts={}){
   // "שוטף" (13 Dec 2026, Matityahu: "השוטף הוא ברמת היררכיה כמו פרויקט, ואת המשימות בו אפשר לחלק לתיקיות"): an area's routine ("שוטף")
@@ -5445,12 +5453,12 @@ function folderMenu(scope, name, x, rect){
   const el=openPop("pop", x, rect), box=document.createElement("div"); box.className="pop-list";
   const inp=document.createElement("input"); inp.className="pop-filter"; inp.value=name; inp.maxLength=40; inp.setAttribute("aria-label","שם התיקייה");
   const save=async()=>{ const v=inp.value.trim().replace(/\s+/g," "); closeMenu(); if (!v || v===name) return;
-    try{ for (const p of folderMembers(scope, name)) await store.updateProject(p.id, {folder:v});
+    try{ for (const p of folderMembers(scope, name)) await store.updateProject(p.id, {folder:v}); for (const a of folderActs(scope, name)) await store.updateAction(a.id, {folder:v});
       const k=scope+"/"+name; if (folderShut.delete(k)){ folderShut.add(scope+"/"+v); try{ localStorage.setItem(FOLD_SHUT_LS, JSON.stringify([...folderShut])); }catch(e){} } render(); }catch(e){ report(e); } };
   inp.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); save(); } });
   const ok=document.createElement("button"); ok.type="button"; ok.className="pop-item"; ok.textContent="לשמור את השם"; ok.addEventListener("click", save);
   const rm=document.createElement("button"); rm.type="button"; rm.className="pop-item"; rm.textContent="לפרק את התיקייה (מה שבתוכה נשאר)";
-  rm.addEventListener("click", async()=>{ closeMenu(); try{ for (const p of folderMembers(scope, name)) await store.updateProject(p.id, {folder:null}); }catch(e){ report(e); } });
+  rm.addEventListener("click", async()=>{ closeMenu(); try{ for (const p of folderMembers(scope, name)) await store.updateProject(p.id, {folder:null}); for (const a of folderActs(scope, name)) await store.updateAction(a.id, {folder:null}); }catch(e){ report(e); } });
   box.append(inp, ok, rm);
   if (scope==="lists" && mcpNs){ const fs=folderSyncOf(name), sb=document.createElement("button"); sb.type="button"; sb.className="pop-item";
     if (fs){ sb.textContent="לבטל את הסנכרון עם Todoist ("+fs.name+")"; sb.addEventListener("click", ()=>{ closeMenu(); folderSyncOff(name); }); }
@@ -6910,7 +6918,7 @@ function buildSortPanel(panel, S, getText, repaint, opts={}){
     const general = k==="item" ? null : ar.name+" · כללי";
     if ((k==="idea"||k==="ref") && !S.dest && !S.newOn) S.dest=ak;   // the area itself first, chosen unless something else is
     const chips=[];
-    if (general) chips.push(chipB(general, S.dest===ak, ()=>set({dest:ak, newOn:false})));
+    if (general) chips.push(chipB(general, S.dest===ak && !sgFolder(S), ()=>set({dest:ak, newOn:false, folder:null})));
     for (const p of list) chips.push(chipB(p.name, S.dest===p.id, ()=>set({dest:S.dest===p.id?null:p.id, newOn:false})));
     chips.push(chipB(k==="item"?"+ רשימה חדשה":"+ פרויקט חדש", S.newOn, ()=>set({newOn:!S.newOn, dest:null, focusIn:"new"})));
     line("לאן", chips);
@@ -7010,12 +7018,13 @@ async function sortSaveCore(S, t, id){
   const also = k==="item" ? sgAlso({...S, dest}) : [];
   if (id){ if (t!==actions.get(id)?.text) await Actions.rename(id, t); await Actions.setProjects(id, [dest, ...also]); }
   else { nid=await Actions.add(dest, t); if (also.length) await Actions.setProjects(nid, [dest, ...also]); }
+  { const f = dest===S.dest ? sgFolder(S) : null; if (f || actions.get(nid)?.folder) await store.updateAction(nid, {folder:f}); }   // into an area's folder, or out of one
   if (k==="idea" || k==="ref") await store.updateAction(nid, k==="ref"?{ref:true}:{idea:true}); else { await draftDates(nid, dr, k==="follow" ? who : null); if (Array.isArray(S.tags) && S.tags.length) await store.updateAction(nid, {tags:S.tags}); }
   if (ag) await store.updateAction(nid, {agenda:ag.id});
   let later=false;
   // sorted into a project: always one of its next actions (11 Dec 2026)
   if (nxP){ const on = S.nx ?? true; if (on) await setNx(dest, nid, true); else if (!hadNext || actions.get(nid)?.nx) await store.updateAction(nid, {nx:false}); later=!on; }
-  const nm=containerName(dest)||"";
+  const nm=(containerName(dest)||"")+(dest===S.dest && sgFolder(S) ? " · "+sgFolder(S) : "");   // an area's folder by name
   // the first time an action goes to "בהמשך" (Noa: "איפה המשימה שלי?"): one sentence on where it is
   if (later){ let seen=false; try{ seen=localStorage.getItem("gtd-hint-later")==="1"; localStorage.setItem("gtd-hint-later","1"); }catch(e){}
     if (!seen) return "נוסף ל״בהמשך״ של "+nm+". ב״הפעולות הבאות״ מופיעה רק הבאה של כל פרויקט – השאר מחכות בדף הפרויקט."; }
@@ -7561,6 +7570,8 @@ function sgApply(S, g){
 }
 const sgAgenda = S => S.kind==="action" && (!!S.person || (S.personNew && !!(S.personName||"").trim()));
 const sgPersonName = S => S.person ? (people.find(p=>p.id===S.person)?.name||"") : (S.personNew ? personName(S.personName) : "");
+/* the area folder chosen for a single action (16 Dec 2026): only while the place is still that area */
+const sgFolder = S => S.folder && isAreaKey(S.dest) && S.folderAt===S.dest ? S.folder : null;
 function sgDestLabel(d){ if (!d) return ""; if (isAreaKey(d)) return (areaById(d.slice(5))?.name||"")+" · כללי"; return projLabel(projects.get(d)); }
 function sgDestOk(d, k){
   if (!d) return false;
@@ -7595,7 +7606,7 @@ function sgParts(S){
     if (sgNeedsDest(S)){
       if (S.newOn) add("dest", (S.kind==="item"?"רשימה חדשה: ":"פרויקט חדש: ")+S.newName, {conn:"ב", need:!S.newName.trim(), hue:S.area && S.kind!=="item" ? areaById(S.area)?.hue : null});
       else { const l=sgDestLabel(S.dest) ? [sgDestLabel(S.dest), ...sgAlso(S).map(l=>projects.get(l).name)].join(" + ") : "";
-        if (l) add("dest", S.kind==="item" ? "רשימת "+l : isAreaKey(S.dest) ? heIn(l) : l, {conn:"ב", hue:S.kind==="item" ? null : hueOf(S.dest)}); else add("dest", S.kind==="item" ? "לאיזו רשימה?" : "לאן?", {need:true}); }
+        if (l) add("dest", S.kind==="item" ? "רשימת "+l : isAreaKey(S.dest) ? (sgFolder(S) ? heIn(areaById(S.dest.slice(5))?.name||"")+" · "+sgFolder(S) : heIn(l)) : l, {conn:"ב", hue:S.kind==="item" ? null : hueOf(S.dest)}); else add("dest", S.kind==="item" ? "לאיזו רשימה?" : "לאן?", {need:true}); }
       if (S.newOn && S.kind!=="item"){ const n=S.area ? areaById(S.area)?.name||"" : ""; add("area", n ? heIn(n) : "באיזה תחום?", {conn:n ? "ב" : "", need:!n, hue:S.area ? areaById(S.area)?.hue : null}); }   // a guessed area is trusted and stays in the sentence (8 Dec, Matityahu: "לסמוך על הניחוש, בלי לשאול שוב")
     }
     // no "הבאה"/"בהמשך" choice here (11 Dec 2026, Matityahu: "משימה היא תמיד הבאה אם מוסיפים אותה בממשק ההוספה. המקום לתכנן מה עכשיו ומה בהמשך הוא בדף הפרויקט")   // after "לאן": what comes and goes is last, the buttons before it stay put (Yoav, 7 Dec 2026)
@@ -8264,7 +8275,7 @@ function sortRemember(S){
     const pid = S.person || (S.personNew ? personByName(S.personName)?.id : null) || null;
     if (sgAgenda(S)){ if (pid && d){ localStorage.setItem("gtd-sort-recent", JSON.stringify([d, ...sortRecent().filter(x=>x!==d)].slice(0,8))); localStorage.setItem("gtd-sort-last", JSON.stringify({kind:"agenda", person:pid, dest:d})); } return; }
     if (!d || ["done","project","event"].includes(S.kind)) return;
-    localStorage.setItem("gtd-sort-recent", JSON.stringify([d, ...sortRecent().filter(x=>x!==d)].slice(0,8)));
+    { const r=d+(sgFolder(S) && d===S.dest ? "/"+sgFolder(S) : ""); localStorage.setItem("gtd-sort-recent", JSON.stringify([r, ...sortRecent().filter(x=>x!==r)].slice(0,8))); }   // a folder too
     localStorage.setItem("gtd-sort-last", JSON.stringify({kind:S.kind, dest:d, person:S.kind==="follow"?pid:null}));
   }catch(e){}
 }
@@ -8287,21 +8298,22 @@ function sgDestPicker(S, done, opts={}){
   const inp=document.createElement("input"); inp.className="pop-filter sg-q-in"; inp.placeholder = k==="item" ? "איזו רשימה? חיפוש…" : "לאן? חיפוש…"; inp.autocomplete="off"; inp.setAttribute("aria-label","לאן");
   const list=document.createElement("div"); list.className="sg-plist";
   const all=()=>{ const out=[];
-    if (k!=="item") for (const ar of areasList()) out.push({id:areaKey(ar.id), name:ar.name+" · כללי", area:ar.id, hue:ar.hue||"a8", sub:""});
+    if (k!=="item") for (const ar of areasList()){ out.push({id:areaKey(ar.id), key:areaKey(ar.id), name:ar.name+" · כללי", area:ar.id, hue:ar.hue||"a8", sub:""});
+      if (k!=="project") for (const f of foldersIn(areaKey(ar.id))) out.push({id:areaKey(ar.id), fold:f, key:areaKey(ar.id)+"/"+f, name:ar.name+" · "+f, area:ar.id, hue:ar.hue||"a8", sub:""}); }   // a folder of the area: a single action in it (16 Dec 2026)
     for (const p of projectList()){ const isL=kindOf(p)==="list"; if (k==="item" ? !isL : (k==="action"||k==="follow") ? isL : false) continue;
-      out.push({id:p.id, name:projLabel(p), area:p.area||null, hue:areaById(p.area)?.hue||"a8", sub:areaById(p.area)?.name||""}); }
+      out.push({id:p.id, key:p.id, name:projLabel(p), area:p.area||null, hue:areaById(p.area)?.hue||"a8", sub:areaById(p.area)?.name||""}); }
     return out; };
-  const pick=x=>{ S.dest=x.id; S.area=x.area||S.area; S.newOn=false; S.touched=true; S.auto?.delete("dest"); S.edit=null; done(); };
+  const pick=x=>{ S.dest=x.id; S.folder=x.fold||null; S.folderAt=x.id; S.area=x.area||S.area; S.newOn=false; S.touched=true; S.auto?.delete("dest"); S.edit=null; done(); };
   const draw=()=>{
-    const q=inp.value.trim(), c=all(); list.replaceChildren(); let rows;
+    const q=inp.value.trim(), c=all(), curKey=S.dest ? S.dest+(sgFolder(S) ? "/"+sgFolder(S) : "") : null; list.replaceChildren(); let rows;
     // 7 Dec 2026 (Yoav): a new project/list is the first row, always; with nothing typed it asks for the name
     if (!opts.noNew){ const b=document.createElement("button"); b.type="button"; b.className="sg-prow new"; b.textContent=(k==="item"?"+ רשימה חדשה":"+ פרויקט חדש")+(q ? ": "+q : "…");
       b.addEventListener("click", ()=>{ if (!q){ inp.placeholder = k==="item" ? "שם הרשימה החדשה" : "שם הפרויקט החדש"; inp.focus(); return; }
         S.newOn=true; S.newName=q; S.dest=null; S.touched=true; S.auto?.delete("dest"); S.edit = k==="item" || S.area ? null : "area"; done(); }); list.append(b); }
-    if (!q){ const rec=sortRecent().filter(id=>c.some(x=>x.id===id)); const first=[...new Set([S.dest, ...rec].filter(id=>id && c.some(x=>x.id===id)))];
-      rows=[...first.map(id=>c.find(x=>x.id===id)), ...c.filter(x=>!first.includes(x.id) && (S.area && k!=="item" ? x.area===S.area : true))].slice(0,8); }
+    if (!q){ const rec=sortRecent().filter(id=>c.some(x=>x.key===id)); const first=[...new Set([curKey, ...rec].filter(id=>id && c.some(x=>x.key===id)))];
+      rows=[...first.map(id=>c.find(x=>x.key===id)), ...c.filter(x=>!first.includes(x.key) && (S.area && k!=="item" ? x.area===S.area : true))].slice(0,8); }
     else { const ws=normTxt(q).split(" ").filter(Boolean); rows=c.filter(x=>{ const h=" "+normTxt(x.name+" "+x.sub); return ws.every(w=>h.includes(" "+w) || h.includes(" "+sgStrip(w)) || h.includes(w)); }).slice(0,12); }
-    for (const x of rows){ const b=document.createElement("button"); b.type="button"; b.className="sg-prow"+(x.id===S.dest?" on":""); b.style.setProperty("--c",`var(--${x.hue})`);
+    for (const x of rows){ const b=document.createElement("button"); b.type="button"; b.className="sg-prow"+(x.key===curKey?" on":""); b.style.setProperty("--c",`var(--${x.hue})`);
       const dot=document.createElement("span"); dot.className="dot"; const nm=document.createElement("span"); nm.textContent=x.name; b.append(dot, nm);
       if (x.sub){ const s=document.createElement("span"); s.className="sub"; s.textContent=x.sub; b.append(s); }
       b.addEventListener("click", ()=>pick(x)); list.append(b); }
@@ -12138,11 +12150,11 @@ function renderDeskArea(view, ar, list){
   view.className="dk-view dk-area"; view.removeAttribute("style"); view.style.setProperty("--c",`var(--${ar.hue||"a8"})`);
   const frag=document.createDocumentFragment();
   frag.append(dkHead(ar.name, null, ar.hue||"a8"));
-  const gen=openActions(areaKey(ar.id)).filter(a=>!isHidden(a));
+  const gen=openActions(areaKey(ar.id)).filter(a=>!isHidden(a) && !folderOf(a));   // those in a folder are in it
   const sec=dkEl("div","dk-out");
   if (gen.length){ const g=dkEl("section","dk-group"); g.append(dkEl("h3","dk-gh","כללי"));
     for (const a of gen) g.append(dkRow(a, {pid:areaKey(ar.id)})); sec.append(g); }
-  sec.append(...foldered(list, "area:"+ar.id, p=>{ const fr=document.createDocumentFragment();
+  sec.append(...foldered(withFolderActs(list, ar.id), "area:"+ar.id, p=>{ if (p._a) return dkRow(p._a, {pid:areaKey(ar.id)}); const fr=document.createDocumentFragment();
     const k=kindOf(p), open=dkOutOpen.has(p.id);
     const r=dkEl("div","dk-o"+(open?" open":"")+(k!=="project"?" k-"+k:"")); r.dataset.drop=p.id;
     const tg=dkEl("button","dn-tg"); tg.setAttribute("aria-label", open ? "לקפל" : "לפתוח"); tg.setAttribute("aria-expanded",String(open)); tg.append(svgIcon("chev"));
@@ -12162,7 +12174,7 @@ function renderDeskArea(view, ar, list){
       fr.append(body); }
     return fr;
   }));
-  if (!list.length && !gen.length) sec.append(dkEl("p","dk-empty","עוד אין כאן פרויקטים"));
+  if (!list.length && !openActions(areaKey(ar.id)).some(a=>!isHidden(a))) sec.append(dkEl("p","dk-empty","עוד אין כאן פרויקטים"));
   frag.append(sec);
   { const ak=areaKey(ar.id), ids=ideasOf(ar.id), open=dkFoldOpen.has(ak+":i") || rvIdeasNow();   // the area's own ideas (layer 3)
     const b=foldBtn(ids.length ? "רעיונות · "+ids.length : "רעיונות", open, ()=>{ if (open) dkFoldOpen.delete(ak+":i"); else dkFoldOpen.add(ak+":i"); render(); }); b.classList.add("dk-fold"); frag.append(b);
