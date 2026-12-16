@@ -2601,7 +2601,7 @@ function renderHomeMap(view, areas, byArea){
     const rn=document.createElement("span"); rn.className="bm-rn"; rn.textContent=ar.name;
     const rart=artEl(ar.id); rh.append(rart, rn); rh.addEventListener("click", ()=>go(ar.id)); longPress(rh, ()=>true, x=>areaMenu(ar, x, rh.getBoundingClientRect(), rart));
     const body=document.createElement("div"); body.className="hb-body";
-    for (const p of r.list){ const c=bmCard(p); if (kindOf(p)==="project" && actionsReady){ const w=projWaiting(p.id); if (w) c.append(eyeMark(waitTitle(w))); } body.append(c); }
+    for (const p of r.list){ const c=bmCard(p); if (kindOf(p)==="project" && actionsReady){ const w=projHeld(p.id); if (w) c.append(eyeMark(heldTitle(w))); } body.append(c); }
     if (r.singles.length){ const c=document.createElement("button"); c.type="button"; c.className="bm-card singles"; const t=document.createElement("span"); t.className="bm-t";
       const nm=document.createElement("span"); nm.className="bm-name"; nm.textContent="כללי"; const nx=document.createElement("span"); nx.className="bm-next"; nx.textContent=r.singles.map(a=>a.text).join(" · ");
       t.append(nm,nx); c.append(t); c.addEventListener("click", ()=>go(ar.id)); body.append(c); }
@@ -2678,7 +2678,7 @@ function renderHomeMap(view, areas, byArea){
 }
 /* inside an area: projects with no next action first, then projects, routines, lists; each by its own order */
 function areaSort(l){
-  const rank=p=>{ const k=kindOf(p); if (k==="project") return actionsReady && !nextAction(p.id) && !projWaiting(p.id) ? 0 : 1; return k==="routine" ? 2 : 3; };
+  const rank=p=>{ const k=kindOf(p); if (k==="project") return actionsReady && !nextAction(p.id) && !projHeld(p.id) ? 0 : 1; return k==="routine" ? 2 : 3; };
   const r=new Map(l.map(p=>[p.id,rank(p)]));
   return l.sort((a,b)=>((b.fav?1:0)-(a.fav?1:0)) || (r.get(a.id)-r.get(b.id)) || ((a.order??1e9)-(b.order??1e9)) || ((a.createdAt||0)-(b.createdAt||0)));
 }
@@ -3846,8 +3846,8 @@ function projRow(p, a){
       if (pds.some(e=>e.d<todayStr())) m.classList.add("over"); t.append(m); } } }
   b.append(t);
   if (KINDS[kindOf(p)].mark){ const K=KINDS[kindOf(p)]; const m=document.createElement("span"); m.className="kind-mark"; m.setAttribute("role","img"); m.setAttribute("aria-label",K.label); m.title=K.label; m.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${K.mark}"/></svg>`; b.append(m); }
-  else if (KINDS[kindOf(p)].stalls && actionsReady && !nextAction(p.id) && !projWaiting(p.id) && !drawing.has(p.id)){ const dot=document.createElement("span"); dot.className="stall"; dot.setAttribute("role","img"); dot.setAttribute("aria-label","אין פעולה הבאה"); dot.title="אין פעולה הבאה"; b.append(dot); }
-  else if (KINDS[kindOf(p)].stalls && actionsReady && projWaiting(p.id)) b.append(eyeMark(waitTitle(projWaiting(p.id))));
+  else if (KINDS[kindOf(p)].stalls && actionsReady && !nextAction(p.id) && !projHeld(p.id) && !drawing.has(p.id)){ const dot=document.createElement("span"); dot.className="stall"; dot.setAttribute("role","img"); dot.setAttribute("aria-label","אין פעולה הבאה"); dot.title="אין פעולה הבאה"; b.append(dot); }
+  else if (KINDS[kindOf(p)].stalls && actionsReady && projHeld(p.id)) b.append(eyeMark(heldTitle(projHeld(p.id))));
   // tap = open; hold = menu (move / delete); keep holding and move = drag to reorder
   let timer=null, sx=0, sy=0, fired=false, down=false, onIcon=false;
   const cancel=()=>{ clearTimeout(timer); timer=null; };
@@ -4382,6 +4382,12 @@ function nxChip(aid, pid, named){
 /* a project whose first step is parked with someone else (a follow-up not yet due): it is not missing a next action */
 const followParked = a => isFollow(a) && isHidden(a);
 const projWaiting = pid => nextAction(pid) ? null : (openActions(pid).find(followParked) || null);
+/* a project on hold (16 Dec 2026, Matityahu: "חסר לי מידע על זה שזה בהמתנה"): no next action and nothing waits with someone, but an action
+   shows only from a day ("מ־" / "להשהות עד…") – it is "בהמתנה עד <יום>", not stuck */
+const projPaused = pid => nextAction(pid) || projWaiting(pid) ? null : actionsOf(pid).filter(a=>!a.done && !a.idea && !a.ref && !a.milestone && hideUntil(a) && isHidden(a)).sort((x,y)=>hideUntil(x)<hideUntil(y)?-1:1)[0] || null;
+const projHeld = pid => projWaiting(pid) || projPaused(pid);
+const pauseText = a => "בהמתנה עד "+fmtDue(hideUntil(a), null);
+const heldTitle = a => isFollow(a) ? waitTitle(a) : pauseText(a)+": "+a.text;
 const waitingLabel = a => { const f=datesOf(a).find(e=>e.k==="follow"); return waitText(a.waiting)+(f ? " · "+entryLabel(f,a) : ""); };   // "later" (someday) actions never count as the next one
 
 /* ---------- The backup (8 Dec 2026, Matityahu: "גיבוי – תוסיף את זה"). Once a day, on the first load of the day (owner, db only),
@@ -5967,6 +5973,7 @@ function renderDialog(fresh){
     rest.splice(0, rest.length, ...act.filter(a=>!today.includes(a) && !tomorrow.includes(a)));
   }
   if (waitA) sec.append(parkCard(id, waitA));
+  else if (!byDay && !nxts.length){ const pz=projPaused(id); if (pz) sec.append(parkCard(id, pz)); }
   const mss = byDay ? [] : milestonesOf(id);
   if (byDay){
     if (rest.length){
@@ -6084,11 +6091,11 @@ let dlgCfg={pid:null, open:false};   // the ⋯ settings of the open project win
 let dlgPart={pid:null, part:null};   // the part a new action from the gate goes into   // the action shown as "next" in the open project window (its order is kept first when dragging the rest)
 /* a project whose next step waits on someone else: one card in place of "the next action" */
 function parkCard(pid, a){
-  const f=datesOf(a).find(e=>e.k==="follow");
+  const pz=!isFollow(a), f=pz ? null : datesOf(a).find(e=>e.k==="follow");   // or on hold: "בהמתנה עד <יום>", the action under it
   const c=document.createElement("div"); c.className="park-card";
-  c.append(eyeMark(waitTitle(a)));
+  c.append(eyeMark(heldTitle(a)));
   const b=document.createElement("div"); b.className="pc-body";
-  const who=document.createElement("button"); who.type="button"; who.className="pc-who"; who.textContent=waitText(a.waiting); who.addEventListener("click", ()=>openActionDetail(a.id));
+  const who=document.createElement("button"); who.type="button"; who.className="pc-who"; who.textContent=pz ? pauseText(a) : waitText(a.waiting); who.addEventListener("click", ()=>openActionDetail(a.id));
   b.append(who);
   if (f){ const d=document.createElement("button"); d.type="button"; d.className="due fu pc-d"; d.textContent=followWhen(f.d); d.addEventListener("click", ev=>openDatePicker(a.id, d.getBoundingClientRect(), ev.clientX)); b.append(d); }
   const auto=isWaitText(a.text);
@@ -6371,6 +6378,7 @@ function ppSide(pid){
   const op=openActions(pid), nx=nextActions(pid);
   { const s=ppEl("section","pp-box"); s.append(ppEl("h3","pp-h","עכשיו"));
     if (nx.length){ const l=ppEl("div","later-list"); for (const a of nx){ const r=stepRow(pid, a, "flat"); const tg=partTag(pid,a); if (tg) r.querySelector(".meta-s")?.prepend(tg); l.append(r); } s.append(l); }
+    else if (projHeld(pid)) s.append(parkCard(pid, projHeld(pid)));   // waiting, or on hold until a day
     else s.append(ppEl("p","ad-none","אין פעולה הבאה"));
     const nLater=op.filter(a=>!nx.includes(a) && !isHidden(a)).length; if (nLater) s.append(ppEl("p","pp-note","בהמשך: "+nLater));
     const waits=op.filter(a=>isFollow(a));
@@ -9051,6 +9059,7 @@ function bmCard(p){
     const n=nextAction(p.id);
     if (n){ sub.textContent=n.text; if (shownDates(n).length){ const d=document.createElement("span"); d.className="bm-due"+(hasDate(n,"deadline")?" dl":"")+(isFollow(n)?" fu":""); d.textContent=" · "+dueLabel(n); sub.append(d); } }
     else if (kind==="project" && projWaiting(p.id)){ sub.textContent=waitingLabel(projWaiting(p.id)); sub.classList.add("quiet"); }
+    else if (kind==="project" && projPaused(p.id)){ sub.textContent=heldTitle(projPaused(p.id)); sub.classList.add("quiet"); }
     else if (kind==="project"){ sub.textContent="אין פעולה הבאה"; sub.classList.add("stalled"); }
     else { sub.textContent=KINDS.routine.label; sub.classList.add("quiet"); }
   }
@@ -10915,10 +10924,10 @@ function renderReview(){
         const mv=rvBtn("להזיז", e=>{ const r=mv.getBoundingClientRect(); openMilestone(p.id, ms.id, r, e.clientX || r.left+r.width/2); rvHandle("ms:"+p.id); });
         row.append(rvBtn("כן", ()=>rvHandle("ms:"+p.id), "btn"), mv, rvBtn("לעדכן פעולה הבאה", ()=>rvProjCard(p.id, "action", "")));
       } else if (kd==="project"){
-        const w=projWaiting(p.id), pz=nextAction(p.id)||w ? null : actionsOf(p.id).filter(a=>!a.done && !a.idea && !a.ref && a.show==="date" && isHidden(a)).sort((x,y)=>(x.due?.d||"")<(y.due?.d||"")?-1:1)[0];   // paused ("להשהות עד…")
+        const w=projWaiting(p.id), pz=projPaused(p.id);   // paused ("להשהות עד…")
         const n=nextAction(p.id)||w||pz;
         const miss=partsNoNext(p.id);
-        say(pz && !miss.length ? "מושהה עד "+fmtDue(pz.due.d,null)+" (\""+pz.text+"\"). עדיין נכון?" : miss.length ? "עדיין רלוונטי? אין פעולה הבאה ב"+miss.map(x=>x.name).join(", ")+"." : w ? "עדיין רלוונטי? הוא מחכה למישהו אחר." : n ? "עדיין רלוונטי? והפעולה הבאה עדיין נכונה?" : "עדיין רלוונטי? אם כן, חסרה לו פעולה הבאה (או ממתין).");
+        say(pz && !miss.length ? "מושהה עד "+fmtDue(hideUntil(pz),null)+" (\""+pz.text+"\"). עדיין נכון?" : miss.length ? "עדיין רלוונטי? אין פעולה הבאה ב"+miss.map(x=>x.name).join(", ")+"." : w ? "עדיין רלוונטי? הוא מחכה למישהו אחר." : n ? "עדיין רלוונטי? והפעולה הבאה עדיין נכונה?" : "עדיין רלוונטי? אם כן, חסרה לו פעולה הבאה (או ממתין).");
         if (!w && Date.now()-last > 14*86400000) body.append(rvEl("p","rv-stuck","תקוע · אין פעילות כבר שבועיים"));
         const act=rvBtn("פעיל", ()=>rvHandle("p:"+p.id, true), "btn"); if (!n || miss.length){ act.disabled=true; act.title = miss.length ? "קודם פעולה הבאה לכל חלק" : "קודם פעולה הבאה"; }
         row.append(act,
@@ -11840,6 +11849,7 @@ function renderDeskProject(view, pid){
   if (KINDS[k].asList && listReuse(p) && listDoneOf(pid).length) frag.append(uncheckAllBtn(pid, true));
   const nx=new Set(KINDS[k].byDay || KINDS[k].asList ? [] : nextActions(pid).map(a=>a.id));
   const waits=hiddenActions(pid).filter(isFollow);   // 16 Dec 2026 (מתיתיה: "אם זה ממתין למישהו אחר, זה צריך להיראות בעמוד הפרויקט"): a follow-up stays in view here, not under "מוסתרות"
+  { const pz=k==="project" ? projPaused(pid) : null; if (pz && !waits.includes(pz)) waits.push(pz); }   // on hold until a day: that action in view too (16 Dec: "חסר לי מידע על זה שזה בהמתנה")
   const all=[...shownActions(pid), ...waits, ...(k==="project" ? msAllOf(pid) : [])].sort((x,y)=>{ const nxx=nx.has(x.id), nxy=nx.has(y.id); if (nxx!==nxy) return nxx ? -1 : 1; return ordKey(x,pid)-ordKey(y,pid); });
   const list=dkEl("div","dk-list");
   const drag={sel:".dk-list > .dr", onDrop:dkSaveOrder(pid)};
@@ -11873,7 +11883,7 @@ function renderDeskProject(view, pid){
   const fold=(key, label, n, build, always)=>{ if (!n && !always) return; const open=dkFoldOpen.has(pid+key) || (key===":i" && rvIdeasNow());
     const b=foldBtn(n ? label+" · "+n : label, open, ()=>{ if (open) dkFoldOpen.delete(pid+key); else dkFoldOpen.add(pid+key); render(); }); b.classList.add("dk-fold"); frag.append(b);
     if (open){ const w=dkEl("div","dk-foldbody"); w.append(...build()); frag.append(w); } };
-  const hid=hiddenActions(pid).filter(a=>!isFollow(a)); fold(":h","מוסתרות לבינתיים", hid.length, ()=>hid.map(a=>dkRow(a,{pid, cls:"hid"})));
+  const hid=hiddenActions(pid).filter(a=>!isFollow(a) && a!==projPaused(pid)); fold(":h","מוסתרות לבינתיים", hid.length, ()=>hid.map(a=>dkRow(a,{pid, cls:"hid"})));
   const ids=ideasIn(pid); fold(":i","רעיונות", ids.length, ()=>[...ids.map(it=>ideaRow(it, pid)), ideaForm(pid, "dkpIdea")], true);
   const refs=refsIn(pid); fold(":r","חומר עזר", refs.length, ()=>refs.map(refRow));
   if (!KINDS[k].asList) frag.append(...doneSection("p:"+pid, projDoneOf(pid), {desk:true}));
@@ -12175,7 +12185,7 @@ function renderDeskArea(view, ar, list){
     if (k!=="project") r.append(dkEl("span","dk-ok",KINDS[k]?.label||""));
     else { const ms=nextMilestone(p.id), pds=projDates(p);   // the next milestone rather than the far end (11 Dec 2026)
       if (ms) r.append(msMeta(ms, "dr-m ms-meta")); else if (pds.length) r.append(dkEl("span","dr-m"+(pds.some(e=>e.d<todayStr())?" over":""), pds.map(projDateLabel).join(" · ")));
-      if (!open){ const nx=nextActions(p.id)[0]; r.append(dkEl("span","dk-onx", nx ? nx.text : KINDS[k].stalls ? "אין פעולה הבאה" : "")); } }
+      if (!open){ const nx=nextActions(p.id)[0], hd=nx ? null : projHeld(p.id); r.append(dkEl("span","dk-onx"+(hd?" held":""), nx ? nx.text : hd ? heldTitle(hd) : KINDS[k].stalls ? "אין פעולה הבאה" : "")); } }
     fr.append(r);
     if (open){ const body=dkEl("div","dk-obody");
       const nxs=new Set(KINDS[k].byDay || KINDS[k].asList ? [] : nextActions(p.id).map(a=>a.id));
