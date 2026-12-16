@@ -6880,7 +6880,7 @@ function buildSortPanel(panel, S, getText, repaint, opts={}){
   }
   if (k==="project"){
     const fi=document.createElement("input"); fi.className="qs-in"; fi.maxLength=140; fi.value=S.first; fi.autocomplete="off"; fi.dataset.mem="1";
-    const ph=()=>{ fi.placeholder = S.park && S.park.on ? "מה אני צריך? (רשות)" : "הפעולה הראשונה (אפשר אחר כך)"; }; ph();
+    const ph=()=>{ fi.placeholder = S.park && S.park.on ? "מה אני צריך? (רשות)" : "מה הפעולה הבאה? (אפשר לדלג)"; }; ph();
     fi.addEventListener("input", ()=>{ S.first=fi.value; });
     const hint=document.createElement("p"); hint.className="qs-hint"; hint.textContent="הטקסט שלמעלה הוא שם הפרויקט";
     panel.append(hint);
@@ -6914,6 +6914,8 @@ async function sortSave(S, t, id, how){
   try{ if (S.kind!=="event") sgLearnSort(S, t, how); }catch(e){ console.warn("learn", e); }
   return msg;
 }
+/* a new project never starts without a next action (16 Dec 2026, מתיתיה: "אם אין צעד ראשון אז שהפעולה הבאה תוגדר כ'להחליט על הפעולה הבאה'") */
+const NEXT_DECIDE="להחליט על הפעולה הבאה";
 async function sortSaveCore(S, t, id){
   const k=S.kind; let dr=S.dr, who="";
   if (k==="done"){
@@ -6926,7 +6928,7 @@ async function sortSaveCore(S, t, id){
     if (dr.due) await setProjDates(pid, {deadline:{d:dr.due.d}});
     let first=S.first.trim().replace(/\s+/g," ");
     if (!first && S.park && S.park.on) first=waitText(S.park.who);   // parked with no first action: the follow-up item keeps it parked
-    if (first){ const nid=await Actions.add(pid, first); await applyPark(nid, S.park); }
+    { const nid=await Actions.add(pid, first || NEXT_DECIDE); if (first) await applyPark(nid, S.park); }
     if (id) await Actions.remove(id);
     return "נוצר פרויקט: "+t;
   }
@@ -8339,6 +8341,13 @@ function sortCard(card, S, ctx){
     if (people.length) ed.append(r); ed.append(f); card.append(ed);
     if (!people.length) setTimeout(()=>pi.focus(), 30);
   }
+  // a new project asks for its next action at once (16 Dec 2026, מתיתיה): one field, may stay empty – then "להחליט על הפעולה הבאה" (NEXT_DECIDE)
+  if (S.kind==="project" && S.edit!=="kind" && S.edit!=="area"){
+    const fi=document.createElement("input"); fi.className="qs-in sg-first"; fi.maxLength=140; fi.autocomplete="off"; fi.value=S.first||""; fi.placeholder="מה הפעולה הבאה? (אפשר לדלג)"; fi.setAttribute("aria-label","הפעולה הבאה של הפרויקט");
+    fi.addEventListener("input", ()=>{ S.first=fi.value; S.touched=true; });
+    fi.addEventListener("keydown", e=>{ if (e.key==="Enter"){ e.preventDefault(); fi.blur(); } });
+    card.append(fi);
+  }
   // "פרויקט חדש: …?" – offered, never chosen alone
   if (S.newSug && !S.newOn && sgNeedsDest(S) && S.kind!=="item" && !(S.dest && !isAreaKey(S.dest))){
     const o=document.createElement("button"); o.type="button"; o.className="sg-offer"; o.append(sparkMark(), document.createTextNode("פרויקט חדש: "+S.newSug+"?"));
@@ -9600,6 +9609,7 @@ async function addFromHint(raw, base){
     const pid=await addProject(text, area, "project"); if (!pid) return inbox();
     if (hd && !fol) await setProjDates(pid, {deadline:{d:hd}});
     let first=String(h.first||"").trim().replace(/\s+/g," ").slice(0,140);
+    if (!first && !fol) first=NEXT_DECIDE;
     if (!first && fol) first=waitText(wt);   // parked with no first action: the follow-up item keeps it parked
     if (first){ const nid=await Actions.add(pid, first); await store.updateAction(nid, extra); if (fol) await dateOn(nid); }
     else await store.updateProject(pid, {captureId:base.captureId});
@@ -10897,7 +10907,7 @@ function renderReview(){
       body.append(rvEl("p","rv-note",(all.length-left.length+1)+"/"+all.length));
       const row=rvEl("div","rv-row");
       row.append(rvBtn("להשאיר", ()=>rvHandle("i:"+it.id), "btn"),
-        rvBtn("לפרויקט", async()=>{ const id=await addProject(it.text, ar.id, "project"); if (id){ try{ await Actions.removeFrom(it.id, cont); }catch(e){ report(e); } toast("נוצר פרויקט ב"+ar.name); } rvHandle("i:"+it.id); }),
+        rvBtn("לפרויקט", async()=>{ const id=await addProject(it.text, ar.id, "project"); if (id){ try{ await Actions.add(id, NEXT_DECIDE); await Actions.removeFrom(it.id, cont); }catch(e){ report(e); } toast("נוצר פרויקט ב"+ar.name); } rvHandle("i:"+it.id); }),
         rvSure("idel:"+it.id, "למחוק", async()=>{ try{ await Actions.removeFrom(it.id, cont); }catch(e){ report(e); } rvHandle("i:"+it.id); }));
       body.append(row);
       noNext=true;
