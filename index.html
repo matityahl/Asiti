@@ -1816,6 +1816,10 @@ body.dk-dragging .dk-focus[data-drop]{border-style:dashed;border-color:color-mix
 .dk-hr span{position:absolute;right:0;top:-8px;font-size:10.5px;color:var(--muted);background:var(--bg);padding-inline-end:4px;direction:ltr;font-variant-numeric:tabular-nums}
 .dk-ev{position:absolute;right:40px;left:0;box-sizing:border-box;display:flex;flex-wrap:wrap;align-content:flex-start;gap:0 6px;overflow:hidden;border-radius:6px;padding:2px 7px;font-size:12px;line-height:1.35;background:color-mix(in oklab,var(--accent) 16%,var(--surface));border-inline-start:3px solid var(--accent);color:var(--ink);text-decoration:none}
 .dk-ev.past{opacity:.5}
+.dk-allday{position:relative}
+.cal-x{position:absolute;bottom:1px;inset-inline-end:2px;border:0;background:none;padding:0 4px;font:inherit;font-size:13px;line-height:1.2;color:var(--muted);cursor:pointer;opacity:0}
+.dk-ev:hover .cal-x,.dk-allday:hover .cal-x,.cal-x:focus-visible{opacity:1}.cal-x:hover{color:var(--ink)}
+.rv-links{display:flex;flex-wrap:wrap;gap:4px 14px}
 .dk-ev.cur{background:color-mix(in oklab,var(--accent) 26%,var(--surface))}
 .dk-evt{font-weight:600;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dk-evh{color:var(--muted);direction:ltr;font-variant-numeric:tabular-nums}
@@ -3320,6 +3324,7 @@ undoBtn.addEventListener("click", async ()=>{
     else if (st.kind==="toIdea"){ if (!projects.has(st.id)) await store.setProject(st.id, st.data); for (const x of st.acts) await store.setAction(x.id, x.data); if (actions.get(st.idea)) await store.deleteAction(st.idea); }
     else if (st.kind==="shotList"){ for (const x of st.list) await store.setAction(x.id, x.data); if (st.made && projects.has(st.made) && !actionsOf(st.made).length) await store.deleteProject(st.made); }
     else if (st.kind==="focus"){ await saveFocus({main:st.main, later:st.later}); }
+    else if (st.kind==="calhide"){ await calUnhide(st.id); }
     else if (st.kind==="moment" && momentOf(st.id)){ const cur=focusNow(); await saveMoments(moments.map(m=>m.id===st.id ? {...m, subs:st.subs} : m)); await saveFocus({main:st.id, later:[cur.main, ...cur.later].filter(i=>i && i!==st.id)}); }
   }catch(e){ report(e); }
 });
@@ -3664,7 +3669,7 @@ function renderNow(view, areas, rows){
   if (nowLaterOpen && calEv){ const ca=document.createElement(calEv.url?"a":"div"); ca.className="now-cal";
     if (calEv.url){ ca.href=calEv.url; ca.target="_blank"; ca.rel="noopener noreferrer"; }
     ca.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>';
-    const ct=document.createElement("span"); ct.textContent=calLabel(); ca.append(ct); scroll.append(ca);
+    const ct=document.createElement("span"); ct.textContent=calLabel(); ca.append(ct); calHideMenu(calEv, ca); scroll.append(ca);
     const pm=personIn(calEv.t+" "+(calEv.who||"")); if (pm){ const ag=agendaOf(pm.id).length, wt=waitingOn(pm).length, mn=mentionedIn(pm).length;
       if (ag || wt || mn){ const pb=document.createElement("button"); pb.type="button"; pb.className="now-meet"; pb.append(svgIcon("person"), document.createTextNode("פגישה עם "+pm.name+" · "+[ag?(ag===1?"נושא אחד":ag+" נושאים"):"", wt?(wt===1?"פריט אחד ממתין לו":wt+" פריטים ממתינים לו"):"", mn?"מוזכר ב־"+mn:""].filter(Boolean).join(", ")));
         pb.addEventListener("click", e=>openPerson(pm.id, pb.getBoundingClientRect(), e.clientX)); scroll.append(pb); } } }
@@ -6807,6 +6812,7 @@ function applySettingDocs(get){
   const ft=get("freeTime"); freeSlots=Array.isArray(ft&&ft.slots)?ft.slots.filter(x=>x && x.d && x.e>x.s):[];
   placeFromDoc(get("placeLast"));
   const am=get("afterMeet"); afterMeet=(am && am.ids && typeof am.ids==="object") ? am.ids : {};
+  const ch=get("calHide"); calHid=(ch && ch.ids && typeof ch.ids==="object") ? ch.ids : {};
 }
 let people=[];
 let nextOrder=[];   // settings.nextOrder.ids: the order dragged on "next actions", inside each area; an action not in it comes after, by date
@@ -9365,20 +9371,50 @@ function openActionMenu(aid, pid, x, rect){
 let mcpNs=null, importing=false;
 /* today's next event from Google Calendar, shown quietly on the "now" screen */
 let calEv=null, calTimer=0;
+/* ---------- the calendars (17 Dec 2026, Matityahu: "להציג גם את האירועים מהיומנים משפחה, תלמידים מתי ותכנון אישי"; no screen for choosing calendars).
+   calEvents(args) = list_events on each, merged and sorted; the primary failing fails it, another one failing is left out quietly.
+   One event can be hidden (settings.calHide {ids:{eventId:at}}; a repeating event's occurrence has its own id) – it is gone everywhere here. ---------- */
+const CAL_IDS=["primary",
+  "family09195239564745953782@group.calendar.google.com",                                       // משפחה
+  "3jus6dggenujtcrkg3oibrtbnk@group.calendar.google.com",                                       // תלמידים מתי
+  "768627baa93d99f9207b57a850b0e964b14d9c1d1fc3f27ff5527d02dc8db885@group.calendar.google.com"];  // תכנון אישי
+let calHid={};
+const calStart = e => { const s=e.start||{}; return s.dateTime ? new Date(s.dateTime).getTime() : s.date ? new Date(s.date+"T00:00:00").getTime() : 0; };
+async function calEvents(args){
+  const lists=await Promise.all(CAL_IDS.map(id=>mcpNs.callTool("Google Calendar","list_events",id==="primary" ? args : {...args, calendarId:id},{cache:false})
+    .then(r=>(r.payload&&r.payload.events)||[], err=>{ if (id==="primary") throw err; console.warn(err); return []; })));
+  const seen=new Set(), out=[];
+  for (const e of lists.flat()){ if (!e || e.status==="cancelled" || (e.id && calHid[e.id])) continue;
+    const k=(e.iCalUID||e.id||e.summary||"")+"|"+calStart(e); if (seen.has(k)) continue; seen.add(k); out.push(e); }   // the same event in two calendars – once
+  return out.sort((a,b)=>calStart(a)-calStart(b));
+}
+function calHide(e){
+  if (!e || !e.id) return;
+  const now=Date.now(), ids={}; for (const [k,v] of Object.entries(calHid)) if (now-v < 400*86400000) ids[k]=v;
+  ids[e.id]=now; calHid=ids; saveSetting("calHide", {ids});
+  calDay=calDay.filter(x=>x.id!==e.id); calAllDay=calAllDay.filter(x=>x.id!==e.id); calPast=calPast.filter(x=>x.id!==e.id);
+  if (calEv && calEv.id===e.id){ const n=Date.now(); calEv=calDay.find(x=>x.e.getTime()>n)||null; }
+  if (rvCal && rvCal.list){ rvCal.list=rvCal.list.filter(x=>x.id!==e.id); rvCal.cur=null; if (rvOn) renderReview(); }
+  setUndo({kind:"calhide", id:e.id}); toast("האירוע הוסתר"); render();
+}
+async function calUnhide(id){ const ids={...calHid}; delete ids[id]; calHid=ids; await saveSetting("calHide", {ids}); loadCal(); if (rvOn && rvCal && RV_CAL[rvCal.k] && mcpNs){ rvCal.list=null; renderReview(); rvLoadCal(RV_CAL[rvCal.k].back, rvCal.days); } }
+function calHideMenu(e, el){   // long press / right click on an event: one choice
+  longPress(el, ()=>true, x=>{ const pop=openPop("pop", x, el.getBoundingClientRect()); const b=document.createElement("button"); b.type="button"; b.className="pop-item"; b.textContent="להסתיר את האירוע";
+    b.addEventListener("click", ()=>{ closeMenu(); calHide(e); }); pop.replaceChildren(b); placeMenu(); });
+}
 let nowLaterOpen=true; try{ nowLaterOpen = localStorage.getItem("later-open")!=="0"; }catch(e){}
 async function loadCal(){
   if (!mcpNs) return;
   const n=new Date(), iso=d=>d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate())+"T"+pad2(d.getHours())+":"+pad2(d.getMinutes())+":00";
   const end=new Date(n.getFullYear(),n.getMonth(),n.getDate(),23,59,0), d0=new Date(n.getFullYear(),n.getMonth(),n.getDate(),0,0,0);
   try{
-    const r=await mcpNs.callTool("Google Calendar","list_events",{startTime:iso(d0), endTime:iso(end), orderBy:"startTime", pageSize:30},{cache:false});
-    const evs=(r.payload&&r.payload.events)||[];
+    const evs=await calEvents({startTime:iso(d0), endTime:iso(end), orderBy:"startTime", pageSize:30});
     const nowMs=Date.now();
     const e=evs.find(x=>x.start&&x.start.dateTime && x.status!=="cancelled" && new Date(x.end?.dateTime||x.start.dateTime).getTime()>nowMs);
     const evOf = x => ({id:x.id||"", t:x.summary||"", s:new Date(x.start.dateTime), e:new Date(x.end?.dateTime||x.start.dateTime), url:x.htmlLink||"", who:(x.attendees||[]).map(y=>[y.displayName||"", y.email||""].join(" ")).join(" ")});
     calEv = e ? evOf(e) : null;
     calDay = evs.filter(x=>x.start&&x.start.dateTime && x.status!=="cancelled").map(evOf);
-    calAllDay = evs.filter(x=>x.start&&x.start.date&&!x.start.dateTime && x.status!=="cancelled").map(x=>({t:x.summary||""}));
+    calAllDay = evs.filter(x=>x.start&&x.start.date&&!x.start.dateTime && x.status!=="cancelled").map(x=>({id:x.id||"", t:x.summary||""}));
     calPast = evs.filter(x=>x.start&&x.start.dateTime && x.status!=="cancelled" && new Date(x.end?.dateTime||x.start.dateTime).getTime()<=nowMs).map(evOf);
   }catch(err){ calEv=null; calDay=[]; calAllDay=[]; }
   if ((location.hash||"")===""||(location.hash||"")==="#") { try{ render(); }catch(_){} }
@@ -9454,8 +9490,7 @@ function openAfterMeet(m, rect, x){
 async function freeWindows(mins){
   const n=new Date(), iso=d=>d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate())+"T"+pad2(d.getHours())+":"+pad2(d.getMinutes())+":00";
   const to=new Date(n.getFullYear(), n.getMonth(), n.getDate()+7, 23, 59);
-  const r=await mcpNs.callTool("Google Calendar","list_events",{startTime:iso(n), endTime:iso(to), orderBy:"startTime", pageSize:250},{cache:false});
-  const busy=((r.payload&&r.payload.events)||[]).filter(e=>e.status!=="cancelled" && e.start && e.start.dateTime && e.transparency!=="transparent")
+  const busy=(await calEvents({startTime:iso(n), endTime:iso(to), orderBy:"startTime", pageSize:250})).filter(e=>e.status!=="cancelled" && e.start && e.start.dateTime && e.transparency!=="transparent")
     .map(e=>[new Date(e.start.dateTime).getTime(), new Date(e.end?.dateTime||e.start.dateTime).getTime()]).sort((a,b)=>a[0]-b[0]);
   const out=[], q=15*60000, soon=Math.ceil((Date.now()+15*60000)/q)*q;
   for (let i=0; i<8 && out.length<3; i++){
@@ -10785,8 +10820,10 @@ function renderReview(){
         const adv=()=>{ rvPush(); rvBackTo=null; rvCal.i++; saveReview(); renderReview(); };
         row.append(rvBtn("לדלי", async()=>{ const ls=rvLines(ta); if (!ls.length){ ta.focus(); return; } ta.value=""; try{ await rvToInbox(ls); }catch(er){ report(er); } adv(); }, "btn"),
           rvBtn("הבא", adv));
-        body.append(ta, row,
-          rvBtn("לא לשאול על זה יותר", ()=>{ const t=(e.t||"").trim(); if (t && !reviewSkip.includes(t)){ reviewSkip=[...reviewSkip, t].slice(-200); saveSkip(); } renderReview(); }, "rv-link"));
+        const ln=rvEl("div","rv-links");
+        ln.append(rvBtn("לא לשאול על זה יותר", ()=>{ const t=(e.t||"").trim(); if (t && !reviewSkip.includes(t)){ reviewSkip=[...reviewSkip, t].slice(-200); saveSkip(); } renderReview(); }, "rv-link"));
+        if (e.id) ln.append(rvBtn("להסתיר את האירוע", ()=>calHide(e), "rv-link"));
+        body.append(ta, row, ln);
         calAsking=true;
       }
     }
@@ -11334,8 +11371,7 @@ async function rvLoadCal(back, days){
   if (rvCal===want){ want.day0=new Date(n.getFullYear(), n.getMonth(), n.getDate()-(back?nb:0)); want.days=back?nb+1:(days||14); }
   try{
     if (!mcpNs) throw new Error("no mcp");
-    const r=await mcpNs.callTool("Google Calendar","list_events",{startTime:iso(from), endTime:iso(to), orderBy:"startTime", pageSize:250},{cache:false});
-    const evs=((r.payload&&r.payload.events)||[]).filter(e=>e.status!=="cancelled");
+    const evs=await calEvents({startTime:iso(from), endTime:iso(to), orderBy:"startTime", pageSize:250});
     const fmt=e=>{ const s=e.start||{}; if (s.dateTime){ const d=new Date(s.dateTime); return d.toLocaleDateString("he-IL",{weekday:"short", day:"numeric", month:"short"})+" · "+pad2(d.getHours())+":"+pad2(d.getMinutes()); }
       return s.date ? new Date(s.date+"T12:00:00").toLocaleDateString("he-IL",{weekday:"short", day:"numeric", month:"short"}) : ""; };
     const se=e=>{ const s=e.start||{}, en=e.end||{};
@@ -12146,10 +12182,15 @@ function renderDeskToday(view){
   view.replaceChildren(main);
   if (mcpNs) view.append(dkCalStrip());
 }
+function calHideX(e, el){   // on the computer: a small × on hover (and right click), like "איור חדש"
+  if (!e.id) return; calHideMenu(e, el);
+  const x=dkEl("button","cal-x","×"); x.title="להסתיר את האירוע"; x.setAttribute("aria-label","להסתיר את האירוע");
+  x.addEventListener("pointerdown", ev=>ev.stopPropagation()); x.addEventListener("click", ev=>{ ev.preventDefault(); ev.stopPropagation(); calHide(e); }); el.append(x);
+}
 function dkCalStrip(){
   const s=dkEl("aside","dk-cal"); s.setAttribute("aria-label","היומן של היום");
   s.append(dkEl("p","dk-calh","יומן"));
-  for (const e of calAllDay) s.append(dkEl("p","dk-allday",e.t));
+  for (const e of calAllDay){ const r=dkEl("p","dk-allday",e.t); calHideX(e, r); s.append(r); }
   const evs=calDay;
   const H=44, now=new Date(), hr=d=>d.getHours()+d.getMinutes()/60;
   const h0=Math.min(8, ...evs.map(e=>Math.floor(hr(e.s)))), h1=shabH1(now, Math.max(20, ...evs.map(e=>Math.ceil(hr(e.e)||0))));
@@ -12164,7 +12205,7 @@ function dkCalStrip(){
     const pm=personIn((e.t||"")+" "+(e.who||""));
     if (pm){ const n=agendaOf(pm.id).length+waitingOn(pm).length+mentionedIn(pm).length;
       if (n){ const m=dkEl("button","dk-evp","מוזכר ב־"+n); m.title=pm.name; m.addEventListener("click", ev=>{ ev.preventDefault(); ev.stopPropagation(); dkGo("u:"+pm.id); }); b.append(m); } }
-    g.append(b);
+    calHideX(e, b); g.append(b);
   }
   shabPaint(g, now, h0, h1, H);   // Shabbat (11 Dec 2026)
   const nh=hr(now); if (nh>=h0 && nh<=h1){ const nl=dkEl("div","dk-now"); nl.style.top=((nh-h0)*H)+"px"; g.append(nl); }
