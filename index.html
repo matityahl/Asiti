@@ -1808,7 +1808,12 @@ body.dk-dragging .dk-focus[data-drop]{border-style:dashed;border-color:color-mix
 .dk-place{align-self:flex-start;margin-top:14px}
 .dk-mom .dr-m{margin-inline-start:auto}
 .dk-cal{flex:none;width:230px;position:sticky;top:0;max-height:calc(100dvh - 120px);overflow:auto;border-inline-start:1px solid var(--line);padding-inline-start:14px}
-.dk-calh{margin:4px 0 8px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.dk-calh{display:block;margin:4px 0 8px;padding:0;background:none;border:0;font:inherit;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer}
+.dk-calh:hover{color:var(--ink);text-decoration:underline dotted}
+.cal-pick{min-width:190px}
+.cal-pick-h{margin:0 0 6px;font-weight:600}
+.cal-pick-row{display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer}
+.cal-pick-row input{margin:0;width:16px;height:16px;accent-color:var(--accent)}
 .dk-allday{margin:0 0 4px;font-size:12.5px;background:color-mix(in oklab,var(--accent) 12%,var(--surface));border-radius:6px;padding:3px 8px}
 .dk-calnone{margin:0 0 8px;font-size:12.5px;color:var(--muted)}
 .dk-grid{position:relative;margin-top:6px}
@@ -6806,6 +6811,7 @@ function applySettingDocs(get){
   const al=get("artlib"); artLib=Array.isArray(al&&al.items)?al.items.filter(x=>x && x.art):[];
   const ft=get("freeTime"); freeSlots=Array.isArray(ft&&ft.slots)?ft.slots.filter(x=>x && x.d && x.e>x.s):[];
   placeFromDoc(get("placeLast"));
+  const cs=get("calendars"); const was=JSON.stringify(calSel); calSel=Array.isArray(cs&&cs.ids) ? cs.ids.map(String) : null; if (mcpNs && was!==JSON.stringify(calSel)) setTimeout(loadCal, 0);
   const am=get("afterMeet"); afterMeet=(am && am.ids && typeof am.ids==="object") ? am.ids : {};
 }
 let people=[];
@@ -9366,13 +9372,59 @@ let mcpNs=null, importing=false;
 /* today's next event from Google Calendar, shown quietly on the "now" screen */
 let calEv=null, calTimer=0;
 let nowLaterOpen=true; try{ nowLaterOpen = localStorage.getItem("later-open")!=="0"; }catch(e){}
+/* ---------- Which calendars (17 Dec 2026, Matityahu: "רק היומן הראשי... להוסיף גם משפחה, תלמידים מתי ותכנון אישי, עם אפשרות בהגדרות לבחור").
+   settings.calendars = {ids:[calendarId|"primary"]}; no setting = the primary + CAL_DEF by name. Every read of the calendar goes through calList():
+   one list_events per chosen calendar, merged by start (the same event on two calendars once). New events still go to the primary. ---------- */
+const CAL_DEF=["משפחה","תלמידים מתי","תכנון אישי"];
+let calSel=null, calAll=null;   // calAll: [{id, name}] from list_calendars, once a session
+const calIsPrimary = c => c.primary || (c.id && c.id.includes("@") && !/@(group|import)\.|#/.test(c.id));
+async function calCals(){
+  if (calAll) return calAll;
+  const r=await mcpNs.callTool("Google Calendar","list_calendars",{pageSize:100},{cache:false});
+  const l=((r.payload&&r.payload.calendars)||r.payload?.items||[]).filter(c=>c && c.id);
+  calAll=l.map(c=>({id:calIsPrimary(c) ? "primary" : c.id, name:calIsPrimary(c) ? "היומן הראשי" : (c.summary||c.id)}));
+  calAll.sort((a,b)=>(b.id==="primary")-(a.id==="primary"));
+  if (!calAll.some(c=>c.id==="primary")) calAll.unshift({id:"primary", name:"היומן הראשי"});
+  return calAll;
+}
+async function calIds(){
+  if (calSel) return calSel;
+  let l=null; try{ l=await calCals(); }catch(e){ console.warn(e); return ["primary"]; }
+  return ["primary", ...l.filter(c=>CAL_DEF.includes(c.name)).map(c=>c.id)];
+}
+async function calList(args){
+  const ids=await calIds(); let fail=0, last=null;
+  const res=await Promise.all(ids.map(id=>mcpNs.callTool("Google Calendar","list_events",{...args, ...(id==="primary" ? {} : {calendarId:id})},{cache:false})
+    .then(r=>(r.payload&&r.payload.events)||[]).catch(e=>{ fail++; last=e; console.warn(e); return []; })));
+  if (fail && fail===ids.length) throw last;
+  const seen=new Set(), out=[];
+  for (const e of res.flat()){ const st=e.start||{}, k=(e.iCalUID||e.id||e.summary)+"|"+(st.dateTime||st.date||""); if (seen.has(k)) continue; seen.add(k); out.push(e); }
+  const t=e=>{ const st=e.start||{}; return st.dateTime ? new Date(st.dateTime).getTime() : st.date ? new Date(st.date+"T00:00:00").getTime() : 0; };
+  return out.sort((a,b)=>t(a)-t(b));
+}
+function calChanged(){ loadCal(); if (rvCal && rvOn){ rvCal=null; renderReview(); } }
+async function openCalPick(rect, x){
+  const el=openPop("pop", x, rect), box=document.createElement("div"); box.className="pop-confirm cal-pick";
+  const h=document.createElement("p"); h.className="cal-pick-h"; h.textContent="אילו יומנים להציג"; box.append(h);
+  const note=document.createElement("p"); note.className="st-why"; note.textContent="טוען…"; box.append(note); el.append(box); placeMenu();
+  let l, on;
+  try{ l=await calCals(); on=new Set(await calIds()); }catch(e){ console.warn(e); note.textContent="לא הצלחתי לקרוא את רשימת היומנים."; return; }
+  note.remove();
+  for (const c of l){
+    const lab=document.createElement("label"); lab.className="cal-pick-row";
+    const cb=document.createElement("input"); cb.type="checkbox"; cb.checked=on.has(c.id);
+    cb.addEventListener("change", ()=>{ if (cb.checked) on.add(c.id); else on.delete(c.id);
+      calSel=l.map(z=>z.id).filter(id=>on.has(id)); saveSetting("calendars", {ids:calSel}); calChanged(); });
+    lab.append(cb, document.createTextNode(c.name)); box.append(lab);
+  }
+  placeMenu();
+}
 async function loadCal(){
   if (!mcpNs) return;
   const n=new Date(), iso=d=>d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate())+"T"+pad2(d.getHours())+":"+pad2(d.getMinutes())+":00";
   const end=new Date(n.getFullYear(),n.getMonth(),n.getDate(),23,59,0), d0=new Date(n.getFullYear(),n.getMonth(),n.getDate(),0,0,0);
   try{
-    const r=await mcpNs.callTool("Google Calendar","list_events",{startTime:iso(d0), endTime:iso(end), orderBy:"startTime", pageSize:30},{cache:false});
-    const evs=(r.payload&&r.payload.events)||[];
+    const evs=await calList({startTime:iso(d0), endTime:iso(end), orderBy:"startTime", pageSize:30});
     const nowMs=Date.now();
     const e=evs.find(x=>x.start&&x.start.dateTime && x.status!=="cancelled" && new Date(x.end?.dateTime||x.start.dateTime).getTime()>nowMs);
     const evOf = x => ({id:x.id||"", t:x.summary||"", s:new Date(x.start.dateTime), e:new Date(x.end?.dateTime||x.start.dateTime), url:x.htmlLink||"", who:(x.attendees||[]).map(y=>[y.displayName||"", y.email||""].join(" ")).join(" ")});
@@ -9454,8 +9506,7 @@ function openAfterMeet(m, rect, x){
 async function freeWindows(mins){
   const n=new Date(), iso=d=>d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate())+"T"+pad2(d.getHours())+":"+pad2(d.getMinutes())+":00";
   const to=new Date(n.getFullYear(), n.getMonth(), n.getDate()+7, 23, 59);
-  const r=await mcpNs.callTool("Google Calendar","list_events",{startTime:iso(n), endTime:iso(to), orderBy:"startTime", pageSize:250},{cache:false});
-  const busy=((r.payload&&r.payload.events)||[]).filter(e=>e.status!=="cancelled" && e.start && e.start.dateTime && e.transparency!=="transparent")
+  const busy=(await calList({startTime:iso(n), endTime:iso(to), orderBy:"startTime", pageSize:250})).filter(e=>e.status!=="cancelled" && e.start && e.start.dateTime && e.transparency!=="transparent")
     .map(e=>[new Date(e.start.dateTime).getTime(), new Date(e.end?.dateTime||e.start.dateTime).getTime()]).sort((a,b)=>a[0]-b[0]);
   const out=[], q=15*60000, soon=Math.ceil((Date.now()+15*60000)/q)*q;
   for (let i=0; i<8 && out.length<3; i++){
@@ -10800,6 +10851,7 @@ function renderReview(){
     f.append(ii, rvBtn("להוסיף", ()=>f.requestSubmit())); f.addEventListener("submit", e=>{ e.preventDefault(); const v=ii.value.trim(); if (v && !reviewSkip.includes(v)){ reviewSkip=[...reviewSkip, v]; saveSkip(); renderReview(); } });
     det.append(chips, f); body.append(det);
     }
+    if (mcpNs){ const cp=rvBtn("אילו יומנים להציג…", e=>openCalPick(cp.getBoundingClientRect(), e && e.clientX), "rv-link"); body.append(cp); }   // 17 Dec 2026
     if (calAsking){ noNext=true; foot.append(rvBtn("לדלג על השאר", ()=>rvGo(review.step+1))); }
   }
   else if (k==="fill"){ const r=rvFillStep(body, say); if (r){ nextLabel=r.label; nextFn=r.fn; if (r.noNext) noNext=true; } }
@@ -11334,8 +11386,7 @@ async function rvLoadCal(back, days){
   if (rvCal===want){ want.day0=new Date(n.getFullYear(), n.getMonth(), n.getDate()-(back?nb:0)); want.days=back?nb+1:(days||14); }
   try{
     if (!mcpNs) throw new Error("no mcp");
-    const r=await mcpNs.callTool("Google Calendar","list_events",{startTime:iso(from), endTime:iso(to), orderBy:"startTime", pageSize:250},{cache:false});
-    const evs=((r.payload&&r.payload.events)||[]).filter(e=>e.status!=="cancelled");
+    const evs=(await calList({startTime:iso(from), endTime:iso(to), orderBy:"startTime", pageSize:250})).filter(e=>e.status!=="cancelled");
     const fmt=e=>{ const s=e.start||{}; if (s.dateTime){ const d=new Date(s.dateTime); return d.toLocaleDateString("he-IL",{weekday:"short", day:"numeric", month:"short"})+" · "+pad2(d.getHours())+":"+pad2(d.getMinutes()); }
       return s.date ? new Date(s.date+"T12:00:00").toLocaleDateString("he-IL",{weekday:"short", day:"numeric", month:"short"}) : ""; };
     const se=e=>{ const s=e.start||{}, en=e.end||{};
@@ -12148,7 +12199,7 @@ function renderDeskToday(view){
 }
 function dkCalStrip(){
   const s=dkEl("aside","dk-cal"); s.setAttribute("aria-label","היומן של היום");
-  s.append(dkEl("p","dk-calh","יומן"));
+  const ch=dkEl("button","dk-calh","יומן"); ch.type="button"; ch.title="אילו יומנים להציג"; ch.addEventListener("click", e=>openCalPick(ch.getBoundingClientRect(), e.clientX)); s.append(ch);
   for (const e of calAllDay) s.append(dkEl("p","dk-allday",e.t));
   const evs=calDay;
   const H=44, now=new Date(), hr=d=>d.getHours()+d.getMinutes()/60;
